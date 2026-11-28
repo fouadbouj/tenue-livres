@@ -1328,7 +1328,7 @@ async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;con
   audit(defaire?'Appariement défait':'Appariement confirmé',id);LED=null;runRec(true)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pconf],[data-pdef]');if(!b)return;e.preventDefault();b.disabled=true;pairAgir(b.dataset.pconf||b.dataset.pdef,!!b.dataset.pdef)});
 let PAIRCHK=new Set();
-function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(()=>{})}const srcs=[...new Set([...srcAccounts().map(p=>p[0]),...(C.stmts||[]).map(s=>s.src)])];
+function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(e=>{console.error('appariement',e);msg('Appariement des virements impossible : '+(e?.message||e))})}const srcs=[...new Set([...srcAccounts().map(p=>p[0]),...(C.stmts||[]).map(s=>s.src)])];
   $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';runRec()}
 $('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>runRec();
 /* journal de conciliation détaillé (comme Sage 50) : chaque transaction du relevé, à pointer; solde cumulé; pointées vs relevé */
