@@ -2410,13 +2410,15 @@ async function runRep(force){$('repOut').innerHTML='<p class="note">Calcul…</p
     const all=new Map([...[...B].filter(([a])=>+String(a)[0]<4),...[...I].filter(([a])=>+String(a)[0]>=4)]);
     [...all].filter(([,c])=>c).sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'fr',{numeric:true})).forEach(([a,c])=>{c>0?D+=c:K-=c;x+=`<tr><td>${link(a)}</td><td class="num">${c>0?fmtN(c):''}</td><td class="num">${c<0?fmtN(-c):''}</td></tr>`});
     h=`<h2>Balance de vérification au ${esc(t)}</h2><table class="rep"><tr class="sec"><td>Compte</td><td class="num">Débit</td><td class="num">Crédit</td></tr>${x}<tr class="tot"><td>Total</td><td class="num">${fmtN(D)}</td><td class="num">${fmtN(K)}</td></tr></table><p class="${D===K?'ok-b':'bad-b'}">${D===K?'Débits = crédits.':'Débits et crédits ne balancent pas.'}</p>`}
+  /* solde du grand livre à la façon Sage 50 : montant positif suivi de Dt (débiteur) ou Ct (créditeur) */
+  const dtct=v=>v?`${fmtN(Math.abs(v))} <span style="color:var(--muted,#5b6475);font-size:12px">${v>0?'Dt':'Ct'}</span>`:fmtN(0);
   if(REP==='gl'){const sel=$('repAcc').value;const B0=f?balances(E,exRange()[0]||f,new Date(new Date(f+'T12:00')-864e5).toISOString().slice(0,10),f):new Map();
     const accs=sel?[sel]:[...new Set([...E.flatMap(e=>e.lines.map(l=>l[0])),...[...B0].filter(([,c])=>c).map(([a])=>a)])].sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true}));let x='';
     accs.forEach(a=>{const rows=[];E.forEach(e=>{if((f&&e.date<f)||(t&&e.date>t))return;e.lines.forEach(([b,c])=>{if(b===a)rows.push([e,c])})});
       let sb=B0.get(a)||0;if(!rows.length&&!sb)return;
-      x+=`<tr class="sec"><td colspan="6">${esc(a)} ${esc(accName(a))}</td></tr><tr class="grp"><td colspan="5">Solde d'ouverture</td><td class="num">${fmtN(sb)}</td></tr>`;let D=0,K=0;
-      rows.forEach(([e,c])=>{sb+=c;c>0?D+=c:K-=c;x+=`<tr><td class="d">${esc(e.date)}</td><td>${esc(e.ref)}</td><td><a href="#" data-drw="${esc(e.kind==='rel'?`R|${e.mois}_${e.src}|${e.i}`:e.kind==='je'?`J|${e.id}`:e.kind==='inv'?`I|${e.id}`:'')}" title="Corriger">${esc(e.desc)||'(sans description)'}</a></td><td class="num">${c>0?fmtN(c):''}</td><td class="num">${c<0?fmtN(-c):''}</td><td class="num">${fmtN(sb)}</td></tr>`});
-      x+=`<tr class="sub"><td colspan="3">Total ${esc(a)}</td><td class="num">${fmtN(D)}</td><td class="num">${fmtN(K)}</td><td class="num">${fmtN(sb)}</td></tr>`});
+      x+=`<tr class="sec"><td colspan="6">${esc(a)} ${esc(accName(a))}</td></tr><tr class="grp"><td colspan="5">Solde d'ouverture</td><td class="num">${dtct(sb)}</td></tr>`;let D=0,K=0;
+      rows.forEach(([e,c])=>{sb+=c;c>0?D+=c:K-=c;x+=`<tr><td class="d">${esc(e.date)}</td><td>${esc(e.ref)}</td><td><a href="#" data-drw="${esc(e.kind==='rel'?`R|${e.mois}_${e.src}|${e.i}`:e.kind==='je'?`J|${e.id}`:e.kind==='inv'?`I|${e.id}`:'')}" title="Corriger">${esc(e.desc)||'(sans description)'}</a></td><td class="num">${c>0?fmtN(c):''}</td><td class="num">${c<0?fmtN(-c):''}</td><td class="num">${dtct(sb)}</td></tr>`});
+      x+=`<tr class="sub"><td colspan="3">Total ${esc(a)}</td><td class="num">${fmtN(D)}</td><td class="num">${fmtN(K)}</td><td class="num">${dtct(sb)}</td></tr>`});
     h=`<h2>Grand livre du ${esc(f)} au ${esc(t)}</h2><table class="rep"><tr class="grp"><td>Date</td><td>Réf.</td><td>Description</td><td class="num">Débit</td><td class="num">Crédit</td><td class="num">Solde</td></tr>${x||'<tr><td colspan="6" class="empty">Aucune écriture.</td></tr>'}</table>`}
   if(REP==='tx')h=txSumHtml(E,f,t);
   if(REP==='txd')h=txDetHtml(E,f,t);
