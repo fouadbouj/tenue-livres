@@ -216,6 +216,12 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
     Object.assign(keep.t,{acct:mir.src,tax:false,st:'apparie',unk:false,pair:id,why:`Virement entre vos comptes : ${mir.src} ${accName(mir.src)}, ${mir.t.date}`,...(a.t.date!==b.t.date||Math.abs(a.c+b.c)>Math.abs(a.c)*0.035?{aConf:1}:{})});
     Object.assign(mir.t,{acct:keep.src,tax:false,st:'apparie',unk:false,pair:id,mirror:true,why:`Déjà compté avec ${keep.src} ${accName(keep.src)} (${keep.t.date}) : virement entre vos comptes`});
     ch.add(a.p);ch.add(b.p);n++}
+  /* règle de base : une transaction de relevé classée vers UN AUTRE compte du client (banque, carte, épargne) est un virement; elle n'est
+     comptée qu'avec son pendant. Si le relevé de l'autre compte couvre cette date et qu'aucun pendant n'a été trouvé, elle compterait en double :
+     elle retourne au transitoire (à vérifier). Si le relevé de l'autre compte n'est pas encore versé, elle reste où elle est. */
+  let nT=0;L.forEach(p=>(p.tx||[]).forEach(t=>{const a=String(t.acct||'');if(t.pair||t.mirror||lk(t.date)||a===p.src||!srcs.has(a))return;
+    if(!(C.stmts||[]).some(s=>s.src===a&&t.date>=s.du&&t.date<=s.au))return;
+    Object.assign(t,{st:'transit',acct:C.tr,unk:false,why:`Virement vers ${a} ${accName(a)} sans pendant sur le relevé de ce compte : à vérifier (montant ou date différents, ou ce n’est pas un virement)`});nT++;ch.add(p)}));
   for(const p of ch){p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){savePerNow();continue}
     if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
   if((n||ch.size)&&P?.multi&&!PAIR_OFF)await openRange();
