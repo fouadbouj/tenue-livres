@@ -2198,7 +2198,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
       const du=s.du<xd?xd:s.du,au=s.au>xf?xf:s.au,sd=s.du<xd?s.sd+som(x=>x.date<xd):s.sd;let sf=s.sf,doute='';
       if(s.au>xf){const arr=s.sf-som(x=>x.date>xf),av=sd+som(x=>x.date>=du&&x.date<=xf),apres=cand.some(x=>x.date>xf);
         /* deux calculs : à rebours depuis le solde de fin imprimé, et en avançant depuis le solde de début; s'ils diffèrent, on garde le plus sûr et on le signale */
-        sf=arr===av?arr:apres?arr:av;if(arr!==av)doute=` Les deux calculs du solde au ${xf} diffèrent (${fmtN(av)} $ en partant du début, ${fmtN(arr)} $ en partant de la fin) : vérifiez le solde imprimé au ${xf} sur le relevé.`}
+        sf=av;if(arr!==av&&apres)doute=` À rebours depuis le solde de fin imprimé, on obtient ${fmtN(arr)} $ : normal si les opérations d’après le ${xf} ne sont pas toutes versées.`}
       const v={...s,du,au,sd,sf,nom:(s.nom||'')+` (partie dans l’exercice : relevé du ${s.du} au ${s.au}, solde ${s.au>xf?'au '+xf+' calculé':'au '+xd+' calculé'} d’après ses opérations)${doute}`};
       tx.forEach(t=>{if(t.st_===s)t.st_=(t.date>=du&&t.date<=au)?v:'hors'});S2.push(v)}
     S.length=0;S.push(...S2);
@@ -2207,7 +2207,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
     S.forEach((s,i)=>{if(s.au!==xf||!/\(partie dans l’exercice\)/.test(s.nom||''))return;const base=(s.nom||'').replace(/ \(partie dans l’exercice\).*$/,'');
       const f=(C.attenteSt||[]).find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
       const apres=(C.attente||[]).filter(x=>x.src===src&&x.date>xf&&x.date<=f.au).reduce((a,x)=>a+x.amt,0),arr=f.sf-apres;
-      if(Math.abs(arr-s.sf)>0)S[i]={...s,sf:arr,nom:s.nom+` · solde au ${xf} recalculé depuis le solde de fin imprimé (${fmtN(f.sf)} $) moins les opérations d’après le ${xf} (${fmtN(apres)} $); le calcul fait à l’import donnait ${fmtN(s.sf)} $`}});}}
+      if(Math.abs(arr-s.sf)>0)S[i]=Object.assign(Object.create(null),s,{sf:arr,nom:s.nom+` · solde au ${xf} recalculé depuis le solde de fin imprimé (${fmtN(f.sf)} $) moins les opérations d’après le ${xf} (${fmtN(apres)} $); le calcul fait à l’import donnait ${fmtN(s.sf)} $`});if(S[i]!==s)tx.forEach(t=>{if(t.st_===s)t.st_=S[i]})});}}
   let ok=0,prev=null;const rows=S.map((s,i)=>{let T=tx.filter(t=>t.st_?t.st_===s:t.date>=s.du&&t.date<=s.au),share='';
     const sh=new Set();if(S[i-1]&&S[i-1].au===s.du)sh.add(s.du);if(S[i+1]&&S[i+1].du===s.au)sh.add(s.au);
     if(sh.size&&T.some(t=>!t.st_&&sh.has(t.date))){const core=T.filter(t=>t.st_||!sh.has(t.date)),B=T.filter(t=>!t.st_&&sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);
