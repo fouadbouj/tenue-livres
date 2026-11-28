@@ -1896,7 +1896,11 @@ function checks(){
   const dups=[];for(let i=0;i<tx.length;i++)for(let j=i+1;j<tx.length;j++){const a=tx[i],b=tx[j];if(a.amt===b.amt&&a.amt<0&&keyOf(a.desc)===keyOf(b.desc)&&!AMBIG.test(norm(a.desc))&&dd(a.date,b.date)<=3&&!/^FRAIS (PAYPAL|STRIPE|SQUARE)/.test(norm(a.desc))&&(norm(a.desc)===norm(b.desc)||!/—/.test(a.desc+b.desc))&&!/META PLATFORMS|FACEBK|FACEBOOK|GOOGLE ADS|GOOGLE \*ADS/.test(norm(a.desc))&&tx.filter(t=>t.amt===a.amt&&keyOf(t.desc)===keyOf(a.desc)).length<3)dups.push([a,b])}
   /* facturation par seuil (publicité Meta/Google) et paiements répétés du même montant (3 fois ou plus) : un schéma normal, pas un double paiement */
   dups.forEach(([a,b])=>add('moyen',`Doublon possible : ${a.desc}`,`${fmt(a.amt)} le ${a.date} et le ${b.date}. Double paiement?`,[a,b]));
-  const big=tx.filter(t=>t.amt<=-150000&&t.st!=='transit'&&/^[56]/.test(String(t.acct))&&!BIGSKIP.test(nm(t))&&!(parRegle(t)&&!IMMO.test(nm(t)))&&!PROF.test(norm(t.desc))&&!immoDejaOk(t));
+  /* seulement ce qui peut vraiment être un bien durable : compte d'équipement/fournitures/entretien, ou achat chez un vendeur de matériel; jamais un compte de services (formation, cotisations, déplacements, sous-traitance…) */
+  const SERV=/FORMATION|CONVENTION|COURS|CONGRES|SEMINAIRE|COTISATION|PERMIS|ORDRE|ABONNEMENT|PUBLICITE|MARKETING|HONORAIRE|SOUS-?TRAIT|DEPLACEMENT|VOYAGE|REPAS|REPRESENTATION|ASSURANCE|LOYER|LOCATION|SALAIRE|REMUNERATION|TELEPHONE|INTERNET|INTERET|BANCAIRE|FRAIS DE CARTE|TAXES ET PERMIS|IMPOT|DON|SERVICES PUBLICS|ELECTRICITE|CHAUFFAGE|ESSENCE|CARBURANT|POSTE|MESSAGERIE|ACHATS? DE MARCHANDISES|COUT DES VENTES|STOCK/;
+  const VEND=/APPLE|BEST ?BUY|STAPLES|BUREAU EN GROS|IKEA|HOME ?DEPOT|RONA|CANAC|RENO-?DEPOT|DELL|LENOVO|MICROSOFT STORE|COSTCO|CANADIAN TIRE|LEON|BRICK|STRUCTUBE|MEMORY EXPRESS|CANADA COMPUTERS|SAMSUNG|SONY|PATRICK MORIN|BMR|TOYOTA|HONDA|FORD|CONCESSION/;
+  const big=tx.filter(t=>{if(!(t.amt<=-150000&&t.st!=='transit'&&/^[56]/.test(String(t.acct))&&!BIGSKIP.test(nm(t))&&!PROF.test(norm(t.desc))&&!immoDejaOk(t)))return false;
+    const an=norm(accName(String(t.acct))||'');if(SERV.test(an))return false;return IMMO.test(an)||VEND.test(norm(t.desc))});
   big.forEach(t=>add('moyen',`Dépense importante : ${t.desc} (${fmt(t.amt)})`,'Plus de 1 500 $ : obtenez la facture et vérifiez si c’est une immobilisation à amortir plutôt qu’une dépense.',[t]));
   const self=tx.filter(t=>t.acct===(t.src||P.src));if(self.length)add('haut',`Classé dans le compte du relevé lui-même : ${self.length}`,`Ces transactions vont dans ${P.src} ${accName(P.src)}, le compte de banque du relevé : l'écriture s'annule. Choisissez le bon compte.`,self);
   const hdr=tx.filter(t=>{const p=PLAN.find(q=>q[0]===t.acct);return p&&isHeader(p[0],p[1])});if(hdr.length)add('haut',`Compte de titre ou de total : ${hdr.length}`,`${C.sage50?'Sage refuse les écritures':'Pas d’écriture possible'} dans ${[...new Set(hdr.map(t=>t.acct+' '+accName(t.acct)))].join(', ')}. Choisissez un compte détaillé.`,hdr);
@@ -2197,7 +2201,13 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
         sf=arr===av?arr:apres?arr:av;if(arr!==av)doute=` Les deux calculs du solde au ${xf} diffèrent (${fmtN(av)} $ en partant du début, ${fmtN(arr)} $ en partant de la fin) : vérifiez le solde imprimé au ${xf} sur le relevé.`}
       const v={...s,du,au,sd,sf,nom:(s.nom||'')+` (partie dans l’exercice : relevé du ${s.du} au ${s.au}, solde ${s.au>xf?'au '+xf+' calculé':'au '+xd+' calculé'} d’après ses opérations)${doute}`};
       tx.forEach(t=>{if(t.st_===s)t.st_=(t.date>=du&&t.date<=au)?v:'hors'});S2.push(v)}
-    S.length=0;S.push(...S2);}}
+    S.length=0;S.push(...S2);
+    /* partie d'un relevé coupée à l'import : son solde au ${xf} avait été calculé en avançant. On le recalcule à rebours depuis le solde
+       de fin IMPRIMÉ du relevé (gardé avec la partie d'après) moins les opérations d'après la fin d'exercice; s'ils diffèrent, on prend le second */
+    S.forEach((s,i)=>{if(s.au!==xf||!/\(partie dans l’exercice\)/.test(s.nom||''))return;const base=(s.nom||'').replace(/ \(partie dans l’exercice\).*$/,'');
+      const f=(C.attenteSt||[]).find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
+      const apres=(C.attente||[]).filter(x=>x.src===src&&x.date>xf&&x.date<=f.au).reduce((a,x)=>a+x.amt,0),arr=f.sf-apres;
+      if(Math.abs(arr-s.sf)>0)S[i]={...s,sf:arr,nom:s.nom+` · solde au ${xf} recalculé depuis le solde de fin imprimé (${fmtN(f.sf)} $) moins les opérations d’après le ${xf} (${fmtN(apres)} $); le calcul fait à l’import donnait ${fmtN(s.sf)} $`}});}}
   let ok=0,prev=null;const rows=S.map((s,i)=>{let T=tx.filter(t=>t.st_?t.st_===s:t.date>=s.du&&t.date<=s.au),share='';
     const sh=new Set();if(S[i-1]&&S[i-1].au===s.du)sh.add(s.du);if(S[i+1]&&S[i+1].du===s.au)sh.add(s.au);
     if(sh.size&&T.some(t=>!t.st_&&sh.has(t.date))){const core=T.filter(t=>t.st_||!sh.has(t.date)),B=T.filter(t=>!t.st_&&sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);
