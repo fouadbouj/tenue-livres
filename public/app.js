@@ -183,7 +183,10 @@ function adepAssurer(){let a=adepAcc();if(a)return a;const pris=new Set(PLAN.map
    qui est compté : le compte en US$ reçoit ainsi le coût réel de l'opération de change. */
 const PROCPAY=/ELAVON|\bAMEX\b|AMERICAN EXPRESS|PAYPAL|STRIPE|SQUARE|SHOPIFY|MONERIS|GLOBAL PAYMENTS|CLOVER|MRCH SVC|MERCHANT|AUTHORIZE\.NET|HELCIM|CHASE PAYMENTECH/;
 const VIR=/VIREMENT|TRANSFER|TRANSFERT|\bTFR\b|\bCHANGE\b|\bFX\b|PAIEMENT.{0,20}(VISA|CARTE|MASTERCARD|AMEX)|PAYMENT.{0,14}(THANK|RECEIVED|MERCI)|PAIEMENT MERCI|PAYPAL|WITHDRAWAL|RETRAIT|CONVERSION/;
-async function pairInterne(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();if(new Set(L.map(p=>p.src)).size<2)return 0;
+/* un seul appariement à la fois : deux passes simultanées (ouverture de la conciliation + ouverture d'une période) lisaient chacune les mois,
+   puis s'écrasaient l'une l'autre → un côté du virement gardait un lien que l'autre côté n'avait plus */
+let PAIRRUN=null;async function pairInterne(){while(PAIRRUN){try{await PAIRRUN}catch(e){}}PAIRRUN=pairInterne0();try{return await PAIRRUN}finally{PAIRRUN=null}}
+async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();if(new Set(L.map(p=>p.src)).size<2)return 0;
   L.forEach(p=>{if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)p.tx=P.tx});
   {const u0=L.filter(p=>devOf(p.src)==='USD').flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(u0.length)await tauxAssurer(u0[0],u0[u0.length-1])}
   /* réparation : chaque virement apparié doit avoir exactement un côté « déjà compté » (sinon il compte deux fois) */
