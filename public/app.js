@@ -3214,7 +3214,7 @@ $('bkImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     for(const c of j.clients){if(local){LOCAL.clients[c.id]=c.data;for(const sub of SUBS)(c[sub]||[]).forEach(x=>{const t=sub==='periodes'?LOCAL.periodes:sub==='ecritures'?(LOCAL.je=LOCAL.je||{}):sub==='missions'?(LOCAL.mis=LOCAL.mis||{}):sub==='paies'?(LOCAL.pay=LOCAL.pay||{}):(LOCAL.inv=LOCAL.inv||{});t[c.id+'/'+x.id]=x.data})}
       else{await db.collection('clients').doc(c.id).set(c.data);for(const sub of SUBS)for(const x of c[sub]||[])await db.collection('clients').doc(c.id).collection(sub).doc(x.id).set(x.data)}
       n++;say(`Import : ${n}/${j.clients.length} dossier(s)…`)}
-    say(`${n} dossier(s) importé(s).`);renderList()}catch(err){say('Fichier de sauvegarde invalide ou import impossible.')}};
+    const noms=j.clients.map(c=>c.data?.nom||c.id);$('bkMsg').innerHTML=`<span style="display:inline-block;background:#e6f4ef;border:1px solid #9fd3c0;color:#14664a;border-radius:8px;padding:6px 12px;font-weight:600">✓ ${n} dossier(s) restauré(s) : ${esc(noms.join(', '))}. Les données remplacent celles qui existaient sous le même dossier. Ouvrez le dossier pour vérifier.</span>`;renderList()}catch(err){say('Fichier de sauvegarde invalide ou import impossible.')}};
 
 /* ---------- démarrage ---------- */
 renderList();
