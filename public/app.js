@@ -1921,8 +1921,24 @@ $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
       const raw=r.slice(i+1).map(x=>String(x).trim());const numIdx=raw.map((x,j)=>toCents(x.replace(/\s/g,''))!=null&&/\d/.test(x)?j:-1).filter(j=>j>=0);
       let c=0;if(numIdx.length>=2){const d=toCents(raw[numIdx[numIdx.length-2]].replace(/\s/g,''))||0,k=toCents(raw[numIdx[numIdx.length-1]].replace(/\s/g,''))||0;c=Math.abs(d)-Math.abs(k)}else if(numIdx.length===1)c=toCents(raw[numIdx[0]].replace(/\s/g,''))||0;
       if(c)out.push(`${String(r[i]).trim()} ${(c/100).toFixed(2)}`)});
+    if(!out.length){/* pas de numéros de compte : ce sont probablement des états financiers. L'IA lit le bilan et associe chaque poste à un compte du plan. */
+      if(!sampleFn)throw new Error('ia');$('ouvMsg').textContent='États financiers détectés : l’IA lit le bilan et associe chaque poste à vos comptes…';
+      const txt=(/\.pdf$/i.test(f.name)?(await pdfPages(f)).join('\n\n'):rows.map(r=>r.join('  ')).join('\n')).slice(0,45000);
+      const r=await sampleFn.json(`Voici des états financiers d'une société québécoise. Trouve le BILAN (état de la situation financière) à la DATE LA PLUS RÉCENTE (première colonne de chiffres, pas l'année comparative). Utilise les notes pour détailler : immobilisations au coût et amortissement cumulé séparés, emprunts, avances, taxes à payer.
+Associe chaque poste au compte le plus approprié de ce plan comptable (actif 1xxx, passif 2xxx, avoir 3xxx) :
+${PLAN.filter(([n,t])=>!isHeader(n,t)&&+String(n)[0]<=3).map(p=>p.join(' ')).join('\n')}
+Si aucun compte ne convient, propose un nouveau numéro libre dans la bonne plage et un nom (nouveau:true).
+Les bénéfices non répartis vont dans le compte de BNR (solde de fin d'année, après le résultat de l'année). Signes : débit positif (actifs), crédit négatif (passifs, avoir, amortissement cumulé). Les débits doivent égaler les crédits.
+Réponds uniquement en JSON : {"date":"AAAA-MM-JJ","lignes":[{"compte":"1060","nom":"Encaisse","montant":12345.67,"poste":"libellé du bilan","nouveau":false}]}
+
+${txt}`,{modelTier:'complex'});
+      let nNew=0;(r?.lignes||[]).forEach(l=>{const a=String(l.compte||'').trim(),m=Math.round((+l.montant||0)*100);if(!/^\d{3,6}$/.test(a)||!m)return;
+        if(!PLAN.some(p=>p[0]===a)){addAccount(a,String(l.nom||l.poste||'Compte').slice(0,80));nNew++}out.push(`${a} ${(m/100).toFixed(2)}`)});
+      if(r?.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&!$('ouvDate').value)$('ouvDate').value=addDays(r.date,1);
+      $('ouvMsg').dataset.ia=`Lus dans les états financiers par l’IA${r?.date?` (bilan au ${r.date})`:''}${nNew?`; ${nNew} compte(s) ajouté(s) au plan`:''}. `}
+    else delete $('ouvMsg').dataset.ia;
     $('ouvTxt').value=out.join('\n');ouvRender();const{s}=ouvParse(out.join('\n'));const tot=Object.values(s).reduce((a,b)=>a+b,0);
-    $('ouvMsg').textContent=`${out.length} soldes repris. ${tot?`Écart débits/crédits : ${fmtN(tot)} $ — vérifiez.`:'Débits = crédits.'} Vérifiez puis enregistrez.`}catch(err){$('ouvMsg').textContent='Lecture impossible de ce fichier.'}};
+    $('ouvMsg').textContent=out.length?`${$('ouvMsg').dataset.ia||''}${out.length} soldes repris. ${tot?`Écart débits/crédits : ${fmtN(tot)} $ — vérifiez.`:'Débits = crédits.'} Vérifiez chaque ligne puis enregistrez.`:'Aucun solde trouvé dans ce fichier. Versez la balance de vérification ou les états financiers en PDF.'}catch(err){$('ouvMsg').textContent='Lecture impossible de ce fichier'+(err?.message&&err.message!=='ia'?` : ${err.message}`:'.')}};
 $('ouvSave').onclick=()=>{const{s,bad}=ouvParse($('ouvTxt').value);const d=$('ouvDate').value;if(!d){$('ouvMsg').textContent='Indiquez la date des soldes.';return}
   if(curEx()?.statut==='ferme'){$('ouvMsg').textContent='Exercice fermé : les soldes d’ouverture sont figés. Rouvrez l’exercice pour les modifier.';return}
   const tot=Object.values(s).reduce((a,b)=>a+b,0);const miss=Object.keys(s).filter(a=>!PLAN.some(p=>p[0]===a));
