@@ -3362,7 +3362,8 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
   catch(e){r.type='erreur';r.note='Lecture impossible : '+(e instanceof Event?'outil de lecture non chargé (connexion)':e.message||e);r.doute=true}
   return r}
 /* compte du plan pour un document : par les 4 derniers chiffres, sinon un nouveau compte proposé (numéro libre, devise dans le nom) */
-function boiteCompte(r,crees){const carte=/carte/.test(r.type);if(r.type==='paypal'){const nm=`PayPal ${r.dev}`;const a=PLAN.find(([n,t])=>norm(t)===norm(nm))||PLAN.find(([n,t])=>/PAYPAL/.test(norm(t))&&devOf(n)===r.dev);return a?{acct:a[0],neuf:false}:{acct:'',neuf:true,nom:nm}}
+const relCle=r=>r.der?`${norm(r.banque||'')}|${/carte/.test(r.type)?'C':'B'}|${r.der}`:'';
+function boiteCompte(r,crees){const carte=/carte/.test(r.type);{const k=relCle(r),a=k&&(C.relmap||{})[k];if(a&&PLAN.some(p=>p[0]===a))return{acct:a,neuf:false}}if(r.type==='paypal'){const nm=`PayPal ${r.dev}`;const a=PLAN.find(([n,t])=>norm(t)===norm(nm))||PLAN.find(([n,t])=>/PAYPAL/.test(norm(t))&&devOf(n)===r.dev);return a?{acct:a[0],neuf:false}:{acct:'',neuf:true,nom:nm}}
   if(r.der){const a=PLAN.find(([n,t])=>t.includes(r.der)&&(carte?/^2/.test(n):/^1/.test(n)));if(a)return{acct:a[0],neuf:false};const k=crees.find(c=>c.der===r.der&&c.carte===carte);if(k)return{acct:k.acct,neuf:true,nom:k.nom}}
   if(carte&&r.der){/* marge ou carte : reprendre le compte existant du plan (Marge de crédit, Carte de crédit Visa…) plutôt qu'en créer un */
     const X=crees._desj=crees._desj||[];const x0=X.find(c=>c.der===r.der);if(x0)return{acct:x0.acct,neuf:false};const pris=new Set([...crees,...X].map(c=>c.acct));
@@ -3387,7 +3388,7 @@ async function boiteAnalyser(files){const box=$('bxOut');box.innerHTML='<p class
   /* comptes : existants, ou à créer (un seul par compte même s'il y a plusieurs relevés) */
   const pris=new Set(PLAN.map(p=>p[0])),crees=[];
   /* compte générique existant à reprendre (et renommer) plutôt que d'en créer un : même nature, même devise, sans numéro de compte dans le nom; d'abord celui qui a un solde d'ouverture */
-  const reprendre=(r,nom)=>{const carte=/carte/.test(r.type),pp=r.type==='paypal',ouv=C.ouv?.s||{},pris2=new Set([...crees,...(crees._desj||[])].map(c=>c.acct));if(r.desj&&/^(CS|PS)$/.test(r.desj))return null;
+  const reprendre=(r,nom)=>{const carte=/carte/.test(r.type),pp=r.type==='paypal',ouv=C.ouv?.s||{},pris2=new Set([...crees,...(crees._desj||[]),...(C.stmts||[]).map(x=>({acct:x.src})),...Object.values(C.relmap||{}).map(a=>({acct:a}))].map(c=>c.acct));if(r.desj&&/^(CS|PS)$/.test(r.desj))return null;
     const cands=srcAccounts().filter(([n,t])=>!isHeader(n,t)&&!pris2.has(n)&&!/\d{4}/.test(t)&&(carte?/^2/.test(n):/^1/.test(n))&&devOf(n)===r.dev&&(pp?/PAYPAL/.test(norm(t)):!/PAYPAL|CAISSE|EPARGNE|PLACEMENT/.test(norm(t)))&&(!carte||!r.banque||true));
     const marque=([n,t])=>carte?(/VISA/.test(norm(t))&&/VISA/.test(norm(r.chemin+' '+r.nom))?2:/MASTERCARD/.test(norm(t))&&/MASTER/.test(norm(r.chemin+' '+r.nom))?2:0):0;
     const c=cands.sort((a,b)=>(ouv[b[0]]?1:0)-(ouv[a[0]]?1:0)||marque(b)-marque(a)||a[0].localeCompare(b[0]))[0];return c?{acct:c[0],ancien:c[1],nom}:null};
@@ -3489,6 +3490,7 @@ Réponds uniquement en JSON : {"soldes":[{"compte":"1060","montant":1234.56,"sou
   const tot=Object.values(s).reduce((a,c)=>a+c,0);return{s,tot,rem:(nouv.length?`Compte(s) créé(s) pour l’ouverture : ${nouv.join(', ')}. `:'')+String(j?.remarques||'')}}
 async function boiteAppliquer(){const{L,crees,exProp}=BOITE;PAIR_OFF=true;clearTimeout(pairT);const say=t=>{$('bxMsg').textContent=t};$('bxGo').disabled=true;const res=[];
   try{if(exProp&&!curEx()){C.exDeb=exProp.deb;C.exFin=exProp.fin;syncEx();saveClient();res.push(`Exercice du ${exProp.deb} au ${exProp.fin}.`)}
+    {const M={...(C.relmap||{})};let n=0;L.filter(r=>r.action==='verser'&&r.acct).forEach(r=>{const k=relCle(r);if(k&&M[k]!==r.acct){M[k]=r.acct;n++}});if(n){C.relmap=M;saveClient()}}
     for(const c of crees.filter(c=>L.some(r=>r.acct===c.acct&&r.action==='verser'))){if(c.ancien){renommerCompte(c.acct,c.nom);res.push(`Compte renommé : ${c.acct} « ${c.ancien} » → ${c.nom}${c.dev==='USD'?' (US$)':''}.`)}else{addAccount(c.acct,c.nom);res.push(`Compte créé : ${c.acct} ${c.nom}${c.dev==='USD'?' (US$)':''}.`)}C.dev={...(C.dev||{}),[c.acct]:c.dev}}
     for(const r of L.filter(r=>r.action==='verser'&&r.acct&&r.dev==='USD'))if(devOf(r.acct)!=='USD'){C.dev={...(C.dev||{}),[r.acct]:'USD'}}
     saveClient();LED=null;
