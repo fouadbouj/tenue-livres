@@ -456,20 +456,17 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
   <!-- Paie -->
   <section id="tPay" hidden>
-    <div class="panel">
-      <h2>Nouvelle paie</h2>
-      <div class="row" style="align-items:flex-end">
-        <label class="f">Employé<select id="pyEmp"></select></label>
+    <div class="panel" id="pyJournal">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Journal de paie</h2><span class="pill" id="pyEditNote" hidden>Modification d’une paie</span></div>
+      <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Date de paie<input type="date" id="pyDate"></label>
-        <label class="f" title="Période de travail couverte par cette paie (remplie selon la fréquence, modifiable)">Période du<input type="date" id="pyPDu"></label>
+        <label class="f" title="Période de travail couverte (remplie selon la fréquence, modifiable)">Période du<input type="date" id="pyPDu"></label>
         <label class="f">au<input type="date" id="pyPAu"></label>
-        <label class="f">Salaire brut<input id="pyBrut" inputmode="decimal" placeholder="0,00" style="width:140px"></label>
-        <label class="f">Impôt fédéral (facultatif)<input id="pyImpF" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
-        <label class="f">Impôt du Québec (facultatif)<input id="pyImpQ" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
       </div>
-      <div id="pyCalc" style="margin-top:12px"></div>
-      <p class="note">Les impôts sont estimés selon les paliers 2026, annualisés selon la fréquence de paie. Pour un montant exact, calculez-le avec WinRAS ou le calculateur en ligne de l’ARC, puis inscrivez-le dans les champs « facultatif ».</p>
-      <div class="row"><button class="pri" id="pySave" disabled>Enregistrer la paie et passer l’écriture</button><span class="msg" id="pyMsg"></span></div>
+      <div id="pyPick" style="margin:10px 0 4px"></div>
+      <div id="pyGrid"></div>
+      <div class="row" style="margin-top:10px;gap:8px;align-items:center"><button class="pri" id="pySave" disabled>Enregistrer les paies</button><button class="sm" id="pyCancel" hidden>Annuler la modification</button><span class="msg" id="pyMsg"></span></div>
+      <p class="note">Impôts estimés selon les paliers et crédits de l’année, annualisés selon la fréquence. Chaque montant (impôt, RRQ, RQAP, AE) peut être imposé à la main dans « Détail » (ex. impôt à 0).</p>
     </div>
     <div class="panel">
       <h2>Paies de l’exercice</h2>
@@ -478,18 +475,24 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <details class="panel fold">
       <summary><span><strong>Employés</strong><small>L’actionnaire et les employés payés par la société</small></span></summary>
-      <div class="scroll"><table class="stack"><thead><tr><th>Nom</th><th>Actionnaire à plus de 40 %</th><th>Fréquence</th><th class="num">Salaire par paie</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
-      <div class="row" style="align-items:flex-end;margin-top:10px">
+      <div class="scroll"><table class="stack"><thead><tr><th>Employé</th><th>Rémunération</th><th>Fréquence</th><th>Vacances</th><th class="num">Banque de vacances</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
+      <h3 style="margin:14px 0 6px" id="pyEFormT">Ajouter un employé</h3>
+      <div class="mgrid">
         <label class="f">Nom<input id="pyEN" placeholder="Prénom Nom"></label>
-        <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12" selected>Mensuelle</option><option value="24">Bimensuelle</option><option value="26">Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
-        <label class="f">Salaire brut par paie<input id="pyED" inputmode="decimal" style="width:140px"></label>
-        <label class="f">Adresse de l’employé<input id="pyEAd" placeholder="123, rue Exemple, app. 4" style="width:220px"></label>
-        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1" style="width:200px"></label>
-        <label class="f" title="Montant total des crédits personnels (formulaire TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit (ex. emploi principal ailleurs)">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base" style="width:110px"></label>
-        <label class="f" title="Montant des crédits personnels (formulaire TP-1015.3). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base" style="width:110px"></label>
-        <label class="row" style="gap:6px"><input type="checkbox" id="pyEA" checked> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
-        <button id="pyEmpAdd">Ajouter</button><span class="msg" id="pyEMsg"></span>
+        <label class="f">Adresse<input id="pyEAd" placeholder="123, rue Exemple, app. 4"></label>
+        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1"></label>
+        <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12">Mensuelle</option><option value="24">Bimensuelle</option><option value="26" selected>Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
+        <label class="f">Rémunération<select id="pyEM"><option value="horaire">Taux horaire</option><option value="fixe">Salaire fixe par paie</option></select></label>
+        <label class="f">Taux horaire ($)<input id="pyET" inputmode="decimal" placeholder="25,00"></label>
+        <label class="f">Heures par paie (par défaut)<input id="pyEH" inputmode="decimal" placeholder="80"></label>
+        <label class="f">Salaire fixe par paie ($)<input id="pyED" inputmode="decimal"></label>
+        <label class="f">Vacances (%)<input id="pyEV" inputmode="decimal" value="4"></label>
+        <label class="f">Vacances<select id="pyEVM"><option value="accum">Accumulées (payées quand prises)</option><option value="paie">Payées à chaque paie</option></select></label>
+        <label class="f" title="Total des crédits personnels (TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base"></label>
+        <label class="f" title="Total des crédits personnels (TP-1015.3). Vide = montant personnel de base; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base"></label>
       </div>
+      <div class="row" style="align-items:center;margin-top:8px;gap:10px"><label class="row" style="gap:6px"><input type="checkbox" id="pyEA"> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
+        <button id="pyEmpAdd">Ajouter</button><button class="sm" id="pyEmpX" hidden>Annuler</button><span class="msg" id="pyEMsg"></span></div>
     </details>
     <details class="panel fold" id="pySetBox">
       <summary><span><strong>Comptes et taux</strong><small>Comptes de l’écriture de paie, taux FSS et CNESST, taux 2026</small></span></summary>
@@ -840,7 +843,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="3267c24fde"</script>
+<script>window.APP_VERSION="6fca50521d"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

@@ -455,20 +455,17 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
   <!-- Paie -->
   <section id="tPay" hidden>
-    <div class="panel">
-      <h2>Nouvelle paie</h2>
-      <div class="row" style="align-items:flex-end">
-        <label class="f">Employé<select id="pyEmp"></select></label>
+    <div class="panel" id="pyJournal">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Journal de paie</h2><span class="pill" id="pyEditNote" hidden>Modification d’une paie</span></div>
+      <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Date de paie<input type="date" id="pyDate"></label>
-        <label class="f" title="Période de travail couverte par cette paie (remplie selon la fréquence, modifiable)">Période du<input type="date" id="pyPDu"></label>
+        <label class="f" title="Période de travail couverte (remplie selon la fréquence, modifiable)">Période du<input type="date" id="pyPDu"></label>
         <label class="f">au<input type="date" id="pyPAu"></label>
-        <label class="f">Salaire brut<input id="pyBrut" inputmode="decimal" placeholder="0,00" style="width:140px"></label>
-        <label class="f">Impôt fédéral (facultatif)<input id="pyImpF" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
-        <label class="f">Impôt du Québec (facultatif)<input id="pyImpQ" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
       </div>
-      <div id="pyCalc" style="margin-top:12px"></div>
-      <p class="note">Les impôts sont estimés selon les paliers 2026, annualisés selon la fréquence de paie. Pour un montant exact, calculez-le avec WinRAS ou le calculateur en ligne de l’ARC, puis inscrivez-le dans les champs « facultatif ».</p>
-      <div class="row"><button class="pri" id="pySave" disabled>Enregistrer la paie et passer l’écriture</button><span class="msg" id="pyMsg"></span></div>
+      <div id="pyPick" style="margin:10px 0 4px"></div>
+      <div id="pyGrid"></div>
+      <div class="row" style="margin-top:10px;gap:8px;align-items:center"><button class="pri" id="pySave" disabled>Enregistrer les paies</button><button class="sm" id="pyCancel" hidden>Annuler la modification</button><span class="msg" id="pyMsg"></span></div>
+      <p class="note">Impôts estimés selon les paliers et crédits de l’année, annualisés selon la fréquence. Chaque montant (impôt, RRQ, RQAP, AE) peut être imposé à la main dans « Détail » (ex. impôt à 0).</p>
     </div>
     <div class="panel">
       <h2>Paies de l’exercice</h2>
@@ -477,18 +474,24 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <details class="panel fold">
       <summary><span><strong>Employés</strong><small>L’actionnaire et les employés payés par la société</small></span></summary>
-      <div class="scroll"><table class="stack"><thead><tr><th>Nom</th><th>Actionnaire à plus de 40 %</th><th>Fréquence</th><th class="num">Salaire par paie</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
-      <div class="row" style="align-items:flex-end;margin-top:10px">
+      <div class="scroll"><table class="stack"><thead><tr><th>Employé</th><th>Rémunération</th><th>Fréquence</th><th>Vacances</th><th class="num">Banque de vacances</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
+      <h3 style="margin:14px 0 6px" id="pyEFormT">Ajouter un employé</h3>
+      <div class="mgrid">
         <label class="f">Nom<input id="pyEN" placeholder="Prénom Nom"></label>
-        <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12" selected>Mensuelle</option><option value="24">Bimensuelle</option><option value="26">Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
-        <label class="f">Salaire brut par paie<input id="pyED" inputmode="decimal" style="width:140px"></label>
-        <label class="f">Adresse de l’employé<input id="pyEAd" placeholder="123, rue Exemple, app. 4" style="width:220px"></label>
-        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1" style="width:200px"></label>
-        <label class="f" title="Montant total des crédits personnels (formulaire TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit (ex. emploi principal ailleurs)">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base" style="width:110px"></label>
-        <label class="f" title="Montant des crédits personnels (formulaire TP-1015.3). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base" style="width:110px"></label>
-        <label class="row" style="gap:6px"><input type="checkbox" id="pyEA" checked> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
-        <button id="pyEmpAdd">Ajouter</button><span class="msg" id="pyEMsg"></span>
+        <label class="f">Adresse<input id="pyEAd" placeholder="123, rue Exemple, app. 4"></label>
+        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1"></label>
+        <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12">Mensuelle</option><option value="24">Bimensuelle</option><option value="26" selected>Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
+        <label class="f">Rémunération<select id="pyEM"><option value="horaire">Taux horaire</option><option value="fixe">Salaire fixe par paie</option></select></label>
+        <label class="f">Taux horaire ($)<input id="pyET" inputmode="decimal" placeholder="25,00"></label>
+        <label class="f">Heures par paie (par défaut)<input id="pyEH" inputmode="decimal" placeholder="80"></label>
+        <label class="f">Salaire fixe par paie ($)<input id="pyED" inputmode="decimal"></label>
+        <label class="f">Vacances (%)<input id="pyEV" inputmode="decimal" value="4"></label>
+        <label class="f">Vacances<select id="pyEVM"><option value="accum">Accumulées (payées quand prises)</option><option value="paie">Payées à chaque paie</option></select></label>
+        <label class="f" title="Total des crédits personnels (TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base"></label>
+        <label class="f" title="Total des crédits personnels (TP-1015.3). Vide = montant personnel de base; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base"></label>
       </div>
+      <div class="row" style="align-items:center;margin-top:8px;gap:10px"><label class="row" style="gap:6px"><input type="checkbox" id="pyEA"> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
+        <button id="pyEmpAdd">Ajouter</button><button class="sm" id="pyEmpX" hidden>Annuler</button><span class="msg" id="pyEMsg"></span></div>
     </details>
     <details class="panel fold" id="pySetBox">
       <summary><span><strong>Comptes et taux</strong><small>Comptes de l’écriture de paie, taux FSS et CNESST, taux 2026</small></span></summary>
@@ -3583,7 +3586,7 @@ function payCalc(emp,date,brut,ovr={}){const y=+date.slice(0,4),R=prOf(y),P=+emp
   const rrqMax=(R.rrq.mga-R.rrq.exe)*R.rrq.t/100,rrqYtd=PAY.filter(p=>p.emp===emp.id&&p.date.slice(0,4)===String(y)&&p.date<date).reduce((s,p)=>s+(p.c?.rrq||0)/100,0);
   const rrq=Math.max(0,Math.min(Math.max(0,Math.min(g,Math.max(0,R.rrq.mga-ytd))-R.rrq.exe/P)*R.rrq.t/100,rrqMax-rrqYtd));
   const rrq2=Math.max(0,Math.min(ytd+g,R.rrq.mga2)-Math.max(ytd,R.rrq.mga))*R.rrq.t2/100;
-  const ins=cap(R.rqap.max,g),rqap=ins*R.rqap.e/100,ae=emp.act?0:cap(R.ae.max,g)*R.ae.e/100,aeR=emp.act?0:cap(R.ae.max,g)*R.ae.r/100;
+  const ins=cap(R.rqap.max,g),rqap=ins*R.rqap.e/100,gA=ovr.aeBase!=null?ovr.aeBase/100:g,ae=emp.act?0:cap(R.ae.max,gA)*R.ae.e/100,aeR=emp.act?0:cap(R.ae.max,gA)*R.ae.r/100;
   /* crédits de base : fédéral = montant personnel de base + montant canadien pour emploi + RRQ (part de base), AE, RQAP; Québec = montant personnel de base et déduction pour travailleur (6 %, plafonnée) */
   const A=g*P,base=rrq*P*(5.3/R.rrq.t),K=0.14*((emp.cf!=null&&emp.cf!==''?+emp.cf:R.fed.bpa)+Math.min(A,R.fed.cea||0)+Math.min(base,(R.rrq.mga-R.rrq.exe)*0.053)+Math.min(ae*P,R.ae.max*R.ae.e/100)+Math.min(rqap*P,R.rqap.max*R.rqap.e/100));
   const fedA=Math.max(0,brk(A-(rrq2*P)-(rrq*P*(1/R.rrq.t)),R.fed.br)-K)*(1-R.fed.ab/100),qcA=Math.max(0,brk(A-(rrq2*P)-(rrq*P*(1/R.rrq.t))-Math.min(A*0.06,R.qc.dtrav||0),R.qc.br)-0.14*(emp.cq!=null&&emp.cq!==''?+emp.cq:R.qc.bpa));
@@ -3594,27 +3597,31 @@ function payCalc(emp,date,brut,ovr={}){const y=+date.slice(0,4),R=prOf(y),P=+emp
 function payDet(){const f=(re,exp)=>findAcc(re,exp);const D={chRrq:f(/CHARGE (DU )?RRQ|RRQ.*CHARGE/,true),chRqap:f(/CHARGE (DU )?RQAP/,true),chAe:f(/CHARGE (DE )?(L.)?A-?E\b|CHARGE.*ASSURANCE.EMPLOI|ASSURANCE.EMPLOI.*CHARGE/,true),
     chFss:f(/CHARGE (DU )?FSSQ?/,true),chCn:f(/CHARGE (DE )?(LA )?(CNESST|CSST)/,true),chCnt:f(/NORMES DU TRAVAIL/,true),
     pRrq:f(/^RRQ A PAYER/),pRqap:f(/^RQAP A PAYER/),pAe:f(/ASSURANCE.EMPLOI A PAYER|^A-?E A PAYER/),pFed:f(/IMPOT FEDERAL A PAYER/),pQc:f(/IMPOT (DU )?(QUEBEC|PROVINCIAL) A PAYER/),
-    pFss:f(/^FSSQ? A PAYER/),pCn:f(/^(CNESST|CSST) A PAYER/),das:f(/^DAS A PAYER|^RETENUES A LA SOURCE A PAYER|^SOMMES A REMETTRE/)};D.ok=!!(D.chRrq&&D.pRrq&&D.pFed);return D}
+    pFss:f(/^FSSQ? A PAYER/),pCn:f(/^(CNESST|CSST) A PAYER/),pAut:f(/RETENUES? DIVERSES? A PAYER|^RETENUE A A PAYER/),das:f(/^DAS A PAYER|^RETENUES A LA SOURCE A PAYER|^SOMMES A REMETTRE/)};D.ok=!!(D.chRrq&&D.pRrq&&D.pFed);return D}
 /* crée au besoin un compte de paie manquant (ex. Impôt du Québec à payer, DAS à payer) près des autres comptes de paie */
 function payCompte(D,k,nom,de,a){if(D[k])return D[k];const n=compteLibre(de,a);addAccount(n,nom);D[k]=n;audit('Compte ajouté (paie)',`${n} ${nom}`);return n}
 function payLinesDet(c,D,sal,net,creer){const S=pset();if(creer){payCompte(D,'pQc','Impôt du Québec à payer',2191,2199)}else if(!D.pQc)D.pQc='(nouveau)'
-  const L=[[sal,c.brut,0],[D.chRrq||S.chg,c.eRrq,0],[D.chRqap||S.chg,c.eRqap,0],[D.chAe||S.chg,c.eAe,0],[D.chFss||S.chg,c.fss,0],[D.chCnt||D.chCn||S.chg,c.cnt,0],[D.chCn||S.chg,c.cnesst,0],
-    [D.pRrq||S.das,0,c.rrq+c.rrq2+c.eRrq],[D.pRqap||S.das,0,c.rqap+c.eRqap],[D.pAe||S.das,0,c.ae+c.eAe],[D.pFed||S.das,0,c.impF],[D.pQc||S.das,0,c.impQ],[D.pFss||S.das,0,c.fss],[D.pCn||S.das,0,c.cnt+c.cnesst],[net,0,c.net]];
+  const L=[[sal,c.cash??c.brut,0],[D.chRrq||S.chg,c.eRrq,0],[D.chRqap||S.chg,c.eRqap,0],[D.chAe||S.chg,c.eAe,0],[D.chFss||S.chg,c.fss,0],[D.chCnt||D.chCn||S.chg,c.cnt,0],[D.chCn||S.chg,c.cnesst,0],
+    [D.pRrq||S.das,0,c.rrq+c.rrq2+c.eRrq],[D.pRqap||S.das,0,c.rqap+c.eRqap],[D.pAe||S.das,0,c.ae+c.eAe],[D.pFed||S.das,0,c.impF],[D.pQc||S.das,0,c.impQ],[D.pFss||S.das,0,c.fss],[D.pCn||S.das,0,c.cnt+c.cnesst],[D.pAut||S.das||D.pFed,0,c.autres||0],[net,0,c.net]];
   const M=new Map();L.forEach(([a,d,k])=>{if(!a||!(d||k))return;const x=M.get(a)||{a,d:0,c:0};x.d+=d;x.c+=k;M.set(a,x)});return[...M.values()].filter(l=>l.d||l.c)}
 /* regroupement de fin d'exercice : les retenues et cotisations détaillées passent au compte « DAS à payer » */
 function payRegroupe(lignes,D){const das=payCompte(D,'das','DAS à payer',2281,2299);const P=new Set([D.pRrq,D.pRqap,D.pAe,D.pFed,D.pQc,D.pFss,D.pCn].filter(Boolean));
   const L=lignes.filter(l=>P.has(l.a)&&l.c).map(l=>({a:l.a,d:l.c,c:0}));const t=L.reduce((s,l)=>s+l.d,0);return t?[...L,{a:das,d:0,c:t}]:[]}
-function payLines(c,net){const S=pset(),D=payDet(),N=net||S.net;if(D.ok)return payLinesDet(c,D,S.sal,N,true);return[{a:S.sal,d:c.brut,c:0},{a:S.chg,d:c.emp,c:0},{a:S.das,d:0,c:c.ded+c.emp},{a:N,d:0,c:c.net}].filter(l=>l.d||l.c)}
-function renderPayEmp(){const E=C.emp||[];$('pyEmpList').innerHTML=E.length?E.map(e=>`<tr><td><strong>${esc(e.nom)}</strong><div class="why">Adresse <input data-pycr="${esc(e.id)}" data-k="adresse" value="${esc(e.adresse||'')}" placeholder="adresse" style="width:200px;min-height:26px;padding:2px 6px"> <input data-pycr="${esc(e.id)}" data-k="ville" value="${esc(e.ville||'')}" placeholder="ville, province, code postal" style="width:200px;min-height:26px;padding:2px 6px"></div><div class="why">Crédits : fédéral <input data-pycr="${esc(e.id)}" data-k="cf" value="${e.cf==null?'':e.cf}" placeholder="base" style="width:90px;min-height:26px;padding:2px 6px" title="Vide = montant personnel de base; 0 = aucun crédit"> · Québec <input data-pycr="${esc(e.id)}" data-k="cq" value="${e.cq==null?'':e.cq}" placeholder="base" style="width:90px;min-height:26px;padding:2px 6px" title="Vide = montant personnel de base; 0 = aucun crédit"></div></td><td>${e.act?'Oui (exempt d’AE)':'Non'}</td><td>${esc(FREQ[e.freq]||'')}</td><td class="num">${e.def?fmtN(e.def):''}</td><td><button class="sm danger" data-pyedel="${esc(e.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Aucun employé. Ajoutez l’actionnaire ou un employé ci-dessous.</td></tr>';
-  $('pyEmp').innerHTML=E.map(e=>`<option value="${esc(e.id)}">${esc(e.nom)}</option>`).join('')}
-async function renderPay(){const S=pset();renderPayEmp();
+function payLines(c,net){const S=pset(),D=payDet(),N=net||S.net;if(D.ok)return payLinesDet(c,D,S.sal,N,true);return[{a:S.sal,d:c.cash??c.brut,c:0},{a:S.chg,d:c.emp,c:0},{a:S.das,d:0,c:c.ded+c.emp+(c.autres||0)},{a:N,d:0,c:c.net}].filter(l=>l.d||l.c)}
+/* ---------- PAIE : employés, journal de paie (plusieurs employés), fériés, vacances, talons ---------- */
+const mt=v=>Math.round((parseFloat(String(v??'').replace(/\s/g,'').replace(',','.'))||0)*100),num=v=>parseFloat(String(v??'').replace(/\s/g,'').replace(',','.'))||0;
+const vacBanque=id=>PAY.filter(p=>p.emp===id).reduce((s,p)=>s+(p.c.vacAcc||0)-(p.c.vacPris||0),0);
+function renderPayEmp(){const E=C.emp||[];$('pyEmpList').innerHTML=E.length?E.map(e=>`<tr><td><strong>${esc(e.nom)}</strong>${e.act?' <span class="pill">actionnaire</span>':''}<div class="why">${esc([e.adresse,e.ville].filter(Boolean).join(', '))}</div></td>
+    <td>${(e.mode||'fixe')==='horaire'?`${fmtN(e.taux||0)} $/h${e.heures?` · ${String(e.heures).replace('.',',')} h par paie`:''}`:`${fmtN(e.def||0)} $ par paie`}</td><td>${esc(FREQ[e.freq]||'')}</td>
+    <td>${String(e.vac??4).replace('.',',')} % · ${e.vacMode==='paie'?'payées à chaque paie':'accumulées'}</td><td class="num">${e.vacMode==='paie'?'—':fmtN(vacBanque(e.id))||'0,00'}</td>
+    <td style="white-space:nowrap"><button class="sm" data-pyeed="${esc(e.id)}">Modifier</button> <button class="sm danger" data-pyedel="${esc(e.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Aucun employé. Ajoutez l’actionnaire ou un employé ci-dessous.</td></tr>'}
+async function renderPay(){const S=pset();await loadPay();renderPayEmp();
   $('pySal').innerHTML=$('pyChg').innerHTML=$('pyDas').innerHTML=$('pyNet').innerHTML='<option value="">— choisir —</option>'+OPTS;$('pySal').value=S.sal;$('pyChg').value=S.chg;$('pyDas').value=S.das;$('pyNet').value=S.net;$('pyFss').value=S.fss;$('pyCn').value=S.cnesst;
-  if(!$('pyDate').value)$('pyDate').value=new Date().toISOString().slice(0,10);if(!$('pyPDu').value&&!EDITPAY)payPerDef();
-  payRatesUI();
-  await loadPay();const x=curEx(),L=PAY.filter(p=>!x||(p.date>=x.deb&&p.date<=x.fin)),nm=id=>(C.emp||[]).find(e=>e.id===id)?.nom||'?';
-  $('pyList').innerHTML=L.length?L.map(p=>`<tr><td class="d">${esc(p.date)}</td><td>${esc(nm(p.emp))}</td><td class="num">${fmtN(p.c.brut)}</td><td class="num">${fmtN(p.c.ded)}</td><td class="num"><strong>${fmtN(p.c.net)}</strong></td><td class="num">${fmtN(p.c.emp)}</td><td style="white-space:nowrap"><button class="sm" data-pytal="${esc(p.id)}">Talon de paie</button> ${lk(p.date)?'<span class="pill">Fermé</span>':`<button class="sm" data-pyed="${esc(p.id)}">Modifier</button> <button class="sm danger" data-pydel="${esc(p.id)}">Supprimer</button>`}</td></tr>`).join('')
-    +`<tr class="tot"><td colspan="2">Total de l’exercice</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.brut,0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.ded,0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.net,0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.emp,0))}</td><td></td></tr>`
-    :'<tr><td colspan="7" class="empty">Aucune paie dans cet exercice.</td></tr>';payPrev()}
+  if(!$('pyDate').value)$('pyDate').value=new Date().toISOString().slice(0,10);if(!$('pyPDu').value&&!PJ.edit)payPerDef();
+  payRatesUI();const x=curEx(),L=PAY.filter(p=>!x||(p.date>=x.deb&&p.date<=x.fin)).sort((a,b)=>b.date.localeCompare(a.date)),nm=id=>(C.emp||[]).find(e=>e.id===id)?.nom||'?';
+  $('pyList').innerHTML=L.length?L.map(p=>`<tr><td class="d">${esc(p.date)}${p.per?.du?`<div class="why">${esc(p.per.du)} → ${esc(p.per.au||p.date)}</div>`:''}</td><td>${esc(nm(p.emp))}</td><td class="num">${fmtN(p.c.brut)}</td><td class="num">${fmtN(p.c.ded+(p.c.autres||0))}</td><td class="num"><strong>${fmtN(p.c.net)}</strong></td><td class="num">${fmtN(p.c.emp)}</td><td style="white-space:nowrap"><button class="sm" data-pytal="${esc(p.id)}">Talon</button> ${lk(p.date)?'<span class="pill">Fermé</span>':`<button class="sm" data-pyed="${esc(p.id)}">Modifier</button> <button class="sm danger" data-pydel="${esc(p.id)}">Supprimer</button>`}</td></tr>`).join('')
+    +`<tr class="tot"><td colspan="2">Total de l’exercice</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.brut,0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.ded+(p.c.autres||0),0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.net,0))}</td><td class="num">${fmtN(L.reduce((s,p)=>s+p.c.emp,0))}</td><td></td></tr>`
+    :'<tr><td colspan="7" class="empty">Aucune paie dans cet exercice.</td></tr>';payPick()}
 /* taux de paie modifiables : un champ par paramètre, enregistrés dans le dossier pour l'année */
 const PRF=[['RRQ','rrq',[['t','Taux (%)'],['exe','Exemption ($)'],['mga','Maximum des gains ($)'],['t2','2e taux supplémentaire (%)'],['mga2','2e plafond ($)']]],['RQAP','rqap',[['e','Employé (%)'],['r','Employeur (%)'],['max','Maximum assurable ($)']]],
   ['Assurance-emploi (Québec)','ae',[['e','Employé (%)'],['r','Employeur (%)'],['max','Maximum assurable ($)']]],['Normes du travail (CNT)','cnt',[['t','Taux (%)'],['max','Maximum ($)']]],
@@ -3636,32 +3643,95 @@ $('tPay').addEventListener('click',async e=>{const b=e.target.closest('button');
     catch(err){$('pyRMsg').textContent='Mise à jour impossible : '+(err.message||err)}finally{b.disabled=false}}
   if(b.dataset.pycr)return});
 $('tPay').addEventListener('change',e=>{const i=e.target.closest('[data-pycr]');if(!i)return;const v=String(i.value).trim();const txt=['adresse','ville'].includes(i.dataset.k);C.emp=(C.emp||[]).map(x=>x.id===i.dataset.pycr?{...x,[i.dataset.k]:txt?v:v===''?null:Math.round(parseFloat(v.replace(/\s/g,'').replace(',','.'))||0)}:x);saveClient();payPrev()});
-function payPrev(){const e=(C.emp||[]).find(x=>x.id===$('pyEmp').value);if(!e||!$('pyBrut').value||!$('pyDate').value){$('pyCalc').innerHTML='<p class="note">Choisissez l’employé, la date et le salaire brut pour voir le calcul.</p>';$('pySave').disabled=true;return}
-  const c=payCalc(e,$('pyDate').value,cents($('pyBrut').value),{impF:$('pyImpF').value,impQ:$('pyImpQ').value});$('pySave').disabled=false;
-  const r=(l,v,k='')=>`<tr${k?` class="${k}"`:''}><td${k?'':' class="ind"'}>${l}</td><td class="num">${fmtN(v)||'0,00'}</td></tr>`;
-  $('pyCalc').innerHTML=`<div class="two"><table class="rep"><tr class="sec"><td>Retenues de l’employé</td><td></td></tr>${r('Salaire brut',c.brut,'sub')}${r('Impôt fédéral'+($('pyImpF').value?' (saisi)':' (estimé)'),c.impF)}${r('Impôt du Québec'+($('pyImpQ').value?' (saisi)':' (estimé)'),c.impQ)}${r('RRQ',c.rrq)}${c.rrq2?r('RRQ — 2e cotisation supplémentaire',c.rrq2):''}${r('RQAP',c.rqap)}${r('Assurance-emploi'+(e.act?' (exclu)':''),c.ae)}${r('Total des retenues',c.ded,'sub')}${r('Salaire net',c.net,'tot')}</table>
-    <table class="rep"><tr class="sec"><td>Cotisations de l’employeur</td><td></td></tr>${r('RRQ',c.eRrq)}${r('RQAP',c.eRqap)}${r('Assurance-emploi',c.eAe)}${r('FSS',c.fss)}${r('Normes du travail',c.cnt)}${r('CNESST',c.cnesst)}${r('Total employeur',c.emp,'sub')}${r('DAS à remettre (retenues + employeur)',c.ded+c.emp,'tot')}</table></div>`}
-['pyEmp','pyDate','pyBrut','pyImpF','pyImpQ'].forEach(id=>$(id).addEventListener('input',payPrev));$('pyEmp').addEventListener('change',()=>{const e=(C.emp||[]).find(x=>x.id===$('pyEmp').value);if(e?.def&&!$('pyBrut').value)$('pyBrut').value=(e.def/100).toFixed(2);payPrev()});
-$('pyEmpAdd').onclick=()=>{const nom=$('pyEN').value.trim();if(!nom){$('pyEMsg').textContent='Nom requis.';return}const cr=v=>String(v).trim()===''?null:Math.round(parseFloat(String(v).replace(/\s/g,'').replace(',','.'))||0);C.emp=[...(C.emp||[]),{id:'e'+Date.now().toString(36),nom:nom.slice(0,80),act:$('pyEA').checked,freq:+$('pyEF').value,def:cents($('pyED').value),cf:cr($('pyECF').value),cq:cr($('pyECQ').value),adresse:$('pyEAd').value.trim(),ville:$('pyEVi').value.trim()}];saveClient();$('pyEN').value='';$('pyED').value='';$('pyEAd').value='';$('pyEVi').value='';$('pyECF').value='';$('pyECQ').value='';$('pyEMsg').textContent='Ajouté.';renderPayEmp();payPrev()};
-$('tPay').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.pyed){const p=PAY.find(x=>x.id===b.dataset.pyed);if(!p)return;EDITPAY=p.id;$('pyEmp').value=p.emp;$('pyDate').value=p.date;$('pyBrut').value=(p.c.brut/100).toFixed(2).replace('.',',');
-    $('pyImpF').value=p.ovr?.impF||'';$('pyImpQ').value=p.ovr?.impQ||'';$('pyPDu').value=p.per?.du||'';$('pyPAu').value=p.per?.au||p.date;$('pySave').textContent='Mettre à jour la paie et son écriture';$('pyCancel').hidden=false;payPrev();$('pyBrut').scrollIntoView({behavior:'smooth',block:'center'});$('pyBrut').focus();return}
-  if(b.dataset.pytal){payTalon(PAY.find(x=>x.id===b.dataset.pytal));return}
-  if(b.dataset.pyedel){if(PAY.some(p=>p.emp===b.dataset.pyedel)){b.textContent='A des paies';return}C.emp=(C.emp||[]).filter(x=>x.id!==b.dataset.pyedel);saveClient();renderPayEmp();return}
-  if(b.dataset.pydel)confirm2(b,'',async()=>{const id=b.dataset.pydel,p=PAY.find(x=>x.id===id);try{if(local){delete(LOCAL.pay||{})[C.id+'/'+id];if(p?.je)delete(LOCAL.je||{})[C.id+'/'+p.je]}else{await payCol().doc(id).delete();if(p?.je)await(await jeCol()).doc(p.je).delete()}}catch(err){}LED=null;renderPay()})});
-$('pySet').onclick=()=>{C.paie={...(C.paie||{}),sal:$('pySal').value,chg:$('pyChg').value,das:$('pyDas').value,net:$('pyNet').value,fss:parseFloat(String($('pyFss').value).replace(',','.'))||0,cnesst:parseFloat(String($('pyCn').value).replace(',','.'))||0};saveClient();$('pySMsg').textContent='Enregistré.';renderPay()};
-/* période de paie par défaut selon la fréquence : annuelle = début d'exercice (ou de l'année) à la date de paie, mensuelle = le mois, etc. */
-function payPerDef(){const d=$('pyDate').value,e=(C.emp||[]).find(x=>x.id===$('pyEmp').value);if(!d)return;const f=+(e?.freq||12);let du;
+/* état du journal : employés sélectionnés et saisie par employé (heures, gains, retenues imposées) */
+let PJ={sel:new Set(),L:{},edit:null};
+const pjL=id=>PJ.L[id]||(PJ.L[id]={h:'',hs:'',fixe:'',fer:'',vac:'',prime:'',avi:'',aut:'',autLib:'',o:{impF:'',impQ:'',rrq:'',rqap:'',ae:''}});
+function payPerDef(){const d=$('pyDate').value;if(!d)return;const E=(C.emp||[]).filter(e=>PJ.sel.has(e.id)),f=+((E[0]||{}).freq||26);let du;
   if(f===1){const x=curEx();du=x&&x.deb<=d&&x.fin>=d?x.deb:d.slice(0,4)+'-01-01'}else if(f===12)du=d.slice(0,8)+'01';else if(f===24)du=+d.slice(8)>15?d.slice(0,8)+'16':d.slice(0,8)+'01';else du=addDays(d,-(f===26?13:6));
   $('pyPDu').value=du;$('pyPAu').value=d}
-let EDITPAY=null;function payEditFin(){EDITPAY=null;$('pyBrut').value='';$('pyImpF').value='';$('pyImpQ').value='';$('pySave').textContent='Enregistrer la paie et passer l’écriture';if($('pyCancel'))$('pyCancel').hidden=true}
-$('pySave').insertAdjacentHTML('afterend',' <button class="sm" id="pyCancel" hidden>Annuler la modification</button>');$('pyCancel').onclick=()=>{payEditFin();payPrev()};$('pyDate').addEventListener('change',()=>{payRatesUI();if(!EDITPAY)payPerDef()});$('pyEmp').addEventListener('change',()=>{if(!EDITPAY)payPerDef()});
-/* talon de paie imprimable : période, gains, retenues, net, cumulatifs de l'année, cotisations de l'employeur */
-function payTalon(p){if(!p)return;const e=(C.emp||[]).find(x=>x.id===p.emp)||{nom:'?'},y=p.date.slice(0,4),Y=PAY.filter(x=>x.emp===p.emp&&x.date.slice(0,4)===y&&(x.date<p.date||x.id===p.id||x.date===p.date)),cum=k=>Y.reduce((s,x)=>s+(x.c[k]||0),0);
+/* calcul d'une paie à partir de la saisie : gains détaillés, vacances, avantages imposables, retenues imposées */
+function pjCalc(e,l,date){const R=prOf(+date.slice(0,4)),tx=e.taux||0,hor=(e.mode||'fixe')==='horaire';
+  const reg=hor?Math.round(num(l.h===''?e.heures:l.h)*tx):(l.fixe!==''?mt(l.fixe):(e.def||0)),sup=Math.round(num(l.hs)*tx*1.5),fer=mt(l.fer),prime=mt(l.prime),pris=mt(l.vac);
+  const base=reg+sup+fer+prime,pct=num(e.vac??4),vacPaie=e.vacMode==='paie'?Math.round(base*pct/100):0,vacAcc=e.vacMode==='paie'?0:Math.round(base*pct/100);
+  const cash=base+vacPaie+pris,avi=mt(l.avi),aut=mt(l.aut);if(!cash&&!avi)return null;
+  const c=payCalc(e,date,cash+avi,{impF:l.o.impF,impQ:l.o.impQ,aeBase:cash});
+  if(l.o.rrq!==''){c.rrq=mt(l.o.rrq);c.rrq2=0;c.eRrq=c.rrq}if(l.o.rqap!==''){c.rqap=mt(l.o.rqap);c.eRqap=Math.round(c.rqap*R.rqap.r/R.rqap.e)}if(l.o.ae!==''){c.ae=mt(l.o.ae);c.eAe=Math.round(c.ae*R.ae.r/R.ae.e)}
+  c.ded=c.rrq+c.rrq2+c.rqap+c.ae+c.impF+c.impQ;c.emp=c.eRrq+c.eRqap+c.eAe+c.fss+c.cnt+c.cnesst;c.cash=cash;c.avi=avi;c.autres=aut;c.autLib=l.autLib||'';c.net=cash-c.ded-aut;c.vacAcc=vacAcc;c.vacPris=pris;
+  c.gains=[[hor?'Heures régulières':'Salaire',hor?num(l.h===''?e.heures:l.h):null,hor?tx:null,reg],['Temps supplémentaire (× 1,5)',num(l.hs)||null,tx?Math.round(tx*1.5):null,sup],['Jour férié',null,null,fer],['Prime / commission',null,null,prime],
+    [e.vacMode==='paie'?`Vacances payées (${String(pct).replace('.',',')} %)`:'Vacances',null,null,vacPaie+pris],['Avantage imposable (non versé)',null,null,avi]].filter(g=>g[3]);return c}
+/* jour férié : 1/20 du salaire gagné (sans le temps supplémentaire) dans les 4 semaines complètes avant la semaine du congé */
+function pjFerie(e){const du=$('pyPDu').value||$('pyDate').value,deb=addDays(du,-28),P=PAY.filter(p=>p.emp===e.id&&p.date>=deb&&p.date<du&&p.id!==PJ.edit);
+  const g=p=>(p.c.gains||[]).filter(x=>!/supplémentaire|Avantage/.test(x[0])).reduce((s,x)=>s+x[3],0)||(p.c.cash??p.c.brut);
+  if(P.length)return{v:Math.round(P.reduce((s,p)=>s+g(p),0)/20),q:`1/20 de ${fmtN(P.reduce((s,p)=>s+g(p),0))} $ (${P.length} paie(s) des 4 semaines précédentes)`};
+  const c=pjCalc(e,{...pjL(e.id),fer:'',hs:'',prime:'',vac:'',avi:''},$('pyDate').value);const per=Math.max(1,(new Date($('pyPAu').value||$('pyDate').value)-new Date(du))/864e5+1),q=c?Math.round((c.gains[0]?.[3]||0)*28/per):0;
+  return{v:Math.round(q/20),q:`1/20 du salaire de 4 semaines estimé (${fmtN(q)} $) : aucune paie dans les 4 semaines précédentes`}}
+function payPick(){const E=C.emp||[];if(!E.length){$('pyPick').innerHTML='<p class="note">Ajoutez d’abord les employés (section Employés ci-dessous).</p>';$('pyGrid').innerHTML='';$('pySave').disabled=true;return}
+  $('pyPick').innerHTML=PJ.edit?'':`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="note">Employés à payer :</span>${E.map(e=>`<label class="row" style="gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer"><input type="checkbox" data-pjs="${esc(e.id)}"${PJ.sel.has(e.id)?' checked':''} style="width:auto;margin:0"> ${esc(e.nom)}</label>`).join('')}<button class="sm" id="pjAll">Tous</button></div>`;
+  payGrid()}
+function payGrid(){const date=$('pyDate').value,E=(C.emp||[]).filter(e=>PJ.sel.has(e.id));if(!E.length||!date){$('pyGrid').innerHTML=E.length?'':'<p class="note">Cochez les employés à payer.</p>';$('pySave').disabled=true;return}
+  const inp=(id,k,ph,w=90)=>`<input data-pj="${esc(id)}" data-k="${k}" value="${esc(pjL(id)[k])}" placeholder="${esc(ph)}" inputmode="decimal" style="width:${w}px;min-height:32px">`,
+    io=(id,k,ph)=>`<input data-pj="${esc(id)}" data-o="${k}" value="${esc(pjL(id).o[k])}" placeholder="${esc(ph)}" inputmode="decimal" style="width:100px;min-height:30px">`;
+  let T={brut:0,ded:0,net:0,emp:0};const rows=E.map(e=>{const l=pjL(e.id),c=pjCalc(e,l,date),hor=(e.mode||'fixe')==='horaire';if(c){T.brut+=c.brut;T.ded+=c.ded+c.autres;T.net+=c.net;T.emp+=c.emp}
+    return`<tr><td><strong>${esc(e.nom)}</strong><div class="why">${hor?`${fmtN(e.taux||0)} $/h`:`fixe ${fmtN(e.def||0)} $`}</div></td>
+      <td>${hor?inp(e.id,'h',String(e.heures??'')||'heures',80):inp(e.id,'fixe',(fmtN(e.def||0)||'0,00'),110)}</td><td class="num">${c?fmtN(c.brut):''}</td><td class="num">${c?fmtN(c.ded+c.autres):''}</td><td class="num"><strong>${c?fmtN(c.net):''}</strong></td>
+      <td><button class="sm" data-pjd="${esc(e.id)}">${PJ.open===e.id?'Masquer':'Détail'}</button></td></tr>
+      ${PJ.open===e.id?`<tr><td colspan="6" style="background:#f7f9fb"><div class="two"><div><strong>Gains</strong><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+        ${hor?`<label class="f">Heures supp.${inp(e.id,'hs','0')}</label>`:''}<label class="f">Jour férié ($)<span class="row" style="gap:4px">${inp(e.id,'fer','0,00')}<button class="sm" data-pjf="${esc(e.id)}" title="1/20 du salaire des 4 semaines précédentes">1/20</button></span></label>
+        <label class="f">Prime / commission ($)${inp(e.id,'prime','0,00')}</label><label class="f">${e.vacMode==='paie'?'Vacances supplémentaires ($)':'Vacances prises, payées ($)'}${inp(e.id,'vac','0,00')}</label>
+        <label class="f" title="Avantage imposable non versé en argent (ex. véhicule, assurance) : imposé et cotisé, mais pas dans le net">Avantage imposable ($)${inp(e.id,'avi','0,00')}</label></div>
+        <p class="note" id="pjFq${esc(e.id)}" style="margin:4px 0">${e.vacMode==='paie'?'':`Banque de vacances : ${fmtN(vacBanque(e.id))||'0,00'} $`}</p>
+        ${c?`<table class="rep" style="margin-top:6px">${c.gains.map(g=>`<tr><td>${esc(g[0])}${g[1]?` <span class="why">${String(g[1]).replace('.',',')} h × ${fmtN(g[2])} $</span>`:''}</td><td class="num">${fmtN(g[3])}</td></tr>`).join('')}<tr class="sub"><td>Brut imposable</td><td class="num">${fmtN(c.brut)}</td></tr>${c.vacAcc?`<tr><td class="why">Vacances accumulées (${String(e.vac??4).replace('.',',')} %)</td><td class="num why">${fmtN(c.vacAcc)}</td></tr>`:''}</table>`:''}</div>
+        <div><strong>Retenues</strong> <span class="note">(vide = calculé; inscrire un montant pour l’imposer, ex. 0)</span><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+        <label class="f">Impôt fédéral${io(e.id,'impF',c?fmtN(c.estF):'')}</label><label class="f">Impôt du Québec${io(e.id,'impQ',c?fmtN(c.estQ):'')}</label><label class="f">RRQ${io(e.id,'rrq','calculé')}</label><label class="f">RQAP${io(e.id,'rqap','calculé')}</label><label class="f">Assurance-emploi${io(e.id,'ae',e.act?'exempt':'calculé')}</label>
+        <label class="f">Autre retenue ($)${inp(e.id,'aut','0,00')}</label><label class="f">Libellé<input data-pj="${esc(e.id)}" data-k="autLib" value="${esc(l.autLib)}" placeholder="ex. avance, REER" style="width:130px;min-height:32px"></label></div>
+        ${c?`<table class="rep" style="margin-top:6px"><tr><td>Impôt fédéral</td><td class="num">${fmtN(c.impF)||'0,00'}</td></tr><tr><td>Impôt du Québec</td><td class="num">${fmtN(c.impQ)||'0,00'}</td></tr><tr><td>RRQ</td><td class="num">${fmtN(c.rrq+c.rrq2)||'0,00'}</td></tr><tr><td>RQAP</td><td class="num">${fmtN(c.rqap)||'0,00'}</td></tr><tr><td>Assurance-emploi</td><td class="num">${fmtN(c.ae)||'0,00'}</td></tr>${c.autres?`<tr><td>${esc(c.autLib||'Autre retenue')}</td><td class="num">${fmtN(c.autres)}</td></tr>`:''}<tr class="sub"><td>Net à payer</td><td class="num">${fmtN(c.net)}</td></tr><tr><td class="why">Cotisations de l’employeur</td><td class="num why">${fmtN(c.emp)}</td></tr></table>`:''}</div></div></td></tr>`:''}`}).join('');
+  $('pyGrid').innerHTML=`<div class="scroll"><table class="rep"><tr class="grp"><td>Employé</td><td>${E.some(e=>(e.mode||'fixe')==='horaire')?'Heures / salaire':'Salaire'}</td><td class="num">Brut</td><td class="num">Retenues</td><td class="num">Net</td><td></td></tr>${rows}
+    ${E.length>1?`<tr class="tot"><td colspan="2">Total (${E.length} employés)</td><td class="num">${fmtN(T.brut)}</td><td class="num">${fmtN(T.ded)}</td><td class="num">${fmtN(T.net)}</td><td></td></tr>`:''}</table></div>`;
+  $('pySave').disabled=!E.some(e=>pjCalc(e,pjL(e.id),date));$('pySave').textContent=PJ.edit?'Mettre à jour la paie et son écriture':`Enregistrer ${E.length>1?`les ${E.length} paies`:'la paie'}`}
+$('tPay').addEventListener('input',e=>{const i=e.target;if(i.dataset.pj!=null){const l=pjL(i.dataset.pj);if(i.dataset.o)l.o[i.dataset.o]=i.value;else l[i.dataset.k]=i.value;clearTimeout(PJ.t);PJ.t=setTimeout(()=>{const a=document.activeElement,k=a?.dataset?.k||a?.dataset?.o,id=a?.dataset?.pj,pos=a?.selectionStart;payGrid();if(id){const n=document.querySelector(`[data-pj="${id}"][data-${a.dataset.o?'o':'k'}="${k}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}},350)}});
+$('tPay').addEventListener('change',e=>{const i=e.target;if(i.dataset.pjs){i.checked?PJ.sel.add(i.dataset.pjs):PJ.sel.delete(i.dataset.pjs);if(!PJ.edit)payPerDef();payGrid()}});
+['pyDate','pyPDu','pyPAu'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='pyDate'){payRatesUI();if(!PJ.edit)payPerDef()}payGrid()}));
+/* employés : ajouter ou modifier */
+let EMPED=null;const empChamps=()=>({nom:$('pyEN').value.trim().slice(0,80),adresse:$('pyEAd').value.trim(),ville:$('pyEVi').value.trim(),freq:+$('pyEF').value,mode:$('pyEM').value,taux:mt($('pyET').value),heures:num($('pyEH').value)||null,def:mt($('pyED').value),vac:num($('pyEV').value),vacMode:$('pyEVM').value,
+  cf:$('pyECF').value.trim()===''?null:Math.round(num($('pyECF').value)),cq:$('pyECQ').value.trim()===''?null:Math.round(num($('pyECQ').value)),act:$('pyEA').checked});
+function empForm(e){EMPED=e?.id||null;const v=(id,x)=>$(id).value=x??'';v('pyEN',e?.nom);v('pyEAd',e?.adresse);v('pyEVi',e?.ville);$('pyEF').value=String(e?.freq||26);$('pyEM').value=e?.mode||'horaire';v('pyET',e?.taux?(e.taux/100).toFixed(2).replace('.',','):'');v('pyEH',e?.heures??'');v('pyED',e?.def?(e.def/100).toFixed(2).replace('.',','):'');
+  v('pyEV',String(e?.vac??4).replace('.',','));$('pyEVM').value=e?.vacMode||'accum';v('pyECF',e?.cf??'');v('pyECQ',e?.cq??'');$('pyEA').checked=!!e?.act;$('pyEmpAdd').textContent=e?'Enregistrer':'Ajouter';$('pyEmpX').hidden=!e;$('pyEFormT').textContent=e?`Modifier : ${e.nom}`:'Ajouter un employé'}
+$('pyEmpX').onclick=()=>{empForm(null);$('pyEMsg').textContent=''};
+$('pyEmpAdd').onclick=()=>{const x=empChamps();if(!x.nom){$('pyEMsg').textContent='Nom requis.';return}if(x.mode==='horaire'&&!x.taux){$('pyEMsg').textContent='Taux horaire requis.';return}
+  if(EMPED){C.emp=(C.emp||[]).map(e=>e.id===EMPED?{...e,...x}:e);audit('Employé modifié',x.nom)}else{C.emp=[...(C.emp||[]),{id:'e'+Date.now().toString(36),...x}];PJ.sel.add(C.emp[C.emp.length-1].id)}
+  saveClient();$('pyEMsg').textContent=EMPED?'Enregistré.':'Ajouté.';empForm(null);renderPayEmp();payPick()};
+$('tPay').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='pjAll'){(C.emp||[]).forEach(x=>PJ.sel.add(x.id));payPerDef();payPick();return}
+  if(b.dataset.pjd){PJ.open=PJ.open===b.dataset.pjd?null:b.dataset.pjd;payGrid();return}
+  if(b.dataset.pjf){const em=(C.emp||[]).find(x=>x.id===b.dataset.pjf),r=pjFerie(em);pjL(em.id).fer=(r.v/100).toFixed(2).replace('.',',');payGrid();const q=$('pjFq'+em.id);if(q)q.textContent=r.q;return}
+  if(b.dataset.pyeed){empForm((C.emp||[]).find(x=>x.id===b.dataset.pyeed));$('pyEN').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(b.dataset.pyed){const p=PAY.find(x=>x.id===b.dataset.pyed);if(!p)return;PJ={sel:new Set([p.emp]),L:{[p.emp]:{...(p.saisie||{h:'',hs:'',fixe:(p.c.cash??p.c.brut)/100+'',fer:'',vac:'',prime:'',avi:'',aut:'',autLib:''}),o:{impF:'',impQ:'',rrq:'',rqap:'',ae:'',...(p.saisie?.o||{}),...(p.ovr&&!p.saisie?{impF:p.ovr.impF||'',impQ:p.ovr.impQ||''}:{})}}},edit:p.id,open:p.emp};
+    $('pyDate').value=p.date;$('pyPDu').value=p.per?.du||'';$('pyPAu').value=p.per?.au||p.date;$('pyEditNote').hidden=false;$('pyCancel').hidden=false;payPick();$('pyJournal').scrollIntoView({behavior:'smooth'});return}
+  if(b.dataset.pytal){payTalons([PAY.find(x=>x.id===b.dataset.pytal)]);return}
+  if(b.dataset.pyedel){if(PAY.some(p=>p.emp===b.dataset.pyedel)){b.textContent='A des paies';return}C.emp=(C.emp||[]).filter(x=>x.id!==b.dataset.pyedel);PJ.sel.delete(b.dataset.pyedel);saveClient();renderPayEmp();payPick();return}
+  if(b.dataset.pydel)confirm2(b,'',async()=>{const id=b.dataset.pydel,p=PAY.find(x=>x.id===id);try{if(local){delete(LOCAL.pay||{})[C.id+'/'+id];if(p?.je)delete(LOCAL.je||{})[C.id+'/'+p.je]}else{await payCol().doc(id).delete();if(p?.je)await(await jeCol()).doc(p.je).delete()}}catch(err){}LED=null;renderPay()})});
+$('pySet').onclick=()=>{C.paie={...(C.paie||{}),sal:$('pySal').value,chg:$('pyChg').value,das:$('pyDas').value,net:$('pyNet').value,fss:parseFloat(String($('pyFss').value).replace(',','.'))||0,cnesst:parseFloat(String($('pyCn').value).replace(',','.'))||0};saveClient();$('pySMsg').textContent='Enregistré.';renderPay()};
+function payEditFin(){PJ={sel:new Set(),L:{},edit:null};$('pyEditNote').hidden=true;$('pyCancel').hidden=true;payPerDef()}
+$('pyCancel').onclick=()=>{payEditFin();payPick()};
+/* talons de paie : une page par paie, imprimables ensemble (un seul PDF) */
+function talonPage(p){const e=(C.emp||[]).find(x=>x.id===p.emp)||{nom:'?'},y=p.date.slice(0,4),Y=PAY.filter(x=>x.emp===p.emp&&x.date.slice(0,4)===y&&(x.date<p.date||x.id===p.id)),cum=k=>Y.reduce((s,x)=>s+(x.c[k]||0),0);
   const F=FICHE||{},adr=[F.adresse,[F.ville,F.province,F.code_postal].filter(Boolean).join(' ')].filter(Boolean),no=PAY.filter(x=>x.emp===p.emp&&x.date.slice(0,4)===y&&x.date<=p.date).length;
-  const m=v=>fmtN(v)||'0,00',ret=[['Impôt fédéral','impF'],['Impôt du Québec','impQ'],['Régime de rentes du Québec (RRQ)','rrq'],['RRQ — cotisation supplémentaire','rrq2'],['Régime québécois d’assurance parentale (RQAP)','rqap'],['Assurance-emploi','ae']].filter(([,k])=>p.c[k]||cum(k));
+  const m=v=>fmtN(v)||'0,00',G=p.c.gains||[['Salaire',null,null,p.c.brut]],gc=lab=>Y.reduce((s,x)=>s+((x.c.gains||[['Salaire',null,null,x.c.brut]]).filter(g=>g[0]===lab).reduce((a,g)=>a+g[3],0)),0);
+  const ret=[['Impôt fédéral','impF'],['Impôt du Québec','impQ'],['Régime de rentes du Québec (RRQ)','rrq'],['RRQ — cotisation supplémentaire','rrq2'],['Régime québécois d’assurance parentale (RQAP)','rqap'],['Assurance-emploi','ae']].filter(([,k])=>p.c[k]||cum(k));
   const emp=[['Régime de rentes du Québec (RRQ)','eRrq'],['RQAP','eRqap'],['Assurance-emploi','eAe'],['Fonds des services de santé (FSS)','fss'],['Normes du travail','cnt'],['CNESST','cnesst']].filter(([,k])=>p.c[k]);
-  const w=window.open('','_blank');if(!w)return;w.document.write(`<!DOCTYPE html><html lang="fr-CA"><head><meta charset="utf-8"><title>Talon de paie — ${esc(e.nom)} — ${esc(p.date)}</title><style>
+  const ded=p.c.ded+(p.c.autres||0),vb=e.vacMode==='paie'?null:PAY.filter(x=>x.emp===p.emp&&x.date<=p.date).reduce((s,x)=>s+(x.c.vacAcc||0)-(x.c.vacPris||0),0);
+  return `<div class="page"><div class="hd"><div><div class="t">Employeur</div><h1>${esc(C.nom||'')}</h1>${adr.map(x=>`<div>${esc(x)}</div>`).join('')}${F.neq?`<div style="opacity:.8">NEQ ${esc(F.neq)}</div>`:''}</div>
+    <div class="r"><div class="t">Talon de paie</div><div class="big">${esc(p.date)}</div><div>Paie n° ${esc(String(no).padStart(2,'0'))} · ${esc(y)}</div></div></div>
+  <div class="in"><div><div class="lab">Employé</div><div class="v">${esc(e.nom)}</div>${e.adresse?`<div>${esc(e.adresse)}</div>`:''}${e.ville?`<div>${esc(e.ville)}</div>`:''}${e.act?'<div class="emp">Actionnaire (exempt d’assurance-emploi)</div>':''}</div>
+    <div><div class="lab">Rémunération</div><div class="v">${(e.mode||'fixe')==='horaire'?`${m(e.taux||0)} $ / heure`:'Salaire fixe'}</div><div class="emp">Fréquence : ${esc(FREQ[p.freq]||'')}</div>${vb!=null?`<div class="emp">Banque de vacances : ${m(vb)} $</div>`:''}</div></div>
+  <div class="meta"><div><div class="lab">Date de paie</div><div class="v">${esc(p.date)}</div></div><div><div class="lab">Période du</div><div class="v">${esc(p.per?.du||'—')}</div></div><div><div class="lab">au</div><div class="v">${esc(p.per?.au||p.date)}</div></div><div><div class="lab">Année d’imposition</div><div class="v">${esc(y)}</div></div></div>
+  <div class="bd"><div class="sum"><div><div class="k">Gains bruts</div><div class="x">${m(p.c.brut)} $</div></div><div><div class="k">Retenues</div><div class="x">${m(ded)} $</div></div><div class="net"><div class="k">Net à payer</div><div class="x">${m(p.c.net)} $</div></div></div>
+    <table><tr><th>Gains</th><th class="n">Heures</th><th class="n">Taux</th><th class="n">Cette paie</th><th class="n">Cumul ${esc(y)}</th></tr>${G.map(g=>`<tr><td>${esc(g[0])}</td><td class="n">${g[1]!=null?String(g[1]).replace('.',','):''}</td><td class="n">${g[2]!=null?m(g[2]):''}</td><td class="n">${m(g[3])}</td><td class="n">${m(gc(g[0]))}</td></tr>`).join('')}<tr class="tt"><td>Total des gains</td><td></td><td></td><td class="n">${m(p.c.brut)}</td><td class="n">${m(cum('brut'))}</td></tr></table>
+    <table><tr><th>Retenues</th><th class="n">Cette paie</th><th class="n">Cumul ${esc(y)}</th></tr>${ret.map(([l,k])=>`<tr><td>${l}</td><td class="n">${m(p.c[k])}</td><td class="n">${m(cum(k))}</td></tr>`).join('')}${p.c.autres?`<tr><td>${esc(p.c.autLib||'Autre retenue')}</td><td class="n">${m(p.c.autres)}</td><td class="n">${m(cum('autres'))}</td></tr>`:''}<tr class="tt"><td>Total des retenues</td><td class="n">${m(ded)}</td><td class="n">${m(cum('ded')+cum('autres'))}</td></tr>${p.c.avi?`<tr><td>Moins : avantage imposable non versé</td><td class="n">${m(p.c.avi)}</td><td class="n">${m(cum('avi'))}</td></tr>`:''}<tr class="tt"><td>Salaire net</td><td class="n">${m(p.c.net)}</td><td class="n">${m(cum('net'))}</td></tr></table>
+</div>
+  <div class="ft"><strong style="letter-spacing:1.5px">CECI N’EST PAS UN CHÈQUE</strong> · Retenues calculées selon les taux ${esc(y)} et les crédits personnels déclarés (TD1 / TP-1015.3). Conservez ce talon pour vos dossiers.</div></div>`}
+function payTalons(L){L=L.filter(Boolean);if(!L.length)return;const w=window.open('','_blank');if(!w)return;
+  w.document.write(`<!DOCTYPE html><html lang="fr-CA"><head><meta charset="utf-8"><title>Talons de paie — ${esc(C.nom||'')} — ${esc(L[0].date)}</title><style>
   @page{size:letter;margin:14mm}*{box-sizing:border-box}body{font:12.5px/1.45 "Segoe UI",Helvetica,Arial,sans-serif;color:#1c2430;margin:0;background:#f3f5f8}
   .page{max-width:780px;margin:24px auto;background:#fff;border:1px solid #dfe4ea;border-radius:8px;overflow:hidden}
   .hd{display:flex;justify-content:space-between;gap:24px;padding:22px 26px;background:#0f2742;color:#fff}.hd h1{margin:0 0 4px;font-size:19px;letter-spacing:.2px}.hd .t{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;opacity:.75}.hd .r{text-align:right}.hd .big{font-size:17px;font-weight:700;margin-top:2px}
@@ -3670,28 +3740,23 @@ function payTalon(p){if(!p)return;const e=(C.emp||[]).find(x=>x.id===p.emp)||{no
   .bd{padding:16px 26px}table{width:100%;border-collapse:collapse;margin:0 0 14px}th{font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:#6a7686;text-align:left;border-bottom:1.5px solid #1c2430;padding:6px 8px}th.n,td.n{text-align:right;font-variant-numeric:tabular-nums;width:130px}td{padding:6px 8px;border-bottom:1px solid #eef1f4}tr.tt td{font-weight:700;border-bottom:none;border-top:1.5px solid #1c2430}
   .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 16px}.sum>div{border:1px solid #e1e6ec;border-radius:8px;padding:10px 14px}.sum .net{background:#e9f5ef;border-color:#a8d5bf}.sum .k{font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:#6a7686}.sum .x{font-size:18px;font-weight:700;margin-top:2px}.sum .net .x{color:#14664a;font-size:21px}
   .emp{font-size:11.5px;color:#4a5566}.ft{padding:10px 26px 16px;font-size:10.5px;color:#7a8594;border-top:1px solid #eef1f4}button{margin:14px auto;display:block;padding:8px 16px;border:1px solid #0f2742;background:#0f2742;color:#fff;border-radius:6px;font:inherit;cursor:pointer}
-  @media print{body{background:#fff}.page{border:none;margin:0;max-width:none}button{display:none}.hd{-webkit-print-color-adjust:exact;print-color-adjust:exact}.sum .net{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>
-  <div class="page"><div class="hd"><div><div class="t">Employeur</div><h1>${esc(C.nom||'')}</h1>${adr.map(x=>`<div>${esc(x)}</div>`).join('')}${F.neq?`<div style="opacity:.8">NEQ ${esc(F.neq)}</div>`:''}</div>
-    <div class="r"><div class="t">Talon de paie</div><div class="big">${esc(p.date)}</div><div>Paie n° ${esc(String(no).padStart(2,'0'))} · ${esc(y)}</div></div></div>
-  <div class="in"><div><div class="lab">Employé</div><div class="v">${esc(e.nom)}</div>${e.adresse?`<div>${esc(e.adresse)}</div>`:''}${e.ville?`<div>${esc(e.ville)}</div>`:''}${e.act?'<div class="emp">Actionnaire (exempt d’assurance-emploi)</div>':''}</div>
-    <div><div class="lab">Mode de paiement</div><div class="v">Dépôt / virement</div><div class="emp">Fréquence : ${esc(FREQ[p.freq]||'')}</div></div></div>
-  <div class="meta"><div><div class="lab">Date de paie</div><div class="v">${esc(p.date)}</div></div><div><div class="lab">Période du</div><div class="v">${esc(p.per?.du||'—')}</div></div><div><div class="lab">au</div><div class="v">${esc(p.per?.au||p.date)}</div></div><div><div class="lab">Année d’imposition</div><div class="v">${esc(y)}</div></div></div>
-  <div class="bd"><div class="sum"><div><div class="k">Salaire brut</div><div class="x">${m(p.c.brut)} $</div></div><div><div class="k">Retenues</div><div class="x">${m(p.c.ded)} $</div></div><div class="net"><div class="k">Net à payer</div><div class="x">${m(p.c.net)} $</div></div></div>
-    <table><tr><th>Gains</th><th class="n">Cette paie</th><th class="n">Cumul ${esc(y)}</th></tr><tr><td>Salaire</td><td class="n">${m(p.c.brut)}</td><td class="n">${m(cum('brut'))}</td></tr><tr class="tt"><td>Total des gains</td><td class="n">${m(p.c.brut)}</td><td class="n">${m(cum('brut'))}</td></tr></table>
-    <table><tr><th>Retenues</th><th class="n">Cette paie</th><th class="n">Cumul ${esc(y)}</th></tr>${ret.map(([l,k])=>`<tr><td>${l}</td><td class="n">${m(p.c[k])}</td><td class="n">${m(cum(k))}</td></tr>`).join('')}<tr class="tt"><td>Total des retenues</td><td class="n">${m(p.c.ded)}</td><td class="n">${m(cum('ded'))}</td></tr><tr class="tt"><td>Salaire net</td><td class="n">${m(p.c.net)}</td><td class="n">${m(cum('net'))}</td></tr></table>
-    ${emp.length?`<table><tr><th>Cotisations de l’employeur <span style="text-transform:none;letter-spacing:0">(à titre informatif, n’affectent pas le net)</span></th><th class="n">Cette paie</th><th class="n">Cumul ${esc(y)}</th></tr>${emp.map(([l,k])=>`<tr><td>${l}</td><td class="n">${m(p.c[k])}</td><td class="n">${m(cum(k))}</td></tr>`).join('')}<tr class="tt"><td>Total</td><td class="n">${m(p.c.emp)}</td><td class="n">${m(cum('emp'))}</td></tr></table>`:''}</div>
-  <div class="ft">Retenues calculées selon les taux ${esc(y)} et les crédits personnels déclarés (TD1 / TP-1015.3). Conservez ce talon pour vos dossiers.</div></div>
-  <button onclick="print()">Imprimer ou enregistrer en PDF</button></body></html>`);w.document.close()}
-$('pySave').onclick=async()=>{const e=(C.emp||[]).find(x=>x.id===$('pyEmp').value),date=$('pyDate').value;if(!e||!date)return;
-  if(lk(date)){$('pyMsg').textContent='Cette date est dans un exercice fermé.';return}const S=pset(),D0=payDet();if(EDITPAY){const a0=PAY.find(x=>x.id===EDITPAY);if(a0?.net)S.net=a0.net}if(!S.sal||!S.net||(!D0.ok&&(!S.chg||!S.das))){$('pyMsg').textContent='Choisissez d’abord les 4 comptes dans « Comptes et taux » ci-dessous.';$('pySetBox').open=true;return}
-  await loadPay();const ovr={impF:$('pyImpF').value,impQ:$('pyImpQ').value};const anc=EDITPAY?PAY.find(x=>x.id===EDITPAY):null;
-  const c=payCalc(e,date,cents($('pyBrut').value),ovr);const id=anc?anc.id:'p'+Date.now().toString(36),jid=anc?.je||'paie-'+id;
-  const je={date,ref:'PAIE-'+date.slice(5).replace('-',''),desc:('Paie — '+e.nom).slice(0,120),type:'',ex:exOf(date),paie:id,lines:payLines(c,S.net),updated:new Date().toISOString()};
-  const doc={date,emp:e.id,freq:e.freq,c,ovr,net:S.net,per:{du:$('pyPDu').value||'',au:$('pyPAu').value||date},je:jid,updated:new Date().toISOString()};
-  try{if(anc&&anc.je&&anc.je!==jid){}if(local){LOCAL.pay=LOCAL.pay||{};LOCAL.pay[C.id+'/'+id]=doc;LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+jid]=je}else{await payCol().doc(id).set(doc);await(await jeCol()).doc(jid).set(je)}
-    if(anc)audit('Paie modifiée',`${e.nom} ${date} : brut ${fmtN(anc.c.brut)} → ${fmtN(c.brut)} $, net ${fmtN(c.net)} $`);
-    LED=null;const nid=id;setTimeout(()=>{const m=$('pyMsg');if(m&&!m.querySelector('button'))m.insertAdjacentHTML('beforeend',' <button class="sm" id="pyTalNow">Imprimer le talon (PDF)</button>');const t=$('pyTalNow');if(t)t.onclick=()=>payTalon(PAY.find(x=>x.id===nid))},400);$('pyMsg').textContent=`Paie ${anc?'mise à jour':'enregistrée'} : net ${fmtN(c.net)} $, DAS ${fmtN(c.ded+c.emp)} $. L’écriture ${je.ref} est ${anc?'recalculée':'passée au journal'}.${anc?' Si un regroupement des DAS a déjà été passé, refaites-le (Écritures).':''}`;payEditFin();renderPay()}
-  catch(err){$('pyMsg').textContent='Enregistrement impossible.'}};
+  @media print{body{background:#fff}.page{border:none;margin:0;max-width:none}button{display:none}.hd{-webkit-print-color-adjust:exact;print-color-adjust:exact}.sum .net{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  .page+.page{page-break-before:always}</style></head><body>${L.map(talonPage).join('')}<button onclick="print()">Imprimer ou enregistrer en PDF${L.length>1?` (${L.length} talons)`:''}</button></body></html>`);w.document.close()}
+const payTalon=p=>payTalons([p]);
+/* enregistrement : une paie et une écriture par employé */
+$('pySave').onclick=async()=>{const date=$('pyDate').value,E=(C.emp||[]).filter(e=>PJ.sel.has(e.id));if(!date||!E.length)return;
+  if(lk(date)){$('pyMsg').textContent='Cette date est dans un exercice fermé.';return}const S=pset(),D0=payDet();await loadPay();const anc=PJ.edit?PAY.find(x=>x.id===PJ.edit):null;if(anc?.net)S.net=anc.net;
+  if(!S.sal||!S.net||(!D0.ok&&(!S.chg||!S.das))){$('pyMsg').textContent='Choisissez d’abord les comptes dans « Comptes et taux » ci-dessous.';$('pySetBox').open=true;return}
+  $('pySave').disabled=true;const faits=[];
+  try{for(const e of E){const l=pjL(e.id),c=pjCalc(e,l,date);if(!c)continue;const id=anc?anc.id:'p'+Date.now().toString(36)+faits.length,jid=anc?.je||'paie-'+id;
+      const je={date,ref:'PAIE-'+date.slice(5).replace('-',''),desc:('Paie — '+e.nom).slice(0,120),type:'',ex:exOf(date),paie:id,lines:payLines(c,S.net),updated:new Date().toISOString()};
+      const doc={date,emp:e.id,freq:e.freq,c,saisie:JSON.parse(JSON.stringify(l)),net:S.net,per:{du:$('pyPDu').value||'',au:$('pyPAu').value||date},je:jid,updated:new Date().toISOString()};
+      if(local){LOCAL.pay=LOCAL.pay||{};LOCAL.pay[C.id+'/'+id]=doc;LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+jid]=je}else{await payCol().doc(id).set(doc);await(await jeCol()).doc(jid).set(je)}
+      audit(anc?'Paie modifiée':'Paie enregistrée',`${e.nom} ${date} : brut ${fmtN(c.brut)} $, net ${fmtN(c.net)} $`);faits.push({id,...doc})}
+    LED=null;const ids=faits.map(f=>f.id);const tot=faits.reduce((s,f)=>s+f.c.net,0),das=faits.reduce((s,f)=>s+f.c.ded+f.c.emp,0);payEditFin();await renderPay();
+    $('pyMsg').innerHTML=`✓ ${faits.length} paie(s) ${anc?'mise à jour':'enregistrée(s)'} : net ${fmtN(tot)} $, DAS ${fmtN(das)} $. ${anc?'Si un regroupement des DAS a déjà été passé, refaites-le.':''} <button class="sm" id="pyTalNow">Imprimer ${faits.length>1?`les ${faits.length} talons`:'le talon'} (PDF)</button>`;
+    $('pyTalNow').onclick=()=>payTalons(ids.map(i=>PAY.find(x=>x.id===i)))}
+  catch(err){$('pyMsg').textContent='Enregistrement impossible : '+(err.message||err)}finally{$('pySave').disabled=false}};
 
 /* --- rapports : DAS, TPS/TVQ --- */
 async function dasHtml(f,t){await loadPay();const L=PAY.filter(p=>(!f||p.date>=f)&&(!t||p.date<=t)),nm=id=>(C.emp||[]).find(e=>e.id===id)?.nom||'?';
