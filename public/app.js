@@ -1439,7 +1439,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
   let ouvChk='',ouvOk=true;{const o=C.ouv,s0=o&&S.find(s=>s.du===o.date);if(s0&&o.s){const us=devOf(src)==='USD',livres=(o.s[src]||0)+adjOuv;let att=s0.sd,txt=`${fmtN(s0.sd)||'0,00'} $`;
     if(us){const r=tauxDe(veille(o.date))||tauxDe(o.date);att=r?Math.round(s0.sd*r):null;txt=`${fmtN(s0.sd)} US$${r?` ≈ ${fmtN(att)} $ CA (taux ${r})`:''}`}
     const rd=redr.map(e=>`« ${e.ref||''} ${e.desc||''} »`.replace('«  ','« ')).join(', ');
-    if(att!=null&&Math.abs(att-livres)>(us?Math.abs(att)*0.02:0)){ouvOk=false;ouvChk=`<p class="msg err" style="margin:6px 0">Solde d’ouverture au ${o.date} : ${fmtN(livres)||'0,00'} $ CA aux livres, mais le relevé donne ${txt}. Écart de ${fmtN(att-livres)} $ CA, à valider avec les états de l’an dernier (Écritures › Soldes d’ouverture), ou à redresser par une écriture datée du ${o.date}.</p>`}
+    if(att!=null&&Math.abs(att-livres)>(us?Math.abs(att)*0.02:0)){ouvOk=false;ouvChk=`<p class="msg err" style="margin:6px 0">Solde d’ouverture au ${o.date} : ${fmtN(livres)||'0,00'} $ CA aux livres, mais le relevé donne ${txt}. Écart de ${fmtN(att-livres)} $ CA, à valider avec les états de l’an dernier (Réglages › Soldes d’ouverture), ou à redresser par une écriture datée du ${o.date}.</p>`}
     else if(adjOuv)ouvChk=`<p class="note" style="margin:6px 0;color:var(--teal)">✓ Solde d’ouverture au ${o.date} : ${fmtN(livres)||'0,00'} $${us?' CA':''} = relevé${us?` (${txt})`:''} (${fmtN(o.s[src]||0)||'0,00'} $ selon les états de l’an dernier, redressé de ${fmtN(adjOuv)} $ par l’écriture ${esc(rd)}).</p>`}}
   const out=tx.filter(t=>!S.some(s=>t.date>=s.du&&t.date<=s.au)).length;
   /* ce qui touche ce compte depuis ailleurs (autres relevés, écritures, factures) : explique un écart entre les livres et le relevé */
@@ -1544,7 +1544,7 @@ let REP='bs',LED=null;
 function repUI(){$('repCmpL').hidden=!['bs','is'].includes(REP);$('repUsdL').hidden=REP!=='bs'||!comptesUSD().length;$('repFromL').hidden=REP==='bs'||REP==='ap'||REP==='ar'}
 function initRep(){const[d,f]=exRange();['repFrom','repTo'].forEach(id=>{const el=$(id);el.min=d||'';el.max=f||'';if(el.value&&d&&f&&(el.value<d||el.value>f))el.value=''});if(d&&f&&!$('repFrom').value&&!$('repTo').value){$('repFrom').value=d;$('repTo').value=f}repUI();
   $('repHint').textContent=d?`Exercice du ${d} au ${f}. Changez les dates au besoin, puis cliquez sur Afficher.`:'';
-  $('repAcc').innerHTML='<option value="">Tous les comptes</option>'+OPTS;if(!d)$('repMsg').textContent='Indiquez le début et la fin de l’exercice dans Paramètres (ou les soldes d’ouverture dans Écritures).';runRep()}
+  $('repAcc').innerHTML='<option value="">Tous les comptes</option>'+OPTS;if(!d)$('repMsg').textContent='Indiquez le début et la fin de l’exercice dans Paramètres (ou les soldes d’ouverture dans Réglages).';runRep()}
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{REP=b.dataset.r;document.querySelectorAll('[data-r]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('repAccL').hidden=REP!=='gl';repUI();runRep();navPush()});
 $('repGo').onclick=()=>{runRep(true);navPush()};$('compBtn').onclick=()=>{if(C)compUI()};$('repCmp').onchange=()=>runRep();$('repUsd').onchange=()=>{try{localStorage.tlRepUsd=$('repUsd').value}catch(e){}runRep()};try{if(localStorage.tlRepUsd)$('repUsd').value=localStorage.tlRepUsd}catch(e){}
 $('repEx').onclick=()=>{const[d,f]=exRange();$('repFrom').value=d;$('repTo').value=f;runRep();navReplace()};['repFrom','repTo'].forEach(id=>$(id).addEventListener('change',navReplace));
@@ -1693,7 +1693,7 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
     el.innerHTML=head(`${iv.type==='achat'?'Facture d’achat':'Facture de vente'} ${iv.no||''} — ${iv.tiers}`,`${esc(iv.date)}${iv.desc?' · '+esc(iv.desc):''}`,iv.total)+
       `<p class="note">Une facture se corrige dans sa fiche (compte, taxes, montant).</p><div class="row"><button class="pri" id="drwGo">Ouvrir la facture →</button></div>`;
     $('drwX').onclick=drwClose;$('drwGo').onclick=()=>{drwClose();setTab('inv');navPush();setTimeout(()=>invOpen(iv),300)}}
-  else{el.innerHTML=head('Écriture d’ouverture','Les soldes d’ouverture se modifient dans Écritures › Soldes d’ouverture.',null);$('drwX').onclick=drwClose}}
+  else{el.innerHTML=head('Écriture d’ouverture','Les soldes d’ouverture se modifient dans Réglages › Soldes d’ouverture.',null);$('drwX').onclick=drwClose}}
 function goMois(m,src,desc){setTab('rev');if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(![...$('pSrc').options].some(x=>x.value===src))$('pSrc').insertAdjacentHTML('beforeend',`<option value="${esc(src)}">${esc(src)}</option>`);$('pSrc').value=src;
   filter='all';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));$('q').value=desc;openPeriod();navPush()}
@@ -1946,7 +1946,7 @@ $('jeSave').onclick=async()=>{const date=$('jeDate').value;const lines=[...$('je
   const jl=l=>l.map(x=>`${x.a} ${x.d?'Dt '+fmt(x.d):'Ct '+fmt(x.c)}`).join(', ');const old=jeEdit&&JE.find(x=>x.id===jeEdit);audit(old?'Écriture modifiée':'Écriture ajoutée',`${date} ${doc.ref} ${doc.desc}${doc.type==='aje'?' (AJE)':''} : ${old?jl(old.lines||[])+' → ':''}${jl(lines)}`);
   try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+(jeEdit||'j'+Date.now())]=doc}else{const col=await jeCol();await(jeEdit?col.doc(jeEdit):col.doc()).set(doc)}
     $('jeForm').hidden=true;LED=null;renderJe()}catch(e){$('jeErr').textContent='Enregistrement impossible.'}};
-async function renderJe(){ouvShow();await loadJe();const[xd,xf]=exRange();const JL=JE.filter(j=>$('jeAll').checked||!xd||(j.date>=xd&&j.date<=(xf||'9999')));
+async function renderJe(){await loadJe();const[xd,xf]=exRange();const JL=JE.filter(j=>$('jeAll').checked||!xd||(j.date>=xd&&j.date<=(xf||'9999')));
   $('jeList').innerHTML=JL.length?JL.map(j=>`<tr><td class="d">${esc(j.date)}</td><td>${esc(j.ref||'')}${j.type==='aje'?' <span class="pill">AJE</span>':''}${lk(j.date)?' <span class="pill">Fermé</span>':''}</td><td>${esc(j.desc||'')}</td><td class="num">${fmtN((j.lines||[]).reduce((s,l)=>s+(l.d||0),0))}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-je="${esc(j.id)}">Modifier</button><button class="sm danger" data-del="je-${esc(j.id)}">Supprimer</button></div></td></tr>`).join('')
     :'<tr><td colspan="5" class="empty">Aucune écriture dans cet exercice.</td></tr>'}
 $('jeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.je){jeOpen(JE.find(j=>j.id===b.dataset.je));return}
@@ -2150,7 +2150,7 @@ function renderRules(){const R=C.rules||[];$('rCount').textContent=R.length;
   $('baseRules').innerHTML=baseResolved().map(r=>`<tr><td>${esc(r.p)}</td><td>${r.a?esc(r.a+' '+accName(r.a)):'<span class="why">aucun compte correspondant</span>'}</td><td>${r.t?'Oui':'Non'}</td></tr>`).join('')}
 $('rules').onclick=e=>{const b=e.target.closest('button');const p=b?.dataset.p;if(p==null)return;const i=b.dataset.i!=null?+b.dataset.i:C.rules.findIndex(r=>r.p===p);if(i>=0)C.rules.splice(i,1);saveClient();reclass();renderRules();render();savePer()};
 $('rAdd').onclick=()=>{const p=norm($('rP').value);if(!p)return;C.rules=(C.rules||[]).filter(r=>r.p!==p);C.rules.push({p,a:$('rA').value,t:$('rT').checked});$('rP').value='';saveClient();reclass();renderRules();render();savePer()};
-function renderSettings(){renderExList();$('sEmail').value=C.email||'';$('sExD').value=C.exDeb||'';$('sExF').value=C.exFin||'';$('sNom').value=C.nom;$('sNotes').value=C.notes||'';$('sDesc').value=C.desc||'';$('sTx').checked=(C.profil?.tx??FICHE?.tps_tvq)!==false;$('sEmp').checked=!!(C.profil?.emp??FICHE?.employeur);$('sDescSrc').textContent=FICHE?.description&&!C.desc?'Description reprise de la fiche du client dans Gestion du cabinet : '+FICHE.description.slice(0,160):'';$('sDf').value=C.dfmt||'yy';$('sSage').checked=!!C.sage50;$('sMeth').value=C.methode||'';$('sMethNote').textContent=METH[methodeEff()];renderDev();for(const[id,k]of[['sTr','tr'],['sTpsA','tpsA'],['sTvqA','tvqA'],['sTpsV','tpsV'],['sTvqV','tvqV']])$(id).value=C[k]||''}
+function renderSettings(){renderExList();ouvShow();$('sEmail').value=C.email||'';$('sExD').value=C.exDeb||'';$('sExF').value=C.exFin||'';$('sNom').value=C.nom;$('sNotes').value=C.notes||'';$('sDesc').value=C.desc||'';$('sTx').checked=(C.profil?.tx??FICHE?.tps_tvq)!==false;$('sEmp').checked=!!(C.profil?.emp??FICHE?.employeur);$('sDescSrc').textContent=FICHE?.description&&!C.desc?'Description reprise de la fiche du client dans Gestion du cabinet : '+FICHE.description.slice(0,160):'';$('sDf').value=C.dfmt||'yy';$('sSage').checked=!!C.sage50;$('sMeth').value=C.methode||'';$('sMethNote').textContent=METH[methodeEff()];renderDev();for(const[id,k]of[['sTr','tr'],['sTpsA','tpsA'],['sTvqA','tvqA'],['sTpsV','tpsV'],['sTvqV','tvqV']])$(id).value=C[k]||''}
 $('sSage').onchange=()=>{C.sage50=$('sSage').checked;sageUI();saveClient()};
 const sageUI=()=>document.body.classList.toggle('nosage',!C?.sage50);
 function renderDev(){const SA=srcAccounts().filter(([n,t])=>!isHeader(n,t));const box=$('sDevBox');if(!box)return;
@@ -2773,9 +2773,7 @@ const PAYACC=[['chRrq','Charge RRQ','RRQ'],['chRqap','Charge RQAP','RQAP'],['chA
   ['pRrq','RRQ à payer','RRQ'],['pRqap','RQAP à payer','RQAP'],['pAe','Assurance-emploi à payer','Assurance-emploi'],['pFed','Impôt fédéral à payer','Impôt fédéral'],['pQc','Impôt du Québec à payer','Impôt du Québec'],['pFss','FSS à payer','FSS'],['pCn','CNESST à payer','CNESST et normes du travail']];
 function payDetUI(){const D=payDet(),nm=n=>n?`${n} ${esc((PLAN.find(p=>p[0]===n)||[])[1]||'')}`:'<span class="why">à créer</span>',miss=PAYACC.filter(([k])=>!D[k]).length+(D.das?0:1)+(findAcc(/SALAIRES? (NETS? )?A PAYER/)?0:1);
   $('pyChgL').hidden=D.ok;
-  $('pyDetBox').innerHTML=`<div class="two"><table class="rep"><tr class="grp"><td>Charges de l’employeur</td><td>Compte</td></tr>${PAYACC.filter(a=>a[0][0]==='c').map(([k,,l])=>`<tr><td>${l}</td><td>${nm(D[k])}</td></tr>`).join('')}</table>
-    <table class="rep"><tr class="grp"><td>Sommes à remettre</td><td>Compte</td></tr>${PAYACC.filter(a=>a[0][0]==='p').map(([k,,l])=>`<tr><td>${l}</td><td>${nm(D[k])}</td></tr>`).join('')}<tr><td>Regroupement de fin d’année</td><td>${nm(D.das)}</td></tr></table></div>
-    ${miss?`<div class="row" style="gap:8px;align-items:center;margin-top:8px"><button id="pyCreer">Créer les ${miss} compte(s) manquant(s)</button></div>`:''}`}
+  $('pyDetBox').innerHTML=`${miss?`<div class="row" style="gap:8px;align-items:center;margin-top:8px"><button id="pyCreer">Créer les ${miss} compte(s) manquant(s)</button></div>`:''}`}
 function payCreerComptes(){const S=pset(),D=payDet(),sal=+(S.sal||5100),base=+(D.das||findAcc(/SALAIRES? (NETS? )?A PAYER/)||2130);let n=0;
   PAYACC.forEach(([k,nom])=>{if(D[k])return;const no=k[0]==='c'?compteLibre(sal+1,sal+98):compteLibre(base+1,base+69);addAccount(no,nom);D[k]=no;n++});
   if(!D.das){const no=compteLibre(base+1,base+69);addAccount(no,'DAS à payer');D.das=no;n++}
@@ -3314,8 +3312,8 @@ async function boiteAppliquer(){const{L,crees,exProp}=BOITE;PAIR_OFF=true;clearT
           try{say('Comparatifs de l’exercice précédent…');const R=await compLire(compPages(await pdfPages(o.f)),veille(date));const rv=R.L.filter(x=>x.type==='revenu').reduce((a,x)=>a+x.c,0)-R.L.filter(x=>x.type==='charge').reduce((a,x)=>a+x.c,0);
             if(R.L.length&&R.ni&&Math.abs(rv-R.ni)<=100){compAppliquer(R);res.push(`Comparatifs : résultats du ${R.deb} au ${R.fin} repris de « ${o.nom} » (bénéfice net ${fmtN(R.ni)} $, concorde).`)}
             else if(R.L.length)res.push(`Comparatifs non repris : le bénéfice net lu ne concorde pas. Rapports › « Comparatifs de l’exercice précédent » pour vérifier et enregistrer.`)}catch(e){}}
-        else res.push(`Soldes d’ouverture : la balance lue ne balance pas (écart ${fmt(tot)}). Saisissez-les dans Écritures › Soldes d’ouverture.`)}
-      catch(e){res.push('Soldes d’ouverture non repris : '+(e.message||e)+'. Saisissez-les dans Écritures › Soldes d’ouverture.')}}
+        else res.push(`Soldes d’ouverture : la balance lue ne balance pas (écart ${fmt(tot)}). Saisissez-les dans Réglages › Soldes d’ouverture.`)}
+      catch(e){res.push('Soldes d’ouverture non repris : '+(e.message||e)+'. Saisissez-les dans Réglages › Soldes d’ouverture.')}}
     const parC=new Map();L.filter(r=>r.action==='verser'&&r.acct).forEach(r=>parC.set(r.acct,[...(parC.get(r.acct)||[]),r]));
     setTab('rev');
     for(const[acct,R]of parC){say(`Versement dans ${acct} ${accName(acct)}…`);$('pSrc').value=acct;if(!$('pMois').value)$('pMois').value=(curEx()?.deb||new Date().toISOString()).slice(0,7);if(P&&pTimer)savePerNow();await pWriting;P=null;await openPeriod();
@@ -3370,7 +3368,7 @@ async function renderHome(){const x=curEx(),cid=C.id;$('hKpi').innerHTML='';$('h
   const SA=new Set(C.sansAct||[]),miss=ms.filter(m=>m<now&&!by(m).length&&!SA.has(m));if(miss.length)T.push(`<li><i class="g"></i><div>${miss.length} mois sans relevé<small>${miss.slice(0,6).map(moisLbl).join(', ')+(miss.length>6?'…':'')}</small></div><div class="row" style="gap:6px;justify-content:flex-end"><button class="sm" data-sansact="${miss[0]}" title="Aucun relevé à déposer pour ce mois">Aucune activité en ${esc(moisLbl(miss[0]))}</button><button class="sm" data-go="mo:${miss[0]}:">Déposer</button></div></li>`);
   /* mise en place du dossier : ce qui manque encore */
   const SET=[];const setItem=(t,s,btns)=>SET.push(`<li><i class="g"></i><div>${t}${s?`<small>${s}</small>`:''}</div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${btns}</div></li>`);
-  if(!x.ouv)setItem('Soldes d’ouverture','Nouveau client qui démarre? Les soldes sont à zéro. Client qui change de comptable? Importez la balance de vérification de la fin de l’exercice précédent.',`<button class="sm" data-ouv0>Nouveau client : soldes à zéro</button><button class="sm pri" data-go="je">Importer la BV</button>`);
+  if(!x.ouv)setItem('Soldes d’ouverture','Nouveau client qui démarre? Les soldes sont à zéro. Client qui change de comptable? Importez la balance de vérification de la fin de l’exercice précédent.',`<button class="sm" data-ouv0>Nouveau client : soldes à zéro</button><button class="sm pri" data-go="set" data-ouvopen>Importer la BV</button>`);
   if(!C.desc&&!FICHE?.description)setItem('Description de l’entreprise','Activités, employés, véhicules… L’IA s’en sert pour classer les transactions.','<button class="sm" data-go="set">Décrire</button>');
   if(!C.email&&!FICHE?.courriel)setItem('Courriel du client','Pour lui envoyer les demandes de précisions.','<button class="sm" data-go="set">Ajouter</button>');
   if(window.tlFiche&&FICHE===null&&chargerFiche.fait)setItem('Fiche client dans Gestion du cabinet','Aucune fiche à ce nom : créez-la pour les échéances, le contrat et la facturation.',`<a class="sm" href="centre.html#${new URLSearchParams({nouveau:'1',nom:C.nom||'',...(C.exFin?{fin:C.exFin.slice(5)}:{}),...(C.desc?{desc:C.desc.slice(0,800)}:{}),...(C.profil?.tx!=null?{tx:C.profil.tx?'1':'0'}:{})})}" style="align-self:center">Créer la fiche client</a>`);
@@ -3412,7 +3410,7 @@ $('tHome').addEventListener('click',async e=>{const z=e.target.closest('[data-ou
     saveClient();LED=null;if(P?.multi)await openRange();notify(`${n} transaction(s) corrigée(s) : sans TPS/TVQ`);renderHome();return}});
 $('tHome').addEventListener('click',e=>{const q=e.target.closest('[data-aregler]');if(q){const x=(C.aRegler||[])[+q.dataset.aregler];C.aRegler=(C.aRegler||[]).filter((_,k)=>k!==+q.dataset.aregler);if(x)audit('Point réglé',`${x.fichier} : ${x.quoi}`);saveClient();renderHome().catch(()=>{});return}});
 $('tHome').addEventListener('click',e=>{const b=e.target.closest('[data-mo],[data-go]');if(!b)return;
-  let m=b.dataset.mo,src=b.dataset.src;const g=b.dataset.go||'';if(g.startsWith('mo:')){[,m,src]=g.split(':')}else if(g){setTab(g);return}
+  let m=b.dataset.mo,src=b.dataset.src;const g=b.dataset.go||'';if(g.startsWith('mo:')){[,m,src]=g.split(':')}else if(g){setTab(g);if(b.hasAttribute('data-ouvopen')){const o=$('ouvBox');o.open=true;o.scrollIntoView({behavior:'smooth'})}return}
   if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(src&&[...$('pSrc').options].some(o=>o.value===src))$('pSrc').value=src;setTab('rev');openPeriod()});
 

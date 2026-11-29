@@ -612,18 +612,6 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
   <!-- Écritures -->
   <section id="tJe" hidden>
-    <div class="panel">
-      <h2>Soldes d'ouverture</h2>
-      <p class="note">Les soldes au début de l'exercice, repris du bilan ou de la balance de vérification de fin d'année précédente. Versez la balance de vérification (Sage, Excel ou PDF), ou entrez les comptes un par un dans le tableau. Les comptes de revenus et de dépenses sont reportés dans les bénéfices non répartis.</p>
-      <div class="row" style="align-items:flex-end">
-        <label class="f">Date des soldes (début d'exercice)<input type="date" id="ouvDate"></label>
-        <label class="f">Verser une balance de vérification<input type="file" id="ouvFile" accept=".csv,.txt,.xlsx,.xls,.pdf"></label>
-      </div>
-      <textarea id="ouvTxt" hidden></textarea>
-      <div class="scroll" style="margin-top:10px"><table class="rep" id="ouvTab"><thead><tr class="grp"><td>Compte</td><td class="num" style="width:150px">Débit</td><td class="num" style="width:150px">Crédit</td><td style="width:40px"></td></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
-      <button class="sm" id="ouvAdd" style="margin-top:6px">+ Ajouter un compte</button>
-      <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><span class="msg" id="ouvMsg"></span></div>
-    </div>
     <div class="panel" id="ajePanel">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Régularisations de fin d’exercice</h2><button class="pri sm" id="ajeGo">Proposer les régularisations</button></div>
       <p class="note">L’IA passe le dossier en revue comme un comptable de fin d’année : prêts (capital et intérêts), amortissement, charges payées d’avance, frais courus, revenus à recevoir ou reportés, taxes, salaires, impôts, transitoire et avances de l’actionnaire. Elle se sert aussi des relevés d’après la fin d’exercice. Chaque proposition vient avec son explication et son calcul : vous l’acceptez, la modifiez ou la rejetez. Rien n’est passé sans vous. Les régularisations acceptées sont retenues et reproposées l’an prochain.</p>
@@ -757,6 +745,17 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <p class="note">Retire le client de la liste. Ses périodes enregistrées restent dans la base mais ne sont plus visibles.</p>
       <button class="danger" id="delC">Supprimer ce dossier</button>
     </div>
+      <details class="panel fold" id="ouvBox">
+      <summary><span><strong>Soldes d'ouverture</strong><small>Une seule fois, au démarrage du dossier : versez la balance de vérification de fin d'année précédente</small></span></summary>
+      <div class="row" style="align-items:flex-end">
+        <label class="f">Date des soldes (début d'exercice)<input type="date" id="ouvDate"></label>
+        <label class="f">Verser une balance de vérification<input type="file" id="ouvFile" accept=".csv,.txt,.xlsx,.xls,.pdf"></label>
+      </div>
+      <textarea id="ouvTxt" hidden></textarea>
+      <div class="scroll" style="margin-top:10px"><table class="rep" id="ouvTab"><thead><tr class="grp"><td>Compte</td><td class="num" style="width:150px">Débit</td><td class="num" style="width:150px">Crédit</td><td style="width:40px"></td></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+      <button class="sm" id="ouvAdd" style="margin-top:6px">+ Ajouter un compte</button>
+      <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><span class="msg" id="ouvMsg"></span></div>
+    </details>
   </section>
   <!-- Mission de compilation -->
   <section id="tMis" hidden>
@@ -846,7 +845,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="75901f8424"</script>
+<script>window.APP_VERSION="f821ee88cd"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
