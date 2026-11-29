@@ -17,7 +17,7 @@ function vue(par){$('home').hidden=par;$('par').hidden=!par;window.scrollTo(0,0)
 async function ouvrirPar(){if(ROLE!=='admin')return;vue(true);if(location.hash!=='#parametres')history.pushState(null,'','#parametres');
   const{data}=await sb.from('cc_parametres').select('cle,valeur').in('cle',['cabinet','facturation']);const g=k=>(data||[]).find(x=>x.cle===k)?.valeur||{};
   const fac=g('facturation');CAB={tps:fac.tps||'',tvq:fac.tvq||'',courrielFact:fac.courriel||'',...g('cabinet')};
-  $('cabF').innerHTML=CHAMPS.map(([k,l,ph,req])=>`<label class="f"><b${req?' class="req"':''}>${l}</b><input data-cab="${k}" value="${esc(CAB[k]||'')}" placeholder="${esc(ph)}"></label>`).join('');
+  $('cabF').innerHTML=CHAMPS.map(([k,l,ph,req])=>`<label class="f"><b${req?' class="req"':''}>${l}</b><input data-cab="${k}" value="${esc(CAB[k]||'')}"></label>`).join('');
   users()}
 $('tPar').onclick=ouvrirPar;$('parBack').onclick=e=>{e.preventDefault();history.pushState(null,'','intranet.html');vue(false)};
 window.addEventListener('popstate',()=>{location.hash==='#parametres'&&ROLE==='admin'?ouvrirPar():vue(false)});

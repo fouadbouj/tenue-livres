@@ -212,7 +212,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel" style="margin:0">
       <form id="newForm" class="row">
-        <label class="f" style="flex:1">Nouveau client<input id="newName" placeholder="Nom du client" required></label>
+        <label class="f" style="flex:1">Nouveau client<input id="newName" required></label>
         <button class="pri" style="align-self:flex-end">Créer le dossier</button>
       </form>
     </div>
@@ -446,7 +446,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <p class="note">Un fichier ZIP avec, pour chaque exercice : bilan, état des résultats, balance de vérification, grand livre, journal général, rapports de TPS/TVQ, DAS, comptes clients et fournisseurs, et le dossier de mission (états financiers, lettre, déclaration, feuilles de travail) s’il y a lieu. À faire à la fermeture de chaque exercice, ou pour remettre le dossier au nouveau comptable d’un client qui part.</p>
       <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Exercice<select id="arcEx"></select></label>
-        <label class="f">Mot de passe (facultatif)<input type="password" id="arcPw" autocomplete="new-password" placeholder="Aucun"></label>
+        <label class="f">Mot de passe (facultatif)<input type="password" id="arcPw" autocomplete="new-password"></label>
       </div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="arcData" checked style="width:auto;margin:0"> Inclure les données pour reprendre le dossier ailleurs (grand livre Excel et fichier d’importation)</label>
       <div class="row" style="margin-top:10px"><button class="pri" id="arcGo">Télécharger l’archive</button></div>
@@ -466,7 +466,6 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div id="pyPick" style="margin:10px 0 4px"></div>
       <div id="pyGrid"></div>
       <div class="row" style="margin-top:10px;gap:8px;align-items:center"><button class="pri" id="pySave" disabled>Enregistrer les paies</button><button class="sm" id="pyCancel" hidden>Annuler la modification</button><span class="msg" id="pyMsg"></span></div>
-      <p class="note">Impôts estimés selon les paliers et crédits de l’année, annualisés selon la fréquence. Chaque montant (impôt, RRQ, RQAP, AE) peut être imposé à la main dans « Détail » (ex. impôt à 0).</p>
     </div>
     <div class="panel">
       <h2>Paies de l’exercice</h2>
@@ -478,18 +477,18 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="scroll"><table class="stack"><thead><tr><th>Employé</th><th>Rémunération</th><th>Fréquence</th><th>Vacances</th><th class="num">Banque de vacances</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
       <h3 style="margin:14px 0 6px" id="pyEFormT">Ajouter un employé</h3>
       <div class="mgrid">
-        <label class="f">Nom<input id="pyEN" placeholder="Prénom Nom"></label>
-        <label class="f">Adresse<input id="pyEAd" placeholder="123, rue Exemple, app. 4"></label>
-        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1"></label>
+        <label class="f">Nom<input id="pyEN"></label>
+        <label class="f">Adresse<input id="pyEAd"></label>
+        <label class="f">Ville, province, code postal<input id="pyEVi"></label>
         <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12">Mensuelle</option><option value="24">Bimensuelle</option><option value="26" selected>Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
         <label class="f">Rémunération<select id="pyEM"><option value="horaire">Taux horaire</option><option value="fixe">Salaire fixe par paie</option></select></label>
-        <label class="f">Taux horaire ($)<input id="pyET" inputmode="decimal" placeholder="25,00"></label>
-        <label class="f">Heures par paie (par défaut)<input id="pyEH" inputmode="decimal" placeholder="80"></label>
+        <label class="f">Taux horaire ($)<input id="pyET" inputmode="decimal"></label>
+        <label class="f">Heures par paie (par défaut)<input id="pyEH" inputmode="decimal"></label>
         <label class="f">Salaire fixe par paie ($)<input id="pyED" inputmode="decimal"></label>
         <label class="f">Vacances (%)<input id="pyEV" inputmode="decimal" value="4"></label>
         <label class="f">Vacances<select id="pyEVM"><option value="accum">Accumulées (payées quand prises)</option><option value="paie">Payées à chaque paie</option></select></label>
-        <label class="f" title="Total des crédits personnels (TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base"></label>
-        <label class="f" title="Total des crédits personnels (TP-1015.3). Vide = montant personnel de base; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base"></label>
+        <label class="f" title="Montant total des crédits du formulaire TD1. 0 = aucun crédit : l’impôt est retenu dès le premier dollar">Montant personnel fédéral (TD1)<input id="pyECF" inputmode="decimal"></label>
+        <label class="f" title="Montant total des crédits du formulaire TP-1015.3. 0 = aucun crédit : l’impôt est retenu dès le premier dollar">Montant personnel Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal"></label>
       </div>
       <div class="row" style="align-items:center;margin-top:8px;gap:10px"><label class="row" style="gap:6px"><input type="checkbox" id="pyEA"> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
         <button id="pyEmpAdd">Ajouter</button><button class="sm" id="pyEmpX" hidden>Annuler</button><span class="msg" id="pyEMsg"></span></div>
@@ -505,9 +504,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">Taux CNESST (%)<input id="pyCn" inputmode="decimal"></label>
       </div>
       <div class="row" style="margin-top:10px"><button id="pySet">Enregistrer</button><span class="msg" id="pySMsg"></span></div>
-      <p class="note">Conseil : utilisez un compte « Salaires à payer » pour le net. Quand le dépôt de paie passe dans le relevé bancaire, classez-le dans ce compte; même chose pour la remise des DAS dans « DAS à payer ».</p>
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:14px"><h3 style="margin:0" id="pyRatesT">Taux utilisés</h3><span class="row" style="gap:6px"><button class="sm pri" id="pyMaj" title="L’IA consulte les sources officielles (ARC, Revenu Québec) et propose les taux de l’année; vous vérifiez avant d’enregistrer">Mettre à jour tous les taux</button><button class="sm" id="pyRSave">Enregistrer les taux</button><button class="sm" id="pyRDef">Taux par défaut</button></span></div>
-      <p class="note" style="margin:4px 0">Modifiables à la main. Paliers d’impôt : « plafond:taux » séparés par des points-virgules (ex. 58523:14; 117045:20,5; …). Les crédits personnels de chaque employé se règlent dans la liste des employés (0 = aucun crédit).</p>
       <table class="rep"><tbody id="pyRates"></tbody></table><p class="msg" id="pyRMsg"></p>
     </details>
   </section>
@@ -533,7 +530,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <h2>Règles apprises pour ce client (<span id="rCount">0</span>)</h2>
       <p class="note">Elles passent avant tout le reste. Le motif le plus long l'emporte.</p>
       <div class="row">
-        <input id="rP" placeholder="Motif, ex. GESTION LAVOIE" aria-label="Motif">
+        <input id="rP" placeholder="Motif" aria-label="Motif">
         <select id="rA" aria-label="Compte"></select>
         <label class="row" style="gap:6px"><input type="checkbox" id="rT"> Taxable</label>
         <button id="rAdd">Ajouter</button>
@@ -633,7 +630,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div id="jeForm" hidden class="panel" style="background:var(--bg)">
         <div class="row" style="align-items:flex-end">
           <label class="f">Date<input type="date" id="jeDate"></label>
-          <label class="f">Référence<input id="jeRef" style="width:120px" placeholder="AJ-01"></label>
+          <label class="f">Référence<input id="jeRef" style="width:120px"></label>
           <label class="f">Type<select id="jeType"><option value="">Écriture courante</option><option value="aje">Ajustement de fin d’exercice (AJE)</option></select></label>
           <label class="f" style="flex:1;min-width:200px">Description<input id="jeDesc"></label>
         </div>
@@ -689,7 +686,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <h2>Holding et comptes personnels du propriétaire</h2>
       <p class="note">Versez les relevés des comptes qui reçoivent ou envoient des virements à ce client : sa holding, ses comptes personnels, ses placements. Ils ne vont pas dans les livres de ce client et ne sont jamais exportés. Ils servent seulement à reconnaître chaque virement : une sortie du compte courant qui correspond à un dépôt du même montant dans la holding, à 5 jours près, va dans le compte que vous choisissez ici.</p>
       <form id="lnkForm" class="row" style="align-items:flex-end;margin-top:10px">
-        <label class="f" style="flex:1;min-width:180px">Nom du compte lié<input id="lnkNom" placeholder="ex. Holding Khodam inc." required></label>
+        <label class="f" style="flex:1;min-width:180px">Nom du compte lié<input id="lnkNom" required></label>
         <label class="f" style="flex:1;min-width:200px">Compte à utiliser dans les livres<select id="lnkAcct"></select></label>
         <button class="pri">Ajouter</button>
       </form>
@@ -715,7 +712,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="row" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sSage" style="width:auto;margin:0"> J’exporte encore ce dossier vers Sage 50 (affiche l’onglet Export Sage 50 et ses vérifications)</label>
         <label class="f sage-only">Format de date Sage<select id="sDf"><option value="yy">mm-jj-aa (exigé par l'import Sage)</option><option value="yyyy">mm-jj-aaaa</option><option value="dmys">jj/mm/aaaa</option><option value="dmy">jj-mm-aaaa</option><option value="ymd">aaaa-mm-jj</option></select></label>
       </div>
-      <label class="f" style="margin-top:10px">Courriel du client (demandes de précisions)<input id="sEmail" type="email" placeholder="client@exemple.ca" autocomplete="off"></label>
+      <label class="f" style="margin-top:10px">Courriel du client (demandes de précisions)<input id="sEmail" type="email" autocomplete="off"></label>
       <label class="f" style="margin-top:10px">Description de l'entreprise (activités, employés, véhicules… : l'IA s'en sert pour classer)<textarea id="sDesc" style="min-height:70px"></textarea></label><div class="row" style="gap:6px 20px;margin-top:6px"><label class="opt"><input type="checkbox" id="sTx"> Inscrit à la TPS/TVQ</label><label class="opt"><input type="checkbox" id="sEmp"> A des employés (paie et DAS)</label></div><p class="note" id="sDescSrc" style="margin:2px 0 0"></p>
       <label class="f" style="margin-top:10px">Méthode de comptabilisation<select id="sMeth"><option value="">Automatique : caisse tant qu’aucune facture de vente n’est versée</option><option value="caisse">Comptabilité de caisse (dépôts = revenus, sorties = dépenses)</option><option value="factures">Factures appariées aux paiements (comptes clients et fournisseurs)</option><option value="adeposer">Ventes dans « Transactions à déposer » (dépôts portés en réduction)</option></select></label>
       <p class="note" id="sMethNote" style="margin:4px 0 0"></p>
@@ -787,7 +784,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 <dialog id="repSendDlg" aria-labelledby="rsT">
   <form method="dialog" class="mailbox">
     <h2 id="rsT">Envoyer le rapport au client (PDF)</h2>
-    <label class="f">À<input id="rsTo" type="email" placeholder="client@exemple.ca" autocomplete="off"></label>
+    <label class="f">À<input id="rsTo" type="email" autocomplete="off"></label>
     <label class="f" style="margin-top:8px">Objet<input id="rsSub"></label>
     <label class="f" style="margin-top:8px">Message<textarea id="rsBody" style="min-height:200px;font-size:14px"></textarea></label>
     <p class="note" style="margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
@@ -800,7 +797,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <form method="dialog" class="mailbox">
     <h2 id="mailT">Demander les détails au client</h2>
     <p class="note" id="mailInfo"></p>
-    <label class="f">À<input id="mailTo" type="email" placeholder="client@exemple.ca" autocomplete="off"></label>
+    <label class="f">À<input id="mailTo" type="email" autocomplete="off"></label>
     <label class="f" style="margin-top:8px">Objet<input id="mailSub"></label>
     <label class="f" style="margin-top:8px">Message<textarea id="mailBody" style="min-height:220px;font-size:14px"></textarea></label>
     <p class="note" id="mailAtt" style="margin:6px 0 0"></p>
@@ -830,7 +827,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <h2 style="margin-top:0">Nouveau dossier : <span id="pdNom"></span></h2>
   <p class="note" style="margin-top:0">Le plan comptable part de notre plan de base, avec les comptes propres au secteur. Chaque compte est déjà associé à son code IGRF pour la T2.</p>
   <label class="f">Type d'entreprise<select id="pdType"></select></label>
-  <label class="f" style="margin-top:8px">Description de l'entreprise <small class="note">(activités, clientèle, employés, véhicules, particularités : l'IA s'en sert pour le plan et le classement)</small><textarea id="pdDesc" style="min-height:80px" placeholder="Ex. firme d'ingénieurs en structure, 2 employés, un véhicule, bureau loué à Laval"></textarea></label>
+  <label class="f" style="margin-top:8px">Description de l'entreprise <small class="note">(activités, clientèle, employés, véhicules, particularités : l'IA s'en sert pour le plan et le classement)</small><textarea id="pdDesc" style="min-height:80px"></textarea></label>
   <div class="row" style="gap:6px 20px;margin-top:8px"><label class="opt"><input type="checkbox" id="pdTx" checked> Inscrite à la TPS/TVQ</label><label class="opt"><input type="checkbox" id="pdEmp"> A des employés (paie et DAS)</label><label class="opt"><input type="checkbox" id="pdInd"> Entreprise individuelle (non incorporée)</label></div>
   <div class="row" style="margin-top:10px;align-items:center"><button type="button" id="pdAi">Proposer des comptes avec l'IA</button><span class="msg" id="pdMsg"></span></div>
   <div id="pdOut" style="max-height:38vh;overflow:auto;margin-top:8px"></div>
@@ -843,7 +840,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="6fca50521d"</script>
+<script>window.APP_VERSION="f3fd73fc06"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
