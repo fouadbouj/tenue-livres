@@ -703,11 +703,15 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     <div class="panel">
       <h2>Holding et comptes personnels du propriétaire</h2>
       <p class="note">Versez les relevés des comptes qui reçoivent ou envoient des virements à ce client : sa holding, ses comptes personnels, ses placements. Ils ne vont pas dans les livres de ce client et ne sont jamais exportés. Ils servent seulement à reconnaître chaque virement : une sortie du compte courant qui correspond à un dépôt du même montant dans la holding, à 5 jours près, va dans le compte que vous choisissez ici.</p>
-      <form id="lnkForm" class="row" style="align-items:flex-end;margin-top:10px">
-        <label class="f" style="flex:1;min-width:180px">Nom du compte lié<input id="lnkNom" required></label>
+      <form id="lnkForm" class="row" style="align-items:flex-end;margin-top:10px;flex-wrap:wrap">
+        <label class="f">Type<select id="lnkType"><option value="rel">Relevés versés ici (compte personnel, autre banque)</option><option value="dos">Société liée : un autre dossier du cabinet</option></select></label>
+        <label class="f" id="lnkDosL" hidden style="flex:1;min-width:200px">Dossier<select id="lnkDos"></select></label>
+        <label class="f" id="lnkNomL" style="flex:1;min-width:180px">Nom du compte lié<input id="lnkNom"></label>
         <label class="f" style="flex:1;min-width:200px">Compte à utiliser dans les livres<select id="lnkAcct"></select></label>
         <button class="pri">Ajouter</button>
       </form>
+      <p class="note" id="lnkDosNote" hidden style="margin:6px 0 0">Les relevés de l’autre dossier sont lus directement, sans les reverser ici, y compris ses comptes liés (par exemple les comptes personnels du propriétaire). Un virement entre les deux sociétés est reconnu par le montant et la date (5 jours près) et classé dans le compte choisi; un virement avec un compte personnel versé dans l’autre dossier va dans le second compte.</p>
+      <label class="f" id="lnkPersoL" hidden style="max-width:420px">Virements avec les comptes personnels de l’autre dossier : compte<select id="lnkPerso"></select></label>
       <div class="scroll"><table class="stack" style="margin-top:12px"><thead><tr><th>Compte lié</th><th>Va dans</th><th>Relevés versés</th><th></th></tr></thead><tbody id="lnkList"></tbody></table></div>
       <input type="file" id="lnkFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple hidden>
       <div class="row" style="margin-top:12px"><button id="lnkRun">Apparier la période ouverte</button><span class="msg" id="lnkMsg"></span></div>
@@ -869,7 +873,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="f5729abd15"</script>
+<script>window.APP_VERSION="c1acb10dc6"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

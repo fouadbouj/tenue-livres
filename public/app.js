@@ -421,6 +421,7 @@ async function openClient(id,isNew){
   setTab(isNew?'plan':'home');
   if(isNew)$('planMsg').textContent='Nouveau dossier : versez le plan comptable du client pour commencer.';
   mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true;$('pClear').hidden=false;$('pOpen').textContent='Ouvrir la période';$('rFrom').value=$('rTo').value='';
+  LIENDOS.clear();lienCharger().then(n=>{if(n&&P&&autoMatch()){savePer();render()}if(tab==='links')renderLinks()}).catch(()=>{});
   await openPeriod();
 }
 $('back').onclick=()=>{if(P)savePerNow();C=null;P=null;$('vClient').hidden=true;$('vList').hidden=false;renderList();navPush()};
@@ -2033,7 +2034,17 @@ $('jeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.del?.startsWith('je-'))confirm2(b,'',async()=>{const id=b.dataset.del.slice(3);{const j=JE.find(x=>x.id===id);if(j)audit('Écriture supprimée',`${j.date} ${j.ref||''} ${j.desc||''} : ${(j.lines||[]).map(x=>`${x.a} ${x.d?'Dt '+fmt(x.d):'Ct '+fmt(x.c)}`).join(', ')}`)}try{if(local)delete LOCAL.je[C.id+'/'+id];else await(await jeCol()).doc(id).delete()}catch(err){}LED=null;renderJe()})});
 
 /* ---------- comptes liés ---------- */
-function matchLinks(txs){const pool=[];(C.links||[]).forEach(l=>(l.tx||[]).forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false})));
+/* sociétés liées : les transactions d'un autre dossier du cabinet (ses relevés et ses comptes liés), lues sans les reverser */
+const LIENDOS=new Map();
+async function lienCharger(force){const L=(C?.links||[]).filter(l=>l.dossier);let n=0;for(const l of L){if(LIENDOS.has(l.dossier)&&!force)continue;
+    const o=CLIENTS.find(x=>x.id===l.dossier)||(local&&LOCAL.clients[l.dossier]&&{id:l.dossier,...LOCAL.clients[l.dossier]});const tx=[],perso=[];
+    try{let per=[];if(local)per=Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(l.dossier+'/')).map(([,v])=>v);else{const q=await db.collection('clients').doc(l.dossier).collection('periodes').get();per=q.docs.map(d=>d.data())}
+      per.forEach(p=>(p.tx||[]).forEach(t=>{if(!t.mirror&&(/^[123]/.test(String(t.acct||''))||t.st==='transit'))tx.push([t.date,t.amt,t.desc])}))}catch(e){}
+    (o?.links||[]).filter(x=>!x.dossier).forEach(x=>(x.tx||[]).forEach(([d,a,ds])=>perso.push([d,a,`${x.nom} · ${ds||''}`])));
+    LIENDOS.set(l.dossier,{nom:o?.nom||'Dossier lié',tx,perso});n++}return n}
+function matchLinks(txs){const pool=[];(C.links||[]).forEach(l=>{if(l.dossier){const D=LIENDOS.get(l.dossier);if(!D)return;D.tx.forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}));
+      if(l.perso)D.perso.forEach(([d,a,ds])=>pool.push({l:{...l,nom:ds.split(' · ')[0]+' ('+D.nom+')',acct:l.perso},d,a,ds,used:false}));return}
+    (l.tx||[]).forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}))});
   if(!pool.length)return{n:0,by:{}};
   const take=(t,strict)=>{const c=pool.filter(p=>!p.used&&p.a===-t.amt&&dd(p.d,t.date)<=5&&(!strict||p.l.acct===t.acct)).sort((x,y)=>dd(x.d,t.date)-dd(y.d,t.date))[0];if(c)c.used=true;return c};
   txs.filter(t=>t.st==='apparie').forEach(t=>take(t,true));
@@ -2043,12 +2054,21 @@ function matchLinks(txs){const pool=[];(C.links||[]).forEach(l=>(l.tx||[]).forEa
   return{n,by}}
 function autoMatch(){if(!P)return 0;const ni=matchInvoices(P.tx);if(ni)msg(($('msg').textContent+` ${ni} paiement(s) de facture apparié(s).`).trim());if(!(C.links||[]).length)return ni;const r=matchLinks(P.tx);
   if(r.n)msg(($('msg').textContent+` ${r.n} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.').trim());return r.n+ni}
+function lnkTypeUI(){const d=$('lnkType').value==='dos';$('lnkDosL').hidden=$('lnkPersoL').hidden=$('lnkDosNote').hidden=!d;$('lnkNomL').hidden=d}
+$('lnkType').onchange=lnkTypeUI;
 function renderLinks(){const L=C.links||[];$('lnkAcct').innerHTML='<option value="__new">+ Nouveau compte…</option>'+OPTS;
+  $('lnkDos').innerHTML=CLIENTS.filter(x=>!x.deleted&&x.id!==C.id).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),'fr')).map(x=>`<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
+  $('lnkPerso').innerHTML='<option value="">— ne pas reconnaître —</option>'+OPTS;{const a=findAcc(/AVANCES? (DE|DES|D.UN) (L.)?ACTIONNAIRE|PRETS? DES PROPRIETAIRES|ACTIONNAIRE/);if(a)$('lnkPerso').value=a}lnkTypeUI();
   const pick=findAcc(/ACTIONNAIRE|SOCIETE (MERE|APPARENTEE|LIEE)|HOLDING|PORTEFEUILLE/);if(pick)$('lnkAcct').value=pick;
-  $('lnkList').innerHTML=L.length?L.map(l=>{const ds=(l.tx||[]).map(x=>x[0]).sort();return `<tr><td><strong>${esc(l.nom)}</strong></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select></td><td>${(l.tx||[]).length?`${(l.tx||[]).length} transactions, ${esc(ds[0])} au ${esc(ds[ds.length-1])}`:'<span class="why">aucun</span>'}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-lf="${esc(l.id)}">Verser des relevés</button><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></div></td></tr>`}).join('')
+  $('lnkList').innerHTML=L.length?L.map(l=>{const ds=(l.tx||[]).map(x=>x[0]).sort();if(l.dossier){const D=LIENDOS.get(l.dossier);return `<tr><td><strong>${esc(l.nom)}</strong><div class="why">Société liée · autre dossier du cabinet</div></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select>${l.perso?`<div class="why">Comptes personnels : ${esc(l.perso+' '+accName(l.perso))}</div>`:''}</td><td>${D?`${D.tx.length} transaction(s) de ses relevés${D.perso.length?`, ${D.perso.length} de ses comptes personnels`:''}`:'<span class="why">lecture…</span>'}</td><td><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></td></tr>`}
+    return `<tr><td><strong>${esc(l.nom)}</strong></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select></td><td>${(l.tx||[]).length?`${(l.tx||[]).length} transactions, ${esc(ds[0])} au ${esc(ds[ds.length-1])}`:'<span class="why">aucun</span>'}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-lf="${esc(l.id)}">Verser des relevés</button><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></div></td></tr>`}).join('')
     :'<tr><td colspan="4" class="empty">Aucun compte lié. Ajoutez la holding ou un compte personnel du propriétaire.</td></tr>'}
 $('lnkAcct').onchange=()=>{if($('lnkAcct').value==='__new')newAccount(null,no=>{renderLinks();if(no)$('lnkAcct').value=no})};
-$('lnkForm').onsubmit=e=>{e.preventDefault();const nom=$('lnkNom').value.trim(),acct=$('lnkAcct').value;if(!nom||acct==='__new')return;
+$('lnkForm').onsubmit=async e=>{e.preventDefault();const acct=$('lnkAcct').value;if(acct==='__new')return;
+  if($('lnkType').value==='dos'){const id=$('lnkDos').value,o=CLIENTS.find(x=>x.id===id);if(!o)return;if((C.links||[]).some(l=>l.dossier===id)){$('lnkMsg').textContent='Ce dossier est déjà lié.';return}
+    C.links=[...(C.links||[]),{id:'l'+Date.now().toString(36),nom:o.nom,acct,dossier:id,perso:$('lnkPerso').value||'',tx:[]}];saveClient();renderLinks();await lienCharger();renderLinks();
+    const D=LIENDOS.get(id);$('lnkMsg').textContent=`✓ ${o.nom} lié : ${D?.tx.length||0} transaction(s) lue(s)${D?.perso.length?` et ${D.perso.length} de ses comptes personnels`:''}. Les virements seront reconnus à l’ouverture des mois.`;audit('Société liée ajoutée',o.nom);return}
+  const nom=$('lnkNom').value.trim();if(!nom){$('lnkMsg').textContent='Nom requis.';return}
   C.links=[...(C.links||[]),{id:'l'+Date.now().toString(36),nom,acct,tx:[]}];$('lnkNom').value='';saveClient();renderLinks();$('lnkMsg').textContent=`« ${nom} » ajouté. Versez maintenant ses relevés.`};
 let lnkTarget=null;
 $('lnkList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
