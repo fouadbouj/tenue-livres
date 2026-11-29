@@ -1509,7 +1509,19 @@ function balances(E,from,to,ouvTo=to){/* soldes au "to" ; pour revenus/charges :
   const isStart=from||exD||'';
   E.forEach(e=>{if(to&&e.date>to)return;if(ouv&&e.date<ouv.date)return;e.lines.forEach(([a,c])=>{if(+String(a)[0]>=4&&isStart&&e.date<isStart)add(re,c);else add(a,c)})});
   return m}
+/* état des résultats présenté comme des états financiers (sections Sage 50) : revenus, autres revenus, coût des ventes, charges salariales
+   (avec la sous-traitance), frais d'administration; les sous-totaux du plan (Ventes nettes, Total frais de traitement…) ne servent pas de titres */
+function groupsIS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(String(a)[0])).sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true}));
+  /* par le NOM du compte (marche avec tous les plans, Sage 50 ou non) */
+  const N=a=>norm(accName(a)),ST=a=>/SOUS-?(CONTRAT|TRAIT)/.test(N(a));
+  const G=first.includes('4')?[['Ventes et honoraires',a=>!/INTERET|DIVIDENDE|SUBVENTION|GAIN|PERTE|DIVERS|AUTRES? (PRODUIT|REVENU)/.test(N(a))],['Autres revenus',()=>true]]
+    :[['Coût des ventes',a=>/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))&&!ST(a)],
+      ['Charges salariales'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
+      ['Impôts sur le revenu',a=>/IMPOTS? SUR LE REVENU|IMPOTS? DES SOCIETES/.test(N(a))],['Frais d’administration',()=>true]];
+  const used=new Set(),R=G.map(([title,f])=>{const items=A.filter(a=>!used.has(a)&&f(a));items.forEach(a=>used.add(a));return{title,items}}).filter(g=>g.items.length);
+  /* impôts sur le revenu en dernier */const k=R.findIndex(g=>g.title==='Impôts sur le revenu');if(k>=0)R.push(R.splice(k,1)[0]);if(R.length===1)R[0].title='';return R}
 function groups(acctSet,first){/* regroupe les comptes du plan par sections Sage (totaux) */
+  if(first==='4'||first==='56789')return groupsIS(acctSet,first);
   const pl=PLAN.filter(([n])=>first.includes(String(n)[0]));const out=[];let cur={title:'',items:[]};
   pl.forEach(([n,t])=>{if(/^TOTAL/.test(norm(t))){cur.title=t.replace(/^total\s*[-:]?\s*/i,'');out.push(cur);cur={title:'',items:[]};return}
     if(acctSet.has(n))cur.items.push(n)});
