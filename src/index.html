@@ -517,7 +517,14 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <!-- Plan comptable -->
   <section id="tPlan" hidden>
     <div class="panel">
-      <h2>Plan comptable</h2>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Plan comptable</h2>
+        <span class="row" style="gap:8px"><input id="plQ" type="search" placeholder="Rechercher…" aria-label="Rechercher un compte" style="width:200px"><button class="pri sm" id="plAdd">+ Ajouter un compte</button></span></div>
+      <div id="plForm" hidden class="row" style="gap:8px;align-items:flex-end;margin-top:10px;flex-wrap:wrap"><label class="f">Numéro<input id="plNo" inputmode="numeric" style="width:110px"></label><label class="f" style="flex:1;min-width:220px">Nom<input id="plNom"></label><button class="pri sm" id="plOk">Ajouter</button><button class="sm" id="plX">Annuler</button></div>
+      <span class="msg" id="plMsg"></span>
+      <div class="scroll" style="margin-top:8px"><table class="rep"><thead><tr class="grp"><td style="width:90px">Numéro</td><td>Nom</td><td style="width:130px">Type</td><td style="width:90px;text-align:center" title="Le compte apparaît dans la Conciliation (banque, carte de crédit, PayPal…)">À concilier</td><td style="width:70px;text-align:center" title="Compte tenu en dollars US">US$</td><td style="width:90px"></td></tr></thead><tbody id="plList"></tbody></table></div>
+    </div>
+    <details class="panel fold">
+      <summary><span><strong>Verser ou coller un plan complet</strong><small>Plan exporté de Sage, ou un compte par ligne (avancé)</small></span></summary>
       <div class="drop" id="planDrop">
         <div><strong>Versez le plan comptable exporté de Sage</strong>
           <div class="note">Excel, CSV ou PDF de la liste des comptes. Le numéro et le nom de chaque compte sont repris automatiquement.</div></div>
@@ -526,7 +533,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <p class="note" style="margin-top:12px">Ou collez-le ici : un compte par ligne, le numéro puis le nom.</p>
       <textarea id="planTxt" spellcheck="false"></textarea>
       <div class="row" style="margin-top:8px"><button class="pri" id="planSave">Enregistrer le plan</button><button id="planBase">Ajouter les comptes manquants du plan de base</button><span class="msg" id="planMsg"></span></div>
-    </div>
+    </details>
   </section>
 
   <!-- Règles -->
@@ -565,11 +572,12 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <form id="invForm" hidden class="panel" style="background:var(--bg)">
         <div class="cols">
           <label class="f">Type<select id="ifType"><option value="achat">Achat</option><option value="vente">Vente</option></select></label>
-          <label class="f">Fournisseur / client<input id="ifTiers" required></label>
+          <label class="f">Fournisseur / client<input id="ifTiers" list="tiersDL" autocomplete="off" required><datalist id="tiersDL"></datalist></label>
           <label class="f">Numéro<input id="ifNo"></label>
           <label class="f">Date<input type="date" id="ifDate" required></label>
           <label class="f">Échéance<input type="date" id="ifEch"></label>
           <label class="f">Compte de dépense / revenu<select id="ifAcct"></select></label>
+          <label class="f">Taxes<select id="ifTx"><option value="sus">TPS et TVQ en sus</option><option value="incl">TPS et TVQ incluses</option><option value="tps">TPS seulement</option><option value="exo">Aucune taxe</option></select></label>
           <label class="f">Avant taxes<input id="ifHt" inputmode="decimal"></label>
           <label class="f">TPS<input id="ifTps" inputmode="decimal"></label>
           <label class="f">TVQ<input id="ifTvq" inputmode="decimal"></label>
@@ -582,6 +590,20 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <div class="tabs" role="group" aria-label="Filtre factures"><button data-if="ouv" aria-pressed="true">Ouvertes</button><button data-if="pay" aria-pressed="false">Payées</button><button data-if="all" aria-pressed="false">Toutes</button></div>
         <input id="invQ" type="search" placeholder="Rechercher…" aria-label="Rechercher une facture">
       </div>
+      <details class="fold" id="tiBox" style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
+        <summary><span><strong>Fournisseurs et clients</strong><small id="tiSub">Nom, compte par défaut et taxes : remplis automatiquement dans les factures</small></span></summary>
+        <div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="sm pri" id="tiAdd">+ Ajouter</button><span class="msg" id="tiMsg"></span></div>
+        <div id="tiForm" hidden class="mgrid" style="margin-top:8px">
+          <label class="f">Nom<input id="tiNom"></label>
+          <label class="f">Type<select id="tiType"><option value="achat">Fournisseur</option><option value="vente">Client</option></select></label>
+          <label class="f">Compte par défaut<select id="tiAcct"></select></label>
+          <label class="f">Taxes<select id="tiTx"><option value="sus">TPS et TVQ en sus</option><option value="incl">TPS et TVQ incluses</option><option value="tps">TPS seulement</option><option value="exo">Aucune taxe</option></select></label>
+          <label class="f" title="Mots qui identifient ce fournisseur ou client dans les relevés bancaires, séparés par des virgules">Nom dans les relevés<input id="tiMots"></label>
+          <label class="f">Adresse<input id="tiAdr"></label>
+          <div class="row" style="gap:8px;align-items:flex-end"><button class="pri sm" id="tiOk">Enregistrer</button><button class="sm" id="tiX">Annuler</button></div>
+        </div>
+        <div class="scroll"><table class="rep" style="margin-top:8px"><tbody id="tiList"></tbody></table></div>
+      </details>
       <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Date</th><th>Tiers</th><th>No</th><th>Compte</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead><tbody id="invList"></tbody></table></div>
     </div>
   </section>
@@ -652,6 +674,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <button data-r="das" aria-pressed="false">DAS (paie)</button>
           <button data-r="ap" aria-pressed="false">Fournisseurs</button>
           <button data-r="ar" aria-pressed="false">Clients</button>
+          <button data-r="pt" aria-pressed="false">Par fournisseur / client</button>
           <button data-r="gifi" aria-pressed="false">IGRF (T2)</button>
         </div>
       </div>
@@ -1019,7 +1042,7 @@ const findAcc=(re,exp)=>{const L=PLAN.filter(([n,t])=>re.test(norm(t))&&!isHeade
 function detectSpecial(c){const pl=parsePlanText(c.plan),f=re=>pl.find(([,t])=>re.test(norm(t)))?.[0]||'';
   return {tr:f(/TRANSITOIRE|D'ATTENTE|EN SUSPENS|SUSPENSE|A CLASSER/)||c.tr||'',tpsA:f(/\bCTI\b/)||f(/TPS.*(\bPAYEES?\b|RECUP|A RECEVOIR)/)||c.tpsA||'',tvqA:f(/\bRTI\b/)||f(/TVQ.*(\bPAYEES?\b|RECUP|A RECEVOIR)/)||c.tvqA||'',tpsV:f(/TPS.*(PERCUE|A PAYER|FACTUREE)/)||c.tpsV||'',tvqV:f(/TVQ.*(PERCUE|A PAYER|FACTUREE)/)||c.tvqV||''}}
 const banqueDef=()=>{const SA=srcAccounts();return(SA.find(([n,t])=>/COMPTE COURANT|COURANT|CHEQUE/.test(norm(t)))||SA.find(([n,t])=>/BANQUE|ENCAISSE/.test(norm(t)))||SA[0]||[''])[0]};
-const srcAccounts=()=>{const s=PLAN.filter(([n,t])=>/^[12]/.test(n)&&/BANQUE|BANCAIRE|ENCAISSE|COURANT|CHEQUE|CAISSE|EPARGNE|CARTE|VISA|MASTERCARD|AMEX|MARGE|PAYPAL|STRIPE|SQUARE|WISE/.test(norm(t)));return s.length?s:(PLAN.filter(([n])=>/^[12]/.test(n)).length?PLAN.filter(([n])=>/^[12]/.test(n)):PLAN)};
+const srcAccounts=()=>{const O=C?.conc||{};const s=PLAN.filter(([n,t])=>O[n]===true||O[n]!==false&&/^[12]/.test(n)&&/BANQUE|BANCAIRE|ENCAISSE|COURANT|CHEQUE|CAISSE|EPARGNE|CARTE|VISA|MASTERCARD|AMEX|MARGE|PAYPAL|STRIPE|SQUARE|WISE/.test(norm(t)));return s.length?s:(PLAN.filter(([n])=>/^[12]/.test(n)).length?PLAN.filter(([n])=>/^[12]/.test(n)):PLAN)};
 /* ---------- devises : comptes en dollars US ----------
    Les transactions d'un compte en USD gardent leur montant d'origine (conciliation, doublons et relevés restent en US$);
    le grand livre les convertit en $ CA au taux quotidien de la Banque du Canada, ou au montant réel d'un virement apparié (t.cad). */
@@ -1490,7 +1513,7 @@ function setTab(t){tab=t;const g=CFG.includes(t)?'set':t;document.querySelectorA
   $('tHome').hidden=t!=='home';if(t==='set'){renderAudit();renderUsers()}if(t==='home')renderHome();
   for(const[k,id]of[['exp','tExp'],['pay','tPay'],['rev','tRev'],['per','tPer'],['plan','tPlan'],['rules','tRules'],['links','tLinks'],['inv','tInv'],['rec','tRec'],['je','tJe'],['rep','tRep'],['mis','tMis'],['set','tSet']])$(id).hidden=k!==t;
   if(t==='mis')renderMis();
-  if(t==='set'&&C){renderDev();$('sMeth').value=C.methode||'';$('sMethNote').textContent=METH[methodeEff()]}if(t==='links')renderLinks();if(t==='je')renderJe();if(t==='rec')initRec();if(t==='inv')renderInv();if(t==='rep')initRep();
+  if(t==='set'&&C){renderDev();$('sMeth').value=C.methode||'';$('sMethNote').textContent=METH[methodeEff()]}if(t==='links')renderLinks();if(t==='plan'&&C){PLED=null;planListe()}if(t==='je')renderJe();if(t==='rec')initRec();if(t==='inv')renderInv();if(t==='rep')initRep();
   if(t==='per'||t==='exp')loadPeriods();if(t==='exp')fillArcEx();if(t==='pay')renderPay();if(t==='exp')$('expPer').textContent=P?`${moisLbl(P.mois||$('pMois').value)} · ${$('pSrc').value} ${accName($('pSrc').value)}`:'aucun';navPush()}
 document.querySelectorAll('#side [data-t],#cfgNav [data-t]').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 
@@ -1597,6 +1620,33 @@ $('accForm').addEventListener('submit',e=>{if(e.submitter?.value==='cancel'){dlg
   addAccount(no,nm);const t=dlgTx;dlgTx=null;if(dlgCb){const cb=dlgCb;dlgCb=null;cb(no)}
   if(t){Object.assign(t,{acct:no,st:'manuel',why:'Classé à la main',unk:false});afterManual(t,no)}});
 function renommerCompte(no,nm){const L=PLAN.map(p=>p[0]===no?[no,nm]:p);C.plan=L.map(p=>p.join(' ')).join('\n');audit('Compte renommé',`${no} → ${nm}`);setPlan();fillSelects();renderSettings();renderRules();$('planTxt').value=C.plan;saveClient()}
+/* ---------- plan comptable en liste : un compte à la fois, options par compte, rien d'effacé par accident ---------- */
+let PLUSE=null,PLED=null;
+async function planUsage(){const S=new Set();try{(await iaPeriodes()).forEach(p=>{S.add(String(p.src));(p.tx||[]).forEach(t=>t.acct&&S.add(String(t.acct)))})}catch(e){}
+  try{(await loadJe()).forEach(j=>(j.lines||[]).forEach(l=>S.add(String(l.a))))}catch(e){}try{await loadInv();INV.forEach(i=>invLines(i).forEach(([a])=>a&&S.add(String(a))))}catch(e){}
+  Object.keys(C.ouv?.s||{}).forEach(a=>S.add(a));(C.ex||[]).forEach(x=>Object.keys(x.ouv?.s||{}).forEach(a=>S.add(a)));[C.tr,C.tpsA,C.tvqA,C.tpsV,C.tvqV].forEach(a=>a&&S.add(String(a)));return S}
+const plType=n=>({1:'Actif',2:'Passif',3:'Capitaux propres',4:'Revenus'})[String(n)[0]]||'Charges';
+function planEcrire(L){C.plan=L.sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(p=>p.join(' ')).join('\n');setPlan();fillSelects();renderSettings();renderRules();$('planTxt').value=C.plan;LED=null;saveClient();render()}
+function renderPlanList(){const q=norm($('plQ').value||''),src=new Set(srcAccounts().map(p=>p[0])),U=PLUSE||new Set();
+  $('plList').innerHTML=PLAN.filter(([n,t])=>!q||norm(n+' '+t).includes(q)).map(([n,t])=>{if(isHeader(n,t))return`<tr class="sec"><td>${esc(n)}</td><td colspan="5">${esc(t)}</td></tr>`;
+    const bs=/^[12]/.test(n),ed=PLED===n;
+    return`<tr><td>${ed&&!U.has(n)?`<input id="plEdNo" value="${esc(n)}" inputmode="numeric" style="width:80px">`:esc(n)}</td><td>${ed?`<input id="plEdNom" value="${esc(t)}" style="width:100%">`:esc(t)}</td><td class="why">${plType(n)}</td>
+      <td style="text-align:center">${bs?`<input type="checkbox" data-plc="${esc(n)}"${src.has(n)?' checked':''} style="width:auto">`:''}</td><td style="text-align:center">${bs?`<input type="checkbox" data-plu="${esc(n)}"${devOf(n)==='USD'?' checked':''} style="width:auto">`:''}</td>
+      <td style="white-space:nowrap;text-align:right">${ed?`<button class="sm pri" data-plv="${esc(n)}">✓</button> <button class="sm" data-plx>Annuler</button>`:`<button class="sm" data-ple="${esc(n)}" title="Modifier">✏️</button> <button class="sm" data-pld="${esc(n)}" title="${U.has(n)?'Compte utilisé : impossible de le supprimer':'Supprimer'}"${U.has(n)?' disabled':''}>✕</button>`}</td></tr>`}).join('')}
+async function planListe(){renderPlanList();PLUSE=await planUsage();renderPlanList()}
+$('plQ').oninput=renderPlanList;
+$('plAdd').onclick=()=>{$('plForm').hidden=false;$('plNo').focus()};$('plX').onclick=()=>{$('plForm').hidden=true;$('plNo').value=$('plNom').value=''};
+$('plOk').onclick=()=>{const n=$('plNo').value.trim(),t=$('plNom').value.trim();if(!/^\d{3,6}$/.test(n)||!t){$('plMsg').textContent='Inscrivez un numéro (chiffres) et un nom.';return}
+  if(PLAN.some(p=>p[0]===n)){$('plMsg').textContent=`Le numéro ${n} existe déjà.`;return}planEcrire([...PLAN,[n,t]]);if(Array.isArray(C.sage)&&!C.sage.includes(n))C.sage.push(n);audit('Compte ajouté',`${n} ${t}`);
+  $('plForm').hidden=true;$('plNo').value=$('plNom').value='';$('plMsg').textContent=`✓ Compte ${n} ${t} ajouté.`;planListe()};
+$('plList').addEventListener('change',e=>{const i=e.target;if(i.dataset.plc){C.conc={...(C.conc||{}),[i.dataset.plc]:i.checked};saveClient();fillSelects();LED=null;$('plMsg').textContent=`✓ ${i.dataset.plc} ${i.checked?'ajouté à':'retiré de'} la Conciliation.`;renderPlanList()}
+  if(i.dataset.plu){C.dev={...(C.dev||{})};if(i.checked)C.dev[i.dataset.plu]='USD';else C.dev[i.dataset.plu]='CAD';saveClient();LED=null;$('plMsg').textContent=`✓ ${i.dataset.plu} : ${i.checked?'en dollars US':'en dollars canadiens'}.`}});
+$('plList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ple){PLED=b.dataset.ple;renderPlanList();$('plEdNom')?.focus();return}if(b.hasAttribute('data-plx')){PLED=null;renderPlanList();return}
+  if(b.dataset.plv){const o=b.dataset.plv,n=($('plEdNo')?.value||o).trim(),t=$('plEdNom').value.trim();if(!t||!/^\d{3,6}$/.test(n)){$('plMsg').textContent='Numéro et nom requis.';return}
+    if(n!==o&&PLAN.some(p=>p[0]===n)){$('plMsg').textContent=`Le numéro ${n} existe déjà.`;return}
+    planEcrire(PLAN.map(p=>p[0]===o?[n,t]:p));if(n!==o&&Array.isArray(C.sage))C.sage=C.sage.map(x=>x===o?n:x);audit('Compte modifié',`${o} → ${n} ${t}`);PLED=null;$('plMsg').textContent=`✓ Compte ${n} ${t} enregistré.`;planListe();return}
+  if(b.dataset.pld){const n=b.dataset.pld;if(PLUSE?.has(n))return;confirm2(b,'',()=>{const t=accName(n);planEcrire(PLAN.filter(p=>p[0]!==n));audit('Compte supprimé',`${n} ${t}`);$('plMsg').textContent=`✓ Compte ${n} supprimé.`;planListe()})}});
 function addAccount(no,nm){if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);
   const L=PLAN.concat([[no,nm]]).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
   setPlan();fillSelects();renderSettings();renderRules();$('planTxt').value=C.plan;saveClient();render()}
@@ -2148,6 +2198,44 @@ async function loadInv(){INV=[];try{if(local)INV=Object.entries(LOCAL.inv||{}).f
 async function saveInv(i){LED=null;const{id,...doc}=i;doc.updated=new Date().toISOString();
   if(local){LOCAL.inv=LOCAL.inv||{};const k=id||'i'+Date.now()+Math.random().toString(36).slice(2,6);LOCAL.inv[C.id+'/'+k]=doc;i.id=k;return}
   const col=await invCol();const ref=id?col.doc(id):col.doc();i.id=ref.id;await ref.set(doc)}
+/* ---------- fournisseurs et clients ---------- */
+const TXL={sus:'TPS et TVQ en sus',incl:'TPS et TVQ incluses',tps:'TPS seulement',exo:'Aucune taxe'};
+const tiersDe=(nom,type)=>{const k=norm(nom||'');return k?(C.tiers||[]).find(x=>norm(x.nom)===k&&(!type||x.type===type)):null};
+const tiersMots=x=>String(x.mots||x.nom||'').split(',').map(w=>norm(w).trim()).filter(w=>w.length>=3);
+const tiersTx=d=>{const n=norm(d||'');return(C.tiers||[]).find(x=>tiersMots(x).some(w=>n.includes(w)))};
+let TIED=null;
+function renderTiers(){const L=[...(C.tiers||[])].sort((a,b)=>a.type.localeCompare(b.type)||a.nom.localeCompare(b.nom,'fr'));$('tiSub').textContent=L.length?`${L.filter(x=>x.type==='achat').length} fournisseur(s), ${L.filter(x=>x.type==='vente').length} client(s)`:'Nom, compte par défaut et taxes : remplis automatiquement dans les factures';
+  $('tiList').innerHTML=L.length?`<tr class="grp"><td>Nom</td><td>Type</td><td>Compte par défaut</td><td>Taxes</td><td></td></tr>`+L.map(x=>`<tr><td><strong>${esc(x.nom)}</strong>${x.adr?`<div class="why">${esc(x.adr)}</div>`:''}</td><td>${x.type==='achat'?'Fournisseur':'Client'}</td><td>${x.acct?esc(x.acct+' '+accName(x.acct)):'—'}</td><td>${TXL[x.taxe]||''}</td>
+    <td style="white-space:nowrap;text-align:right"><button class="sm" data-tie="${esc(x.id)}" title="Modifier">✏️</button> <button class="sm" data-tid="${esc(x.id)}" title="Retirer">✕</button></td></tr>`).join(''):'<tr><td class="empty">Aucun fournisseur ni client. Ils s’ajoutent aussi tout seuls quand vous enregistrez une facture.</td></tr>';
+  $('tiersDL').innerHTML=(C.tiers||[]).filter(x=>x.type===$('ifType').value).map(x=>`<option value="${esc(x.nom)}">`).join('')}
+function tiForm(x){TIED=x?.id||null;$('tiForm').hidden=false;$('tiAdd').hidden=true;$('tiAcct').innerHTML='<option value="">—</option>'+OPTS;$('tiNom').value=x?.nom||'';$('tiType').value=x?.type||$('invType').value;$('tiAcct').value=x?.acct||'';
+  $('tiTx').value=x?.taxe||(C.profil?.tx===false?'exo':'sus');$('tiMots').value=x?.mots||'';$('tiAdr').value=x?.adr||'';$('tiNom').focus()}
+const tiFermer=()=>{TIED=null;$('tiForm').hidden=true;$('tiAdd').hidden=false};
+$('tiAdd').onclick=()=>{$('tiMsg').textContent='';tiForm(null)};$('tiX').onclick=tiFermer;
+$('tiOk').onclick=()=>{const x={nom:$('tiNom').value.trim().slice(0,100),type:$('tiType').value,acct:$('tiAcct').value,taxe:$('tiTx').value,mots:$('tiMots').value.trim(),adr:$('tiAdr').value.trim()};if(!x.nom){$('tiMsg').textContent='Nom requis.';return}
+  const dbl=(C.tiers||[]).find(y=>y.id!==TIED&&norm(y.nom)===norm(x.nom)&&y.type===x.type);if(dbl){$('tiMsg').textContent='Ce nom existe déjà.';return}
+  C.tiers=TIED?(C.tiers||[]).map(y=>y.id===TIED?{...y,...x}:y):[...(C.tiers||[]),{id:'t'+Date.now().toString(36),...x}];saveClient();audit(TIED?'Tiers modifié':'Tiers ajouté',x.nom);$('tiMsg').textContent=`✓ ${x.nom} ${TIED?'modifié':'ajouté'}.`;tiFermer();renderTiers()};
+$('tiList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tie){$('tiMsg').textContent='';tiForm((C.tiers||[]).find(x=>x.id===b.dataset.tie));return}
+  if(b.dataset.tid)confirm2(b,'',()=>{C.tiers=(C.tiers||[]).filter(x=>x.id!==b.dataset.tid);saveClient();renderTiers()})});
+/* calcul des taxes de la facture : le montant tapé (avant taxes ou total) commande les autres */
+let IFDRV='ht';const m2=c=>(c/100).toFixed(2);
+function ifCalc(){const md=$('ifTx').value,ht0=cents($('ifHt').value),tot0=cents($('ifTot').value);let ht,tps,tvq,tot;
+  const r={sus:[.05,.09975],incl:[.05,.09975],tps:[.05,0],exo:[0,0]}[md]||[.05,.09975];
+  if(IFDRV==='tot'||!ht0&&tot0){if(!tot0)return;tot=tot0;ht=Math.round(tot/(1+r[0]+r[1]));tps=Math.round(ht*r[0]);tvq=Math.round(ht*r[1]);ht=tot-tps-tvq}
+  else{if(!ht0)return;ht=ht0;tps=Math.round(ht*r[0]);tvq=Math.round(ht*r[1]);tot=ht+tps+tvq}
+  $('ifHt').value=m2(ht);$('ifTps').value=m2(tps);$('ifTvq').value=m2(tvq);$('ifTot').value=m2(tot)}
+$('ifHt').addEventListener('input',()=>{IFDRV='ht'});$('ifTot').addEventListener('input',()=>{IFDRV='tot'});
+$('ifHt').addEventListener('change',ifCalc);$('ifTot').addEventListener('change',ifCalc);$('ifTx').addEventListener('change',ifCalc);
+$('ifType').addEventListener('change',renderTiers);
+$('ifTiers').addEventListener('change',()=>{const x=tiersDe($('ifTiers').value,$('ifType').value);if(!x)return;if(x.acct)$('ifAcct').value=x.acct;if(x.taxe){$('ifTx').value=x.taxe;ifCalc()}});
+/* rapport par fournisseur / client : factures et transactions des relevés, regroupées par tiers (liste) ou par nom du marchand */
+function ptHtml(E,f,t){const G={dep:new Map(),rev:new Map()};
+  E.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)&&e.kind!=='je').forEach(e=>{const L=e.lines||[];const dep=L.filter(([a])=>+String(a)[0]>=5).reduce((s,[,c])=>s+c,0),rev=-L.filter(([a])=>String(a)[0]==='4').reduce((s,[,c])=>s+c,0);
+    if(!dep&&!rev)return;const desc=String(e.desc||'').split(/\n/)[0];const ti=e.kind==='inv'?(tiersDe(desc.split(' — ')[0])||{nom:desc.split(' — ')[0]}):tiersTx(desc);const nom=ti?ti.nom:((keyOf(desc)||norm(desc)).replace(/^(VIREMENT (ENVOYE|RECU|INTERAC)( A| DE)?|PAIEMENT DIVERS|PAIEMENT|ACHAT|RETRAIT|DEPOT|PREAUTORISE)\s+/,'')||desc).replace(/\b\w/g,c=>c.toUpperCase()).toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+    const add=(M,v)=>{if(!v)return;const k=norm(nom);const x=M.get(k)||{nom,liste:!!ti,tot:0,L:[]};x.tot+=v;x.L.push([e.date,desc,v]);M.set(k,x)};add(G.dep,dep);add(G.rev,rev)});
+  const tab=(M,tit)=>{const L=[...M.values()].sort((a,b)=>b.tot-a.tot),T=L.reduce((s,x)=>s+x.tot,0);if(!L.length)return'';
+    return`<h3 style="margin:14px 0 6px">${tit}</h3><table class="rep"><tr class="grp"><td>Nom</td><td class="num">Transactions</td><td class="num">Total</td></tr>${L.map(x=>`<tr><td><details><summary style="cursor:pointer">${esc(x.nom)}${x.liste?'':' <span class="why">(nom du relevé)</span>'}</summary><table class="rep" style="margin:4px 0 6px">${x.L.sort((a,b)=>a[0].localeCompare(b[0])).map(r=>`<tr><td class="d">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num">${fmtPar(r[2])}</td></tr>`).join('')}</table></details></td><td class="num">${x.L.length}</td><td class="num">${fmtPar(x.tot)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="num">${L.reduce((s,x)=>s+x.L.length,0)}</td><td class="num">${fmtPar(T)}</td></tr></table>`};
+  return`<h2>Par fournisseur et par client, du ${esc(f||'')} au ${esc(t)}</h2>${tab(G.dep,'Dépenses par fournisseur')}${tab(G.rev,'Revenus par client')}`}
 function invLines(i){const cf=cfAcc(),cc=methodeEff()==='adeposer'&&adepAcc()?adepAcc():ccAcc();let L=i.type==='achat'?[[i.acct,i.ht],[C.tpsA,i.tps],[C.tvqA,i.tvq],[cf,-i.total]]:[[cc,i.total],[i.acct,-i.ht],[C.tpsV,-i.tps],[C.tvqV,-i.tvq]];
   L=L.filter(l=>l[1]);const s=L.reduce((a,l)=>a+l[1],0);if(s){const k=L.findIndex(l=>l[0]===i.acct);if(k>=0)L[k][1]-=s}return L}
 function matchInvoices(txs){if(!INV.length)return 0;const cf=cfAcc(),cc=ccAcc();
@@ -2158,7 +2246,7 @@ function matchInvoices(txs){if(!INV.length)return 0;const cf=cfAcc(),cc=ccAcc();
     const c=txs.filter(t=>t.amt===want&&['transit','auto','suggere'].includes(t.st)&&t.date>=addDays(inv.date,-5)&&t.date<=addDays(inv.date,150)).sort((a,b)=>sc(b)-sc(a))[0];
     if(!c)return;Object.assign(c,{acct:inv.type==='achat'?cf:cc,tax:false,st:'facture',inv:inv.id,unk:false,why:`Paiement de la facture ${inv.no||''} ${inv.tiers}`.replace(/\s+/g,' ')});inv.pay={date:c.date,desc:c.desc};ch.push(inv);n++});
   ch.forEach(i=>saveInv(i).catch(()=>{}));return n}
-function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;
+function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;renderTiers();
   const L=INV.filter(i=>(invF==='all'||(invF==='ouv'&&!i.pay)||(invF==='pay'&&i.pay))&&(!q||norm(i.tiers+' '+(i.no||'')).includes(q)));
   $('invList').innerHTML=L.length?L.map(i=>`<tr><td class="d">${esc(i.date)}</td><td><strong>${esc(i.tiers)}</strong><div class="why">${i.type==='achat'?'Achat':'Vente'}${i.desc?' · '+esc(i.desc):''}</div></td><td>${esc(i.no||'')}</td><td>${esc(i.acct)} ${esc(accName(i.acct))}</td><td class="num">${fmtN(i.total)}</td><td>${i.pay?`<span class="pill ok">Payée le ${esc(i.pay.date)}</span>`:`<span class="pill todo">Ouverte</span>${i.ech&&i.ech<new Date().toISOString().slice(0,10)?'<div class="why" style="color:var(--claret)">Échue</div>':''}`}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-ie="${esc(i.id)}">Modifier</button>${i.pay?`<button class="sm" data-iu="${esc(i.id)}">Non payée</button>`:''}<button class="sm danger" data-del="inv-${esc(i.id)}">Supprimer</button></div></td></tr>`).join('')
     :'<tr><td colspan="7" class="empty">Aucune facture.</td></tr>'}
@@ -2167,12 +2255,14 @@ $('invQ').oninput=renderInv;
 function invOpen(i){invEdit=i||null;$('invForm').hidden=false;$('ifErr').textContent='';$('ifAcct').innerHTML=OPTS;
   $('ifType').value=i?.type||$('invType').value;$('ifTiers').value=i?.tiers||'';$('ifNo').value=i?.no||'';$('ifDate').value=i?.date||'';$('ifEch').value=i?.ech||'';
   $('ifAcct').value=i?.acct||'';$('ifHt').value=i?(i.ht/100).toFixed(2):'';$('ifTps').value=i?(i.tps/100).toFixed(2):'';$('ifTvq').value=i?(i.tvq/100).toFixed(2):'';$('ifTot').value=i?(i.total/100).toFixed(2):'';$('ifDesc').value=i?.desc||'';
+  $('ifTx').value=i?.taxe||(i?(i.tps||i.tvq?(i.tvq?'sus':'tps'):'exo'):(C.profil?.tx===false?'exo':'sus'));IFDRV='ht';renderTiers();
   $('invForm').scrollIntoView({behavior:'smooth',block:'nearest'})}
 $('invNew').onclick=()=>invOpen();$('ifCancel').onclick=()=>{$('invForm').hidden=true};
 $('invForm').onsubmit=async e=>{e.preventDefault();const tot=cents($('ifTot').value),tps=cents($('ifTps').value),tvq=cents($('ifTvq').value);let ht=cents($('ifHt').value);if(!ht)ht=tot-tps-tvq;
   if(!tot||!$('ifAcct').value){$('ifErr').textContent='Total et compte requis.';return}
   if(lk($('ifDate').value)||(invEdit&&lk(invEdit.date))){$('ifErr').textContent='Date dans un exercice fermé : rouvrez l’exercice d’abord.';return}
-  const i={...(invEdit||{}),type:$('ifType').value,tiers:$('ifTiers').value.trim(),no:$('ifNo').value.trim(),date:$('ifDate').value,ech:$('ifEch').value,acct:$('ifAcct').value,ht,tps,tvq,total:tot,desc:$('ifDesc').value.trim()};
+  const i={...(invEdit||{}),type:$('ifType').value,tiers:$('ifTiers').value.trim(),no:$('ifNo').value.trim(),date:$('ifDate').value,ech:$('ifEch').value,acct:$('ifAcct').value,ht,tps,tvq,total:tot,taxe:$('ifTx').value,desc:$('ifDesc').value.trim()};
+  if(i.tiers&&!tiersDe(i.tiers,i.type)){C.tiers=[...(C.tiers||[]),{id:'t'+Date.now().toString(36),nom:i.tiers.slice(0,100),type:i.type,acct:i.acct,taxe:i.taxe,mots:'',adr:''}];saveClient()}
   if(invEdit&&invEdit.total!==tot)delete i.pay;
   try{await saveInv(i);if(!invEdit)INV.unshift(i);else Object.assign(invEdit,i);$('invForm').hidden=true;afterInv()}catch(err){$('ifErr').textContent='Enregistrement impossible.'}};
 function afterInv(){INV.sort((a,b)=>b.date.localeCompare(a.date));if(P&&matchInvoices(P.tx)){render();savePer()}LED=null;renderInv()}
@@ -2491,6 +2581,7 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
   if(REP==='txd')h=txDetHtml(E,f,t);
   if(REP==='das')h=await dasHtml(f,t);
   if(REP==='ap'||REP==='ar'){await loadInv();h=agingHtml(REP==='ap'?'achat':'vente',t)}
+  if(REP==='pt')h=ptHtml(E,f,t);
   if(REP==='gifi'){if(!GIFIAUTO.has(C.id))setTimeout(gifiAuto,0);const[exD]=exRange();const B=balances(E,null,t),I=balances(E,f||exD,t);const G=C.gifi||{};
     const acc=[...new Map([...[...B].filter(([a,c])=>c&&+String(a)[0]<4),...[...I].filter(([a,c])=>c&&+String(a)[0]>=4)])].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'fr',{numeric:true}));
     const sum=new Map();acc.forEach(([a,c])=>{const k=G[a]||'?';const v=['1'].includes(String(a)[0])||+String(a)[0]>=5?c:-c;sum.set(k,(sum.get(k)||0)+v)});
