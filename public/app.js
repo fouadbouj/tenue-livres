@@ -1021,7 +1021,7 @@ async function pdfTable(f){const doc=PDFDOC.get(f);if(!doc)return null;
 /* Relevé Desjardins (caisse) : un folio, plusieurs comptes dans le même relevé (EOP opérations, ET épargne, CS part de qualification, marge…).
    Chaque compte est lu séparément, sans IA; retenu seulement si solde reporté + opérations = solde final, au cent près. */
 async function pdfDesjardins(f){const doc=PDFDOC.get(f);if(!doc)return null;
-  const AMT=/^-?\d{1,3}(?:[  ]\d{3})*[.,]\d{2}-?$/,cents=t=>{const neg=/-/.test(t);const m=t.replace(/[^\d.,]/g,'').match(/^(.*)[.,](\d{2})$/);return m?(neg?-1:1)*(+(m[1].replace(/[.,]/g,'')+m[2])):null};
+  const AMT=/^-?\d{1,3}(?:[  ]\d{3})*[.,]\d{1,2}-?$/,cents=t=>{const neg=/-/.test(t);const m=t.replace(/[^\d.,]/g,'').match(/^(.*)[.,](\d{1,2})$/);return m?(neg?-1:1)*(+(m[1].replace(/[.,]/g,'')+m[2].padEnd(2,'0'))):null};
   const rows=[];for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent();const M=new Map();
     tc.items.filter(i=>i.str.trim()).forEach(i=>{const y=Math.round(i.transform[5]/3);(M.get(y)||M.set(y,[]).get(y)).push({s:i.str.trim(),x:i.transform[4],r:i.transform[4]+i.width})});
     [...M].sort((a,b)=>b[0]-a[0]).forEach(([,it])=>rows.push(it.sort((a,b)=>a.x-b.x)))}
@@ -1043,7 +1043,7 @@ async function pdfDesjardins(f){const doc=PDFDOC.get(f);if(!doc)return null;
     const dm=t.match(/^(\d{1,2}) ([A-Z]{3,4})\b/);let desc=r.filter(i=>!am.includes(i)).map(i=>i.s).join(' ');
     if(dm&&moisN(dm[2])){const x=annee(moisN(dm[2]),+dm[1]);if(x){date=x;desc=desc.replace(/^\s*\d{1,2}\s+\S+\s*/,'')}}
     const mv=am.filter(i=>col(i)[0]!=='so'&&col(i)[1]<70),so=am.find(i=>col(i)[0]==='so'&&col(i)[1]<70);
-    if(!mv.length){if(date&&desc.trim())pend=(pend+' '+desc.trim()).trim();if(so)cur.sf=cents(so.s);continue}
+    if(!mv.length){if(date&&desc.trim()&&!so)pend=(pend+' '+desc.trim()).trim();if(so)cur.sf=cents(so.s);continue}
     if(!date)return null;
     for(const i of mv){const c=Math.abs(cents(i.s)),k=col(i)[0];cur.tx.forEach(x=>delete x._ouvert);const d=((pend?pend+' ':'')+desc.replace(/^[A-Z]{2,4}\s+/,'')).replace(/\s+/g,' ').trim();
       cur.tx.push({date,desc:(k==='fr'?'Frais — ':'')+(d.replace(/^[A-Z]{2,4}\s+(?=\S)/,'')||'Opération').slice(0,120),amt:k==='de'?c:-c,_ouvert:true})}pend='';if(so)cur.sf=cents(so.s)}
@@ -1062,7 +1062,7 @@ async function pdfDesjCarte(f){const doc=PDFDOC.get(f);if(!doc)return null;const
   const pages=PG.filter(x=>num(x.join('\n'))===der);const T=pages.map(x=>x.join('\n')).join('\n');
   const val=s=>{const m=s.replace(/\s/g,'').match(/^(\d+),(\d{2})(CR)?$/);return m?(m[3]?-1:1)*(+(m[1]+m[2])):null};
   const solde=re=>{const m=T.match(re);return m?val(m[1].replace(/\s/g,'')):null};
-  const sd=solde(/SOLDE PRECEDENT\s+((?:\d{1,3} )*\d{1,3},\d{2})/),sf=solde(/\nNOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2})/)??solde(/NOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2})(?!.*COURANT)/);if(sd==null||sf==null)return null;
+  const sd=solde(/SOLDE PRECEDENT\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/),sf=solde(/\nNOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/)??solde(/NOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)(?!.*COURANT)/);if(sd==null||sf==null)return null;
   const out=[];let skip=false;
   for(const l0 of pages.flat()){const l=l0;if(/INFORMATIONS RELATIVES AUX COMPTES DETAILLES/.test(l)){skip=true;continue}if(skip){if(/^TOTAL\b/.test(l))skip=false;continue}
     const m=String(l).match(/^(\d{2}) (\d{2}) (\d{2}) (\d{2}) (\d{3}) (.+?) ((?:\d{1,3} )*\d{1,3},\d{2})(CR)?$/);if(!m)continue;
@@ -3324,7 +3324,7 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
       const mots=motsNom(),entreprise=!mots.length||mots.some(w=>t1.includes(w))||/CARTE (D.)?AFFAIRES|AFFAIRES|BUSINESS|ENTREPRISE|CORPORATI|COMMERCIAL|\bINC\b|\bLTEE\b/.test(t1);r.perso=!entreprise||/COMPTE PERSONNEL|PARTICULIERS|PERSONAL (CHEQUING|ACCOUNT|BANKING)/.test(t1);
       if(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE|NOUVEAU SOLDE/.test(t1)&&carte){Object.assign(r,{type:'carte',der:carte[1]||carte[2],action:'verser',marge:/MARGE DE CREDIT|LINE OF CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':/MASTERCARD/.test(t1)?'MASTERCARD':/AMERICAN EXPRESS|AMEX/.test(t1)?'AMERICAN EXPRESS':''})}
       else if(/DESJARDINS/.test(t1)&&/RELEVE DE COMPTE/.test(t1)&&/FOLIO/.test(t5)&&!carte){const D=await pdfDesjardins(f).catch(()=>null);
-        if(D&&D.comptes.length){const K=D.comptes.filter(x=>!/^CS$|^PS$/.test(x.code)&&(x.tx.length||x.sd));const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
+        if(D&&D.comptes.length){const K=D.comptes.filter(x=>x.tx.length||x.sd);const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
           const mk=(x,g)=>({...r,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
           if(K.length){f._desj=K[0].code;return K.map((x,i)=>{if(!i)return mk(x,f);const g=new File([f],f.name,{type:f.type});g._chemin=f._chemin;g._desj=x.code;return mk(x,g)})}}}
       if(r.type!=='autre'){}
@@ -3368,6 +3368,7 @@ function boiteCompte(r,crees){const carte=/carte/.test(r.type);if(r.type==='payp
     if(r.marge)return{acct:'',neuf:true,nom:`Marge de crédit ${r.banque||''} ${r.der}`.replace(/\s+/g,' ').trim()}}
   if(r.desj){const nm=`Desjardins ${r.der} – ${r.desjNom}`.slice(0,70);const X=crees._desj=crees._desj||[];const x0=X.find(c=>c.der===r.der);if(x0)return{acct:x0.acct,neuf:false};const k=crees.find(c=>c.der===r.der&&!c.carte);if(k)return{acct:k.acct,neuf:true,nom:k.nom};
     const ope=/^EO/.test(r.desj)||/OPERATIONS/.test(norm(r.desjNom)),pris=new Set([...crees,...X].map(c=>c.acct));
+    if(/^(CS|PS)$/.test(r.desj)||/PART DE QUALIFICATION|PARTS? SOCIALES?/.test(norm(r.desjNom))){const a=PLAN.find(([n,t])=>/^1/.test(n)&&/PARTS? (SOCIALES?|DE QUALIFICATION)/.test(norm(t)));if(a){X.push({acct:a[0],der:r.der});return{acct:a[0],neuf:false}}return{acct:'',neuf:true,nom:`Parts de qualification Desjardins ${r.der.split(' ').pop()}`}}
     const a=PLAN.find(([n,t])=>/^1/.test(n)&&!isHeader(n,t)&&!pris.has(n)&&(ope?/COMPTE COURANT|CHEQUE|OPERATIONS/:/EPARGNE|PLACEMENT|AVANTAGE/).test(norm(t))&&!(ope&&/EPARGNE/.test(norm(t))&&!/OPERATIONS/.test(norm(t)))&&!(/DESJARDINS/.test(norm(t))&&!norm(t).includes(norm(r.der)))&&!/DEVISE|USD|US\b|PETITE|2E/.test(norm(t)));
     if(a){X.push({acct:a[0],der:r.der});return{acct:a[0],neuf:false}}
     return{acct:'',neuf:true,nom:nm}}
