@@ -475,6 +475,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     <details class="panel fold">
       <summary><span><strong>Employés</strong><small>L’actionnaire et les employés payés par la société</small></span></summary>
       <div class="scroll"><table class="stack"><thead><tr><th>Employé</th><th>Rémunération</th><th>Fréquence</th><th>Vacances</th><th class="num">Banque de vacances</th><th></th></tr></thead><tbody id="pyEmpList"></tbody></table></div>
+      <div class="row" style="margin-top:10px;gap:10px;align-items:center"><button id="pyEOpen">+ Ajouter un employé</button><span class="msg" id="pyEMsg2"></span></div>
+      <div id="pyEForm" hidden style="border-top:1px solid var(--line);margin-top:12px">
       <h3 style="margin:14px 0 6px" id="pyEFormT">Ajouter un employé</h3>
       <div class="mgrid">
         <label class="f">Nom<input id="pyEN"></label>
@@ -491,7 +493,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f" title="Montant total des crédits du formulaire TP-1015.3. 0 = aucun crédit : l’impôt est retenu dès le premier dollar">Montant personnel Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal"></label>
       </div>
       <div class="row" style="align-items:center;margin-top:8px;gap:10px"><label class="row" style="gap:6px"><input type="checkbox" id="pyEA"> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
-        <button id="pyEmpAdd">Ajouter</button><button class="sm" id="pyEmpX" hidden>Annuler</button><span class="msg" id="pyEMsg"></span></div>
+        <button id="pyEmpAdd">Ajouter</button><button class="sm" id="pyEmpX">Annuler</button><span class="msg" id="pyEMsg"></span></div>
+      </div>
     </details>
     <details class="panel fold" id="pySetBox">
       <summary><span><strong>Comptes et taux</strong><small>Comptes de l’écriture de paie, taux FSS et CNESST, taux 2026</small></span></summary>
@@ -840,7 +843,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="f3fd73fc06"</script>
+<script>window.APP_VERSION="820c4a4d03"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

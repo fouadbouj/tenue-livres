@@ -2854,19 +2854,21 @@ $('tPay').addEventListener('change',e=>{const i=e.target;if(i.dataset.pjs){i.che
 let EMPED=null;const empChamps=()=>({nom:$('pyEN').value.trim().slice(0,80),adresse:$('pyEAd').value.trim(),ville:$('pyEVi').value.trim(),freq:+$('pyEF').value,mode:$('pyEM').value,taux:mt($('pyET').value),heures:num($('pyEH').value)||null,def:mt($('pyED').value),vac:num($('pyEV').value),vacMode:$('pyEVM').value,
   cf:(v=>v===''||Math.round(num(v))===prOf(prY()).fed.bpa?null:Math.round(num(v)))($('pyECF').value.trim()),cq:(v=>v===''||Math.round(num(v))===prOf(prY()).qc.bpa?null:Math.round(num(v)))($('pyECQ').value.trim()),act:$('pyEA').checked});
 function empForm(e){EMPED=e?.id||null;const v=(id,x)=>$(id).value=x??'';v('pyEN',e?.nom);v('pyEAd',e?.adresse);v('pyEVi',e?.ville);$('pyEF').value=String(e?.freq||26);$('pyEM').value=e?modeOf(e):'horaire';v('pyET',e?.taux?(e.taux/100).toFixed(2).replace('.',','):'');v('pyEH',e?.heures??'');v('pyED',e?.def?(e.def/100).toFixed(2).replace('.',','):'');
-  v('pyEV',String(e?.vac??4).replace('.',','));$('pyEVM').value=e?.vacMode||'accum';const R0=prOf(prY()),m0=x=>String(x).replace(/\B(?=(\d{3})+(?!\d))/g,' ');v('pyECF',m0(e?.cf??R0.fed.bpa));v('pyECQ',m0(e?.cq??R0.qc.bpa));$('pyEA').checked=!!e?.act;empMode();$('pyEmpAdd').textContent=e?'Enregistrer':'Ajouter';$('pyEmpX').hidden=!e;$('pyEFormT').textContent=e?`Modifier : ${e.nom}`:'Ajouter un employé'}
+  v('pyEV',String(e?.vac??4).replace('.',','));$('pyEVM').value=e?.vacMode||'accum';const R0=prOf(prY()),m0=x=>String(x).replace(/\B(?=(\d{3})+(?!\d))/g,' ');v('pyECF',m0(e?.cf??R0.fed.bpa));v('pyECQ',m0(e?.cq??R0.qc.bpa));$('pyEA').checked=!!e?.act;empMode();$('pyEmpAdd').textContent=e?'Enregistrer':'Ajouter';$('pyEFormT').textContent=e?`Modifier : ${e.nom}`:'Ajouter un employé'}
 function empMode(){const h=$('pyEM').value==='horaire';$('pyET').closest('label').hidden=$('pyEH').closest('label').hidden=!h;$('pyED').closest('label').hidden=h}
 $('pyEM').onchange=empMode;
-$('pyEmpX').onclick=()=>{empForm(null);$('pyEMsg').textContent=''};
+const empOuvrir=e=>{empForm(e);$('pyEMsg').textContent='';$('pyEForm').hidden=false;$('pyEOpen').hidden=true;$('pyEN').focus()},empFermer=()=>{empForm(null);$('pyEForm').hidden=true;$('pyEOpen').hidden=false};
+$('pyEOpen').onclick=()=>{$('pyEMsg2').textContent='';empOuvrir(null)};
+$('pyEmpX').onclick=empFermer;
 $('pyEmpAdd').onclick=()=>{const x=empChamps();if(!x.nom){$('pyEMsg').textContent='Nom requis.';return}if(x.mode==='horaire'&&!x.taux){$('pyEMsg').textContent='Inscrivez le taux horaire, ou choisissez « Salaire fixe par paie ».';return}if(x.mode==='fixe')x.taux=x.taux||0;
   if(EMPED){C.emp=(C.emp||[]).map(e=>e.id===EMPED?{...e,...x}:e);audit('Employé modifié',x.nom)}else{C.emp=[...(C.emp||[]),{id:'e'+Date.now().toString(36),...x}];PJ.sel.add(C.emp[C.emp.length-1].id)}
-  saveClient();$('pyEMsg').textContent=EMPED?'Enregistré.':'Ajouté.';empForm(null);renderPayEmp();payPick()};
+  saveClient();$('pyEMsg2').textContent=EMPED?'✓ Employé modifié.':'✓ Employé ajouté.';empFermer();renderPayEmp();payPick()};
 $('tPay').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='pjAll'){(C.emp||[]).forEach(x=>PJ.sel.add(x.id));payPerDef();payPick();return}
   if(b.dataset.pjr){pjL(b.dataset.pjr).o={impF:'',impQ:'',rrq:'',rqap:'',ae:''};payGrid();return}
   if(b.dataset.pjd){PJ.open=PJ.open===b.dataset.pjd?null:b.dataset.pjd;payGrid();return}
   if(b.dataset.pjf){const em=(C.emp||[]).find(x=>x.id===b.dataset.pjf),r=pjFerie(em);pjL(em.id).fer=(r.v/100).toFixed(2).replace('.',',');payGrid();const q=$('pjFq'+em.id);if(q)q.textContent=r.q;return}
-  if(b.dataset.pyeed){empForm((C.emp||[]).find(x=>x.id===b.dataset.pyeed));$('pyEN').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(b.dataset.pyeed){empOuvrir((C.emp||[]).find(x=>x.id===b.dataset.pyeed));$('pyEN').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(b.dataset.pyed){const p=PAY.find(x=>x.id===b.dataset.pyed);if(!p)return;PJ={sel:new Set([p.emp]),L:{[p.emp]:{...(p.saisie||{h:'',hs:'',fixe:(p.c.cash??p.c.brut)/100+'',fer:'',vac:'',prime:'',avi:'',aut:'',autLib:''}),o:{impF:'',impQ:'',rrq:'',rqap:'',ae:'',...(p.saisie?.o||{}),...(p.ovr&&!p.saisie?{impF:p.ovr.impF||'',impQ:p.ovr.impQ||''}:{})}}},edit:p.id,open:p.emp};
     $('pyDate').value=p.date;$('pyPDu').value=p.per?.du||'';$('pyPAu').value=p.per?.au||p.date;$('pyEditNote').hidden=false;$('pyCancel').hidden=false;payPick();$('pyJournal').scrollIntoView({behavior:'smooth'});return}
   if(b.dataset.pytal){payTalons([PAY.find(x=>x.id===b.dataset.pytal)]);return}
