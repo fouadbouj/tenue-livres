@@ -1838,7 +1838,7 @@ function paypalTx(rows,name){const h=(rows[0]||[]).map(x=>norm(x));const ix=k=>h
   out._st=first&&last?{src:P.src,du:fm?d8(fm[1]):first.date,au:fm?d8(fm[2]):last.date,sd:first.sd,sf:last.sf,nom:name,via:'Rapport PayPal'}:null;out._dev=dev;out._autres=curs.filter(c=>c!==dev);return out}
 async function handle(files){
   if(!P||(!P.multi&&P.src!==$('pSrc').value)){if(!$('pSrc').value){msg('Choisissez d’abord le compte du relevé (banque ou carte).',true);return}if(!$('pMois').value)$('pMois').value=new Date().toISOString().slice(0,7);await openPeriod();if(!P){msg('Impossible d’ouvrir la période.',true);return}}
-  const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));const lignes=[];let err=false;
+  const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a._au&&b._au?a._au.localeCompare(b._au)||a.name.localeCompare(b.name):a.name.localeCompare(b.name));const lignes=[];let err=false;
   for(const f of pdfs){REPORT=[];MSTAT={lu:0,added:0,dup:0,cote:0};
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
@@ -1930,29 +1930,35 @@ async function pdfDesjCarte(f){const doc=PDFDOC.get(f);if(!doc)return null;const
   for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent();const M=new Map();
     tc.items.filter(i=>i.str.trim()).forEach(i=>{const y=Math.round(i.transform[5]/3);(M.get(y)||M.set(y,[]).get(y)).push({s:i.str.trim(),x:i.transform[4]})});
     PG.push([...M].sort((a,b)=>b[0]-a[0]).map(([,it])=>{it.sort((a,b)=>a.x-b.x);const t=new String(norm(it.map(i=>i.s).join(' ')).replace(/\s+/g,' ').trim());t.it=it.map(i=>i.s);return t}))}
-  const t0=PG[0].join('\n');if(!/VISA DESJARDINS|MARGE DE CREDIT/.test(t0)||!/DESJARDINS|MARGE DE CREDIT/.test(t0))return null;
-  const num=t=>{const m=t.match(/\d{4} ?\d{2}[*X#]{2} ?[*X#]{4} ?(\d{4})/);return m?m[1]:''},der=num(t0);if(!der)return null;
+  const t0=PG[0].join('\n');if(!/VISA DESJARDINS|MARGE DE CREDIT|SOLUTIONS LIBRE.AFFAIRES|CARTE AFFAIRES/.test(t0))return null;
+  const num=t=>{const m=t.match(/(?:\d{4}|[X#*]{4}) ?(?:\d{2}[*X#]{2}|[X#*]{4}) ?[*X#]{4} ?(\d{4})/);return m?m[1]:''},der=num(t0);if(!der)return null;
   const dr=PG.map(x=>x.join('\n')).join('\n').match(/DATE DU RELEVE\s+JOUR\s+(\d{1,2})\s+MOIS\s+(\d{1,2})\s+ANNEE\s+(\d{4})/);if(!dr)return null;
   const iso=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,au=iso(dr[3],dr[2],dr[1]);
-  const pages=PG.filter(x=>num(x.join('\n'))===der);const T=pages.map(x=>x.join('\n')).join('\n');
+  const pages=PG.filter(x=>{const n=num(x.join('\n'));return n===der||!n});const T=pages.map(x=>x.join('\n')).join('\n');
   const val=s=>{const m=s.replace(/\s/g,'').match(/^(\d+),(\d{2})(CR)?$/);return m?(m[3]?-1:1)*(+(m[1]+m[2])):null};
   const solde=re=>{const m=T.match(re);return m?val(m[1].replace(/\s/g,'')):null};
-  const sd=solde(/SOLDE PRECEDENT\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/),sf=solde(/\nNOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/)??solde(/NOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)(?!.*COURANT)/);if(sd==null||sf==null)return null;
+  let sd=solde(/(?:SOLDE PRECEDENT|MONTANT DU AU DERNIER RELEVE)\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/),sf=solde(/\n(?:NOUVEAU SOLDE|MONTANT DU CE MOIS-CI)\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)/)??solde(/NOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2}(?:CR)?)(?!.*COURANT)/);let sansSolde=sd==null||sf==null;
   const out=[];let skip=false;
   for(const l0 of pages.flat()){const l=l0;if(/INFORMATIONS RELATIVES AUX COMPTES DETAILLES/.test(l)){skip=true;continue}if(skip){if(/^TOTAL\b/.test(l))skip=false;continue}
-    const m=String(l).match(/^(\d{2}) (\d{2}) (\d{2}) (\d{2}) (\d{3}) (.+?) ((?:\d{1,3} )*\d{1,3},\d{2})(CR)?$/);if(!m)continue;
+    const m=String(l).match(/^(\d{2}) (\d{2})(?: \d{2} \d{2})?(?: \d{3})? (.+?) ((?:\d{1,3} )*\d{1,3},\d{2})(CR)?$/);if(!m||!+m[2]||+m[2]>12||/^TOTAL\b/.test(m[3]))continue;m.splice(3,0,'','','');
     const mo=+m[2],y=mo>+dr[2]?+dr[3]-1:+dr[3];const c=val(m[7].replace(/\s/g,'')+(m[8]||''));
-    let it=(l.it||[]).slice();const k=it.findIndex(x=>/^\d{3}$/.test(x.trim()));it=k>=0?it.slice(k+1):[];if(it.length&&/^[\d ]*,\d{2}(CR)?$/.test(it[it.length-1].replace(/\s/g,''))){it.pop();while(it.length&&/^\d{1,3}$/.test(it[it.length-1].trim()))it.pop()}
+    let it=(l.it||[]).slice();{let k=0;while(k<it.length&&k<4&&/^\d{2}$/.test(it[k].trim()))k++;if(k<it.length&&/^\d{3}$/.test(it[k].trim()))k++;it=it.slice(k)}if(it.length&&/^[\d ]*,\d{2}(CR)?$/.test(it[it.length-1].replace(/\s/g,''))){it.pop();while(it.length&&/^\d{1,3}$/.test(it[it.length-1].trim()))it.pop()}
     if(it.length>=3&&/^(QC|ON|BC|AB|NB|NS|MB|SK|PE|NL|YT|NT|NU)$/.test(it[it.length-1].trim()))it=it.slice(0,-2);else if(it.length>=2&&/(QC|ON|BC|AB)$/.test(it[it.length-1].trim())&&it[it.length-1].trim().length>2)it=it.slice(0,-1);
     const desc=(it.join(' ').trim()||m[6]).replace(/\s{2,}/g,' ').trim();
     out.push({date:iso(y,mo,+m[1]),desc:desc.slice(0,120),amt:-c})}
-  if(!out.length&&sd===sf)return null;
-  const tot=out.reduce((a,x)=>a+x.amt,0);if(tot!==-(sf-sd))return null;
+  if(!out.length&&sansSolde)return null;
+  const tot=out.reduce((a,x)=>a+x.amt,0);
+  if(sd==null&&sf!=null){const t=T.match(/\nTOTAL\s+((?:\d{1,3} )*\d{1,3},\d{2})/);if(!t||val(t[1].replace(/\s/g,''))===-tot){sd=sf+tot;sansSolde=false}}
+  if(sansSolde){const t=T.match(/\nTOTAL\s+((?:\d{1,3} )*\d{1,3},\d{2})/);if(!t||val(t[1].replace(/\s/g,''))!==-tot)return null}else if(tot!==-(sf-sd))return null;
   const dates=out.map(x=>x.date).sort(),du=dates[0]&&dates[0]<au?dates[0]:addDays(au,-30);
-  out._st={src:P?.src||'',du,au,sd:-sd,sf:-sf,nom:f.name,via:'lecture directe'};out._direct=true;out._der=der;out._marge=/MARGE DE CREDIT/.test(t0);return out}
+  if(sansSolde)out._sansSolde={du,au,tot};else out._st={src:P?.src||'',du,au,sd:-sd,sf:-sf,nom:f.name,via:'lecture directe'};out._direct=true;out._cartes=[...new Set([...T.matchAll(/CARTE\s*(?:DE\s*:?[^\n]*?)?:?\s*(?:\d{4}|[X#*]{4}) ?(?:\d{2}[*X#]{2}|[X#*]{4}) ?[*X#]{4} ?(\d{4})/g)].map(x=>x[1]))].filter(x=>x!==der);out._der=der;out._marge=/MARGE DE CREDIT/.test(t0);return out}
 async function readStatementPdf(f){
   const out=await pdfTx(f,msg);
   if(!out.length&&!out._st){msg('Aucune transaction trouvée dans ce PDF. Essayez le CSV.',true);return}
+  if(out._sansSolde&&P?.src){const S=(C.stmts||[]).filter(x=>x.src===P.src&&x.au<=out._sansSolde.au).sort((a,b)=>b.au.localeCompare(a.au))[0];
+    if(S){const du=addDays(S.au,1);out._st={src:P.src,du,au:out._sansSolde.au,sd:S.sf,sf:S.sf+out._sansSolde.tot,nom:f.name,via:'lecture directe',info:`Relevé de courtoisie sans solde : solde de départ repris du relevé du ${S.au}.`}}}
+  /* relevé qui commence à sa première opération : il commence en fait le lendemain du relevé précédent du même compte, si les soldes s'enchaînent */
+  if(out._st&&P?.src&&!out._st.info){const o=out._st,S=(C.stmts||[]).filter(x=>x.src===P.src&&x.au<o.du&&x.au>=addDays(o.du,-40)&&x.sf===o.sd).sort((a,b)=>b.au.localeCompare(a.au))[0];if(S&&addDays(S.au,1)<o.du)o.du=addDays(S.au,1)}
   if(out._st)out.forEach(x=>x.rel=out._st.du+'_'+out._st.au);
   let usdNote='';try{const doc=PDFDOC.get(f);if(doc&&devOf(P.src)!=='USD'){const tc=await(await doc.getPage(1)).getTextContent();const t1=norm(tc.items.map(i=>i.str).join(' '));
     if(/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)|DEVISE : USD/.test(t1)){C.dev={...(C.dev||{}),[P.src]:'USD'};audit('Devise du compte',`${P.src} : USD (relevé en dollars US)`);saveClient();LED=null;usdNote=` Relevé en dollars US : le compte ${P.src} est maintenant en US$ (converti en $ CA au grand livre).`}}}catch(e){}
@@ -4197,13 +4203,13 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
       const usd=/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)/.test(t1);if(usd)r.dev='USD';
       let carte=t1.match(/\d{4} ?\d{2}[*X#]{2} ?[*X#]{4} ?(\d{4})|[*X#]{4} ?(\d{4})/);const cpt=t1.match(/(?:NUMERO DE COMPTE|NO\.? DE COMPTE|N° DE COMPTE|COMPTE N[O°]\.?|ACCOUNT (?:NUMBER|NO\.?)|FOLIO|NUMERO DE FOLIO)\s*:?\s*([\d][\d -]{4,})/)||t1.match(/\b(\d{5})[ -](\d{3})[ -](\d{5,12})\b/)||t1.match(/\b(\d{3})[ -](\d{5})[ -](\d{1})\b/);
       const mots=motsNom(),entreprise=!mots.length||mots.some(w=>t1.includes(w))||/CARTE (D.)?AFFAIRES|AFFAIRES|BUSINESS|ENTREPRISE|CORPORATI|COMMERCIAL|\bINC\b|\bLTEE\b/.test(t1);r.perso=!entreprise||/COMPTE PERSONNEL|PARTICULIERS|PERSONAL (CHEQUING|ACCOUNT|BANKING)/.test(t1);
-      if(/CARTE AFFAIRES|VISA DESJARDINS|MARGE DE CREDIT|DESJARDINS/.test(t5)&&/NUMERO DE COMPTE/.test(t5)&&!/FOLIO/.test(t5)){const d=await pdfDesjCarte(f).catch(()=>null);const n=d?._der||(t5.match(/\d{4} ?\d{2}[*X#]{2} ?[*X#]{4} ?(\d{4})/)||[])[1];
-        if(n){Object.assign(r,{type:'carte',der:n,action:'verser',banque:'Desjardins',marge:/MARGE DE CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':'',note:d?`${/MARGE DE CREDIT/.test(t1)?'Marge':'Carte'} ${n} : ${d.length} opération(s) du ${d._st.du} au ${d._st.au}, soldes concordent.`:''});if(!d){r.doute=true;r.note=`Compte ${n} reconnu, mais les soldes ne concordent pas à la lecture : l’IA lira ce relevé.`}carte=null}}
+      if(/CARTE AFFAIRES|VISA DESJARDINS|MARGE DE CREDIT|DESJARDINS|SOLUTIONS LIBRE.AFFAIRES/.test(t5)&&/NUMERO DE (COMPTE|CARTE)/.test(t5)&&!/FOLIO/.test(t5)){const d=await pdfDesjCarte(f).catch(()=>null);const n=d?._der||(t5.match(/(?:\d{4}|[X#*]{4}) ?(?:\d{2}[*X#]{2}|[X#*]{4}) ?[*X#]{4} ?(\d{4})/)||[])[1];r.cartes=d?._cartes||[];r.au=d?._st?.au||d?._sansSolde?.au||'';
+        if(n){Object.assign(r,{type:'carte',der:n,action:'verser',banque:'Desjardins',marge:/MARGE DE CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':'',note:d?`${/MARGE DE CREDIT/.test(t1)?'Marge':'Carte'} ${n} : ${d.length} opération(s)${d._st?` du ${d._st.du} au ${d._st.au}, soldes concordent`:`, relevé de courtoisie (total ${fmtN(-d._sansSolde.tot)} $ vérifié; solde repris du relevé précédent)`}.`:''});if(!d){r.doute=true;r.note=`Compte ${n} reconnu, mais les soldes ne concordent pas à la lecture : l’IA lira ce relevé.`}carte=null}}
       if(r.type==='carte'){}
       else if(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE|NOUVEAU SOLDE/.test(t1)&&carte){Object.assign(r,{type:'carte',der:carte[1]||carte[2],action:'verser',marge:/MARGE DE CREDIT|LINE OF CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':/MASTERCARD/.test(t1)?'MASTERCARD':/AMERICAN EXPRESS|AMEX/.test(t1)?'AMERICAN EXPRESS':''})}
       else if(/DESJARDINS/.test(t1)&&/RELEVE DE COMPTE/.test(t1)&&/FOLIO/.test(t5)&&!carte){const D=await pdfDesjardins(f).catch(()=>null);
         if(D&&D.comptes.length){const K=D.comptes.filter(x=>!/^(CS|PS)$/.test(x.code)&&!/PART DE QUALIFICATION|PARTS? SOCIALES?/.test(x.nom)&&(x.tx.length||x.sd));const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
-          const mk=(x,g)=>({...r,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
+          const mk=(x,g)=>({...r,au:D.au,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
           if(K.length){f._desj=K[0].code;return K.map((x,i)=>{if(!i)return mk(x,f);const g=new File([f],f.name,{type:f.type});g._chemin=f._chemin;g._desj=x.code;return mk(x,g)})}}}
       if(r.type!=='autre'){}
       else if(/SOLDE D'OUVERTURE|OPENING BALANCE|RELEVE DE COMPTE|DETAILS DES OPERATIONS|ACCOUNT STATEMENT/.test(t1)&&!/PAYPAL/.test(t1)){Object.assign(r,{type:'banque',der:cpt?(cpt[3]||cpt[1]||cpt[2]).replace(/\D/g,'').slice(-4):'',action:'verser'});if(!r.der){r.doute=true;r.note='Numéro de compte introuvable : choisissez le compte.'}}
@@ -4267,6 +4273,9 @@ async function boiteAnalyser(files){const box=$('bxOut');box.innerHTML='<p class
     const cands=srcAccounts().filter(([n,t])=>!isHeader(n,t)&&!pris2.has(n)&&!/\d{4}/.test(t)&&(carte?/^2/.test(n):/^1/.test(n))&&devOf(n)===r.dev&&(pp?/PAYPAL/.test(norm(t)):!/PAYPAL|CAISSE|EPARGNE|PLACEMENT/.test(norm(t)))&&(!carte||!r.banque||true));
     const marque=([n,t])=>carte?(/VISA/.test(norm(t))&&/VISA/.test(norm(r.chemin+' '+r.nom))?2:/MASTERCARD/.test(norm(t))&&/MASTER/.test(norm(r.chemin+' '+r.nom))?2:0):0;
     const c=cands.sort((a,b)=>(ouv[b[0]]?1:0)-(ouv[a[0]]?1:0)||marque(b)-marque(a)||a[0].localeCompare(b[0]))[0];return c?{acct:c[0],ancien:c[1],nom}:null};
+  /* carte de remplacement (ex. 9010 sur le compte 9002) : rattachée au compte qui la mentionne */
+  {const princ=new Set(L.filter(r=>r.type==='carte').map(r=>r.der));L.filter(r=>r.type==='carte').forEach(r=>{const o=L.find(x=>x!==r&&x.type==='carte'&&(x.cartes||[]).includes(r.der)&&x.der!==r.der);
+    const m=Object.entries(C.relalias||{}).find(([a])=>a===r.der);if(o||m){r.alias=r.der;r.der=o?o.der:m[1];r.note=(r.note?r.note+' ':'')+`Carte ${r.alias} du compte ${r.der}.`}})}
   const AV=L.filter(r=>r.action==='verser'),CC=new Map(AV.map(r=>[r,boiteCompte(r,crees)]));/* d'abord les comptes reconnus (existants), ensuite seulement on reprend ou crée les autres */
   for(const r of [...AV].sort((a,b)=>(CC.get(b).acct?1:0)-(CC.get(a).acct?1:0))){const c=CC.get(r).acct?CC.get(r):boiteCompte(r,crees);if(c.acct){r.acct=c.acct;r.neuf=c.neuf}else if(c.neuf&&!c.acct&&(()=>{const k=reprendre(r,c.nom);if(!k)return false;crees.push({acct:k.acct,nom:k.nom,dev:r.dev,der:r.der,carte:/carte/.test(r.type),ancien:k.ancien});r.acct=k.acct;r.neuf=true;return true})()){}else{const carte=/carte/.test(r.type);const n=r.type==='paypal'?(()=>{for(let x=1068;x<1099;x++)if(!pris.has(String(x)))return String(x)})():boiteNumero(carte,pris);pris.add(n);crees.push({acct:n,nom:c.nom,dev:r.dev,der:r.der,carte});r.acct=n;r.neuf=true}}
   /* un même compte en PDF et en CSV : les relevés PDF (avec leurs soldes) passent avant l'export */
@@ -4365,7 +4374,8 @@ Réponds uniquement en JSON : {"soldes":[{"compte":"1060","montant":1234.56,"sou
   const tot=Object.values(s).reduce((a,c)=>a+c,0);return{s,tot,rem:(nouv.length?`Compte(s) créé(s) pour l’ouverture : ${nouv.join(', ')}. `:'')+String(j?.remarques||'')}}
 async function boiteAppliquer(){const{L,crees,exProp}=BOITE;PAIR_OFF=true;clearTimeout(pairT);const say=t=>{$('bxMsg').textContent=t};$('bxGo').disabled=true;const res=[];
   try{if(exProp&&!curEx()){C.exDeb=exProp.deb;C.exFin=exProp.fin;syncEx();saveClient();res.push(`Exercice du ${exProp.deb} au ${exProp.fin}.`)}
-    {const M={...(C.relmap||{})};let n=0;L.filter(r=>r.action==='verser'&&r.acct).forEach(r=>{const k=relCle(r);if(k&&M[k]!==r.acct){M[k]=r.acct;n++}});if(n){C.relmap=M;saveClient()}}
+    {const M={...(C.relmap||{})};let n=0;L.filter(r=>r.action==='verser'&&r.acct).forEach(r=>{const k=relCle(r);if(k&&M[k]!==r.acct){M[k]=r.acct;n++}if(r.alias){const ka=relCle({...r,der:r.alias});if(M[ka]!==r.acct){M[ka]=r.acct;n++}}});
+      L.filter(r=>(r.cartes||[]).length).forEach(r=>r.cartes.forEach(c=>{if(!(C.relalias||{})[c]){C.relalias={...(C.relalias||{}),[c]:r.der};n++}}));if(n){C.relmap=M;saveClient()}}
     for(const c of crees.filter(c=>L.some(r=>r.acct===c.acct&&r.action==='verser'))){if(c.ancien){renommerCompte(c.acct,c.nom);res.push(`Compte renommé : ${c.acct} « ${c.ancien} » → ${c.nom}${c.dev==='USD'?' (US$)':''}.`)}else{addAccount(c.acct,c.nom);res.push(`Compte créé : ${c.acct} ${c.nom}${c.dev==='USD'?' (US$)':''}.`)}C.dev={...(C.dev||{}),[c.acct]:c.dev}}
     for(const r of L.filter(r=>r.action==='verser'&&r.acct&&r.dev==='USD'))if(devOf(r.acct)!=='USD'){C.dev={...(C.dev||{}),[r.acct]:'USD'}}
     saveClient();LED=null;
@@ -4380,7 +4390,7 @@ async function boiteAppliquer(){const{L,crees,exProp}=BOITE;PAIR_OFF=true;clearT
     {const k=[...parC.keys()].filter(a=>!srcAccounts().some(p=>p[0]===a));if(k.length){C.conc={...(C.conc||{})};k.forEach(a=>C.conc[a]=true);saveClient();fillSelects()}}
     setTab('rev');
     for(const[acct,R]of parC){say(`Versement dans ${acct} ${accName(acct)}…`);$('pSrc').value=acct;if(!$('pMois').value)$('pMois').value=(curEx()?.deb||new Date().toISOString()).slice(0,7);if(P&&pTimer)savePerNow();await pWriting;P=null;await openPeriod();
-      const pdf=R.filter(r=>/\.pdf$/i.test(r.nom)).map(r=>r.f).sort((a,b)=>a.name.localeCompare(b.name));const pp=R.filter(r=>r.type==='paypal').map(r=>r.f);
+      const pdf=R.filter(r=>/\.pdf$/i.test(r.nom)).sort((a,b)=>(a.au||'9999').localeCompare(b.au||'9999')||a.nom.localeCompare(b.nom)).map(r=>{if(r.au)r.f._au=r.au;return r.f});const pp=R.filter(r=>r.type==='paypal').map(r=>r.f);
       if(pdf.length||pp.length)await handle([...pdf,...pp]);res.push(`${acct} ${accName(acct)} : ${$('msg').innerText.split('\n').filter(Boolean).length>1?$('msg').innerText.replace(/\n/g,' · ').slice(0,400):$('msg').textContent.slice(0,300)}`);
       for(const r of R.filter(r=>/-csv$/.test(r.type))){const g=guess(r.rows);let list=autoMap(g);if(/carte/.test(r.type)){const pay=list.filter(x=>/PAYMENT|PAIEMENT|MERCI/.test(norm(x.desc)));if(pay.length&&pay.filter(x=>x.amt<0).length>pay.length/2)list=list.map(x=>({...x,amt:-x.amt}))}
         MSTAT={lu:0,added:0,dup:0,cote:0};if(list.length)await importAny(list);res.push(`${acct} : ${r.nom} — ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s).`);MSTAT=null}}
