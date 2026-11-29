@@ -1603,8 +1603,16 @@ function groupsIS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(S
       ['Impôts sur le revenu',a=>/IMPOTS? SUR LE REVENU|IMPOTS? DES SOCIETES/.test(N(a))],['Frais d’administration',()=>true]];
   const used=new Set(),R=G.map(([title,f])=>{const items=A.filter(a=>!used.has(a)&&f(a));items.forEach(a=>used.add(a));return{title,items}}).filter(g=>g.items.length);
   /* impôts sur le revenu en dernier */const k=R.findIndex(g=>g.title==='Impôts sur le revenu');if(k>=0)R.push(R.splice(k,1)[0]);if(R.length===1)R[0].title='';return R}
+/* bilan comme des états financiers : court terme / long terme, sans les sous-titres du plan (receveur général, cartes, etc.) */
+function groupsBS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(String(a)[0])).sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true})),N=a=>norm(accName(a));
+  if(first==='3')return[{title:'',items:A}];
+  const lt=first==='1'?a=>!/ACTIONNAIRE|PROPRIETAIRE|A RECEVOIR|CLIENTS|STOCK|PAYES? D.AVANCE|TPS|TVQ|TAXE|ENCAISSE|BANQUE|CAISSE|TRANSITOIRE|COURANT/.test(N(a))&&/IMMOBILIS|EQUIPEMENT|MATERIEL|MOBILIER|VEHICULE|AUTOMOBILE|BATIMENT|IMMEUBLE|TERRAIN|AMORTISSEMENT|AMELIORATION|LOCATIVE|INFORMATIQUE|ORDINATEUR|LOGICIEL|ACHALANDAGE|INCORPOREL|BREVET|MARQUE|PLACEMENT|PARTICIPATION|ACTIONS? (DE|D.UNE)|PRETS? (A|AUX)|AVANCES? (A|AUX)|SOCIETES? LIEES|COMPAGNIES? LIEES|FILIALE|CONSTITUTION|DROIT D.UTILISATION|LONG TERME|^PRETS?\b|^AVANCES?\b/.test(N(a))
+    :a=>!/PORTION COURANTE|TRANCHE|MOINS D.UN AN|ECHEANT|MARGE|COURT TERME|CARTE/.test(N(a))&&/LONG TERME|EMPRUNT|HYPOTH|OBLIGATIONS? LOCATIVES|PRETS? (BANCAIRE|A TERME|DES PROPRIETAIRES|DE L.ACTIONNAIRE|DES ACTIONNAIRES)|DETTE|IMPOTS? (FUTURS|DIFFERES)|AVANCES? (DE|DES|D.UN) (L.)?(ACTIONNAIRES?|ADMINISTRATEURS?|PROPRIETAIRES?|SOCIETES? LIEES)|SOCIETES? LIEES|COMPAGNIES? LIEES/.test(N(a));
+  const L=A.filter(lt),C_=A.filter(a=>!lt(a)),k=first==='1'?'Actif':'Passif';
+  return[{title:k+' à court terme',items:C_},{title:k+' à long terme',items:L}].filter(g=>g.items.length)}
 function groups(acctSet,first){/* regroupe les comptes du plan par sections Sage (totaux) */
   if(first==='4'||first==='56789')return groupsIS(acctSet,first);
+  if(['1','2','3'].includes(first))return groupsBS(acctSet,first);
   const pl=PLAN.filter(([n])=>first.includes(String(n)[0]));const out=[];let cur={title:'',items:[]};
   pl.forEach(([n,t])=>{if(/^TOTAL/.test(norm(t))){cur.title=t.replace(/^total\s*[-:]?\s*/i,'');out.push(cur);cur={title:'',items:[]};return}
     if(acctSet.has(n))cur.items.push(n)});
@@ -1683,7 +1691,7 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
       const tot=cols.map(c=>ok(c)?0:null);let x=`<tr class="sec"><td colspan="${cols.length+1}">${title}</td></tr>`;
       groups(set,first).forEach(g=>{const st=cols.map(c=>ok(c)?0:null);if(g.title)x+=`<tr class="grp"><td colspan="${cols.length+1}">${esc(g.title)}</td></tr>`;
         g.items.forEach(a=>{const v=cols.map(c=>val(c,a,sign));v.forEach((y,i)=>{if(y!=null)st[i]+=y});x+=`<tr><td class="ind">${link(a)}${FX.has(a)?`<div class="why">${esc(FX.get(a))}</div>`:''}</td>${v.map(cell).join('')}</tr>`});
-        if(g.title)x+=`<tr class="sub"><td>Total ${esc(g.title.toLowerCase())}</td>${st.map(cell).join('')}</tr>`;st.forEach((y,i)=>{if(y!=null)tot[i]+=y})});return[x,tot]};
+        if(g.title)x+=`<tr class="sub"><td>Total ${/^Actif/.test(g.title)?'de l’':/^Passif/.test(g.title)?'du ':''}${esc(/^(Actif|Passif)/.test(g.title)?g.title.toLowerCase():g.title.toLowerCase())}</td>${st.map(cell).join('')}</tr>`;st.forEach((y,i)=>{if(y!=null)tot[i]+=y})});return[x,tot]};
     const row=(cls,l,v)=>`<tr class="${cls}"><td>${l}</td>${v.map(cell).join('')}</tr>`,sub=(a,b,sg=1)=>a.map((y,i)=>y==null||b[i]==null?null:y+sg*b[i]);
     if(REP==='bs'){const[a,ta]=sect('Actif','1',1),[p,tp]=sect('Passif','2',-1);let[c,tc]=sect('Avoir des actionnaires','3',-1);const ni=cols.map(k=>ok(k)?k.ni:null);
       c+=row('','<span class="ind">Bénéfice net (perte) de l\'exercice</span>',ni);tc=sub(tc,ni);const pa=sub(tp,tc),okB=Math.abs(ta[0]-tp[0]-tc[0])<1;
