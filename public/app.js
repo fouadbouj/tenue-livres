@@ -1576,7 +1576,9 @@ async function compUI(){const box=$('compBox');box.hidden=!box.hidden;if(box.hid
       $('compRes').innerHTML=compTable(R)+`<div class="row" style="gap:6px"><button class="pri sm" id="compOk">Enregistrer les comparatifs</button></div>`;
       $('compOk').onclick=()=>{const n=compAppliquer(R);box.innerHTML=`<p class="msg" style="margin:6px 0">✓ Comparatifs enregistrés (résultats du ${esc(R.deb)} au ${esc(R.fin)}).${n.length?' Compte(s) créé(s) : '+esc(n.join(', '))+'.':''} Affichez le bilan ou l’état des résultats de l’exercice complet (bouton « Exercice complet ») avec « Comparatif : 1 an ».</p>`;runRep(true)}}
     catch(err){$('compMsg').textContent='Lecture impossible : '+(err.message||err)}}}
-async function runRep(force){$('repOut').innerHTML='<p class="note">Calcul…</p>';
+/* rapports : montants négatifs entre parenthèses, comme dans des états financiers */
+const fmtPar=c=>c<0?`(${fmtN(-c)})`:fmtN(c);
+async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="note">Calcul…</p>';
   try{if(!LED||force)LED=await loadLedger()}catch(e){$('repOut').innerHTML='<p class="msg err">Lecture des données impossible.</p>';return}
   const f=$('repFrom').value,t=$('repTo').value,E=LED;
   if(!t||(!f&&!['bs','ap','ar'].includes(REP))){const[d0,f0]=exRange();$('repOut').innerHTML=`<p class="note" style="padding:18px 0">Inscrivez ${['bs','ap','ar'].includes(REP)?'la date':'les dates du début et de la fin'} de la période${d0?` (exercice du ${esc(d0)} au ${esc(f0)})`:''}, puis cliquez sur <strong>Afficher</strong>.</p>`;$('repMsg').textContent='';return}
