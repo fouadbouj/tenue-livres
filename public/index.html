@@ -483,6 +483,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">Nom<input id="pyEN" placeholder="Prénom Nom"></label>
         <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12" selected>Mensuelle</option><option value="24">Bimensuelle</option><option value="26">Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
         <label class="f">Salaire brut par paie<input id="pyED" inputmode="decimal" style="width:140px"></label>
+        <label class="f">Adresse de l’employé<input id="pyEAd" placeholder="123, rue Exemple, app. 4" style="width:220px"></label>
+        <label class="f">Ville, province, code postal<input id="pyEVi" placeholder="Laval (Québec) H7G 1A1" style="width:200px"></label>
         <label class="f" title="Montant total des crédits personnels (formulaire TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit (ex. emploi principal ailleurs)">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base" style="width:110px"></label>
         <label class="f" title="Montant des crédits personnels (formulaire TP-1015.3). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base" style="width:110px"></label>
         <label class="row" style="gap:6px"><input type="checkbox" id="pyEA" checked> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
@@ -838,7 +840,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="e3ece4dbc9"</script>
+<script>window.APP_VERSION="3267c24fde"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
