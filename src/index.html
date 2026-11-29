@@ -4202,7 +4202,7 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
       if(r.type==='carte'){}
       else if(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE|NOUVEAU SOLDE/.test(t1)&&carte){Object.assign(r,{type:'carte',der:carte[1]||carte[2],action:'verser',marge:/MARGE DE CREDIT|LINE OF CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':/MASTERCARD/.test(t1)?'MASTERCARD':/AMERICAN EXPRESS|AMEX/.test(t1)?'AMERICAN EXPRESS':''})}
       else if(/DESJARDINS/.test(t1)&&/RELEVE DE COMPTE/.test(t1)&&/FOLIO/.test(t5)&&!carte){const D=await pdfDesjardins(f).catch(()=>null);
-        if(D&&D.comptes.length){const K=D.comptes.filter(x=>x.tx.length||x.sd);const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
+        if(D&&D.comptes.length){const K=D.comptes.filter(x=>!/^(CS|PS)$/.test(x.code)&&!/PART DE QUALIFICATION|PARTS? SOCIALES?/.test(x.nom)&&(x.tx.length||x.sd));const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
           const mk=(x,g)=>({...r,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
           if(K.length){f._desj=K[0].code;return K.map((x,i)=>{if(!i)return mk(x,f);const g=new File([f],f.name,{type:f.type});g._chemin=f._chemin;g._desj=x.code;return mk(x,g)})}}}
       if(r.type!=='autre'){}
