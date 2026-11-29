@@ -2967,7 +2967,7 @@ $('pyEM').onchange=empMode;
 const empOuvrir=e=>{empForm(e);$('pyEMsg').textContent='';$('pyEForm').hidden=false;$('pyEOpen').hidden=true;$('pyEN').focus()},empFermer=()=>{empForm(null);$('pyEForm').hidden=true;$('pyEOpen').hidden=false};
 $('pyEOpen').onclick=()=>{$('pyEMsg2').textContent='';empOuvrir(null)};
 $('pyEmpX').onclick=empFermer;
-$('pyEmpAdd').onclick=()=>{const x=empChamps();if(!x.nom){$('pyEMsg').textContent='Nom requis.';return}if(x.mode==='horaire'&&!x.taux){$('pyEMsg').textContent='Inscrivez le taux horaire, ou choisissez « Salaire fixe par paie ».';return}if(x.mode==='annuel'&&!x.an){$('pyEMsg').textContent='Inscrivez le salaire annuel.';return}if(x.mode!=='horaire')x.taux=x.taux||0;
+$('pyEmpAdd').onclick=()=>{const x=empChamps();if(!x.nom){$('pyEMsg').textContent='Nom requis.';return}if(x.mode!=='horaire')x.taux=x.taux||0;
   if(EMPED){C.emp=(C.emp||[]).map(e=>e.id===EMPED?{...e,...x}:e);audit('Employé modifié',x.nom)}else{C.emp=[...(C.emp||[]),{id:'e'+Date.now().toString(36),...x}];PJ.sel.add(C.emp[C.emp.length-1].id)}
   saveClient();$('pyEMsg2').textContent=EMPED?'✓ Employé modifié.':'✓ Employé ajouté.';empFermer();renderPayEmp();payPick()};
 $('tPay').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
