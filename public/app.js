@@ -1049,6 +1049,32 @@ async function pdfDesjardins(f){const doc=PDFDOC.get(f);if(!doc)return null;
       cur.tx.push({date,desc:(k==='fr'?'Frais — ':'')+(d.replace(/^[A-Z]{2,4}\s+(?=\S)/,'')||'Opération').slice(0,120),amt:k==='de'?c:-c,_ouvert:true})}pend='';if(so)cur.sf=cents(so.s)}
   S.forEach(x=>{x.tx.forEach(t=>delete t._ouvert);x.ok=x.sd!=null&&x.tx.reduce((a,t)=>a+t.amt,0)===x.sf-x.sd});
   return{folio,du,au,comptes:S.filter(x=>x.sd!=null)}}
+/* Carte affaires Visa Desjardins et marge de crédit affaires Desjardins : relevé « DATE DU RELEVÉ Jour Mois Année », opérations « J M J M no description montant[CR] ».
+   Le relevé de la marge contient aussi les pages des cartes rattachées : seules les pages du numéro principal sont lues. Montants au signe du grand livre (achat négatif, paiement positif). */
+async function pdfDesjCarte(f){const doc=PDFDOC.get(f);if(!doc)return null;const PG=[];
+  for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent();const M=new Map();
+    tc.items.filter(i=>i.str.trim()).forEach(i=>{const y=Math.round(i.transform[5]/3);(M.get(y)||M.set(y,[]).get(y)).push({s:i.str.trim(),x:i.transform[4]})});
+    PG.push([...M].sort((a,b)=>b[0]-a[0]).map(([,it])=>{it.sort((a,b)=>a.x-b.x);const t=new String(norm(it.map(i=>i.s).join(' ')).replace(/\s+/g,' ').trim());t.it=it.map(i=>i.s);return t}))}
+  const t0=PG[0].join('\n');if(!/VISA DESJARDINS|MARGE DE CREDIT/.test(t0)||!/DESJARDINS|MARGE DE CREDIT/.test(t0))return null;
+  const num=t=>{const m=t.match(/\d{4} ?\d{2}\*{2} ?\*{4} ?(\d{4})/);return m?m[1]:''},der=num(t0);if(!der)return null;
+  const dr=PG.map(x=>x.join('\n')).join('\n').match(/DATE DU RELEVE\s+JOUR\s+(\d{1,2})\s+MOIS\s+(\d{1,2})\s+ANNEE\s+(\d{4})/);if(!dr)return null;
+  const iso=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,au=iso(dr[3],dr[2],dr[1]);
+  const pages=PG.filter(x=>num(x.join('\n'))===der);const T=pages.map(x=>x.join('\n')).join('\n');
+  const val=s=>{const m=s.replace(/\s/g,'').match(/^(\d+),(\d{2})(CR)?$/);return m?(m[3]?-1:1)*(+(m[1]+m[2])):null};
+  const solde=re=>{const m=T.match(re);return m?val(m[1].replace(/\s/g,'')):null};
+  const sd=solde(/SOLDE PRECEDENT\s+((?:\d{1,3} )*\d{1,3},\d{2})/),sf=solde(/\nNOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2})/)??solde(/NOUVEAU SOLDE\s+((?:\d{1,3} )*\d{1,3},\d{2})(?!.*COURANT)/);if(sd==null||sf==null)return null;
+  const out=[];let skip=false;
+  for(const l0 of pages.flat()){const l=l0;if(/INFORMATIONS RELATIVES AUX COMPTES DETAILLES/.test(l)){skip=true;continue}if(skip){if(/^TOTAL\b/.test(l))skip=false;continue}
+    const m=String(l).match(/^(\d{2}) (\d{2}) (\d{2}) (\d{2}) (\d{3}) (.+?) ((?:\d{1,3} )*\d{1,3},\d{2})(CR)?$/);if(!m)continue;
+    const mo=+m[2],y=mo>+dr[2]?+dr[3]-1:+dr[3];const c=val(m[7].replace(/\s/g,'')+(m[8]||''));
+    let it=(l.it||[]).slice();const k=it.findIndex(x=>/^\d{3}$/.test(x.trim()));it=k>=0?it.slice(k+1):[];if(it.length&&/^[\d ]*,\d{2}(CR)?$/.test(it[it.length-1].replace(/\s/g,''))){it.pop();while(it.length&&/^\d{1,3}$/.test(it[it.length-1].trim()))it.pop()}
+    if(it.length>=3&&/^(QC|ON|BC|AB|NB|NS|MB|SK|PE|NL|YT|NT|NU)$/.test(it[it.length-1].trim()))it=it.slice(0,-2);else if(it.length>=2&&/(QC|ON|BC|AB)$/.test(it[it.length-1].trim())&&it[it.length-1].trim().length>2)it=it.slice(0,-1);
+    const desc=(it.join(' ').trim()||m[6]).replace(/\s{2,}/g,' ').trim();
+    out.push({date:iso(y,mo,+m[1]),desc:desc.slice(0,120),amt:-c})}
+  if(!out.length&&sd===sf)return null;
+  const tot=out.reduce((a,x)=>a+x.amt,0);if(tot!==-(sf-sd))return null;
+  const dates=out.map(x=>x.date).sort(),du=dates[0]&&dates[0]<au?dates[0]:addDays(au,-30);
+  out._st={src:P?.src||'',du,au,sd:-sd,sf:-sf,nom:f.name,via:'lecture directe'};out._direct=true;out._der=der;out._marge=/MARGE DE CREDIT/.test(t0);return out}
 async function readStatementPdf(f){
   const out=await pdfTx(f,msg);
   if(!out.length&&!out._st){msg('Aucune transaction trouvée dans ce PDF. Essayez le CSV.',true);return}
@@ -1086,6 +1112,7 @@ async function pdfTx(f,say){
   say('Lecture du PDF…');const pages=await pdfPages(f);const out=[];const errs=[];
   try{const D=await pdfDesjardins(f);if(D&&D.comptes.length){const c=D.comptes.find(x=>x.code===f._desj)||(!f._desj&&(D.comptes.find(x=>x.tx.length&&/^EO|^EOP/.test(x.code))||D.comptes.find(x=>x.tx.length)));
       if(c&&c.ok){const out=c.tx.map(t=>({...t}));out._st={src:P?.src||'',du:D.du,au:D.au,sd:c.sd,sf:c.sf,nom:`${f.name} · ${c.code}`,via:'lecture directe'};out._direct=true;return out}}}catch(e){console.warn('lecture Desjardins',e)}
+  try{const d=await pdfDesjCarte(f);if(d)return d}catch(e){console.warn('lecture Desjardins carte',e)}
   try{const d=await pdfTable(f);if(d)return d}catch(e){console.warn('lecture directe',e)}
   try{const d=await pdfCarte(f);if(d)return d}catch(e){console.warn('lecture directe (carte)',e)}
   if(!sampleFn)throw new Error('ce relevé demande l’IA, qui n’est pas disponible ici');
@@ -3295,7 +3322,7 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
       const usd=/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)/.test(t1);if(usd)r.dev='USD';
       const carte=t1.match(/\d{4} ?\d{2}\*{2} ?\*{4} ?(\d{4})|\*{4} ?(\d{4})/);const cpt=t1.match(/(?:NUMERO DE COMPTE|NO\.? DE COMPTE|N° DE COMPTE|COMPTE N[O°]\.?|ACCOUNT (?:NUMBER|NO\.?)|FOLIO|NUMERO DE FOLIO)\s*:?\s*([\d][\d -]{4,})/)||t1.match(/\b(\d{5})[ -](\d{3})[ -](\d{5,12})\b/)||t1.match(/\b(\d{3})[ -](\d{5})[ -](\d{1})\b/);
       const mots=motsNom(),entreprise=!mots.length||mots.some(w=>t1.includes(w))||/CARTE (D.)?AFFAIRES|AFFAIRES|BUSINESS|ENTREPRISE|CORPORATI|COMMERCIAL|\bINC\b|\bLTEE\b/.test(t1);r.perso=!entreprise||/COMPTE PERSONNEL|PARTICULIERS|PERSONAL (CHEQUING|ACCOUNT|BANKING)/.test(t1);
-      if(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE|NOUVEAU SOLDE/.test(t1)&&carte){Object.assign(r,{type:'carte',der:carte[1]||carte[2],action:'verser'})}
+      if(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE|NOUVEAU SOLDE/.test(t1)&&carte){Object.assign(r,{type:'carte',der:carte[1]||carte[2],action:'verser',marge:/MARGE DE CREDIT|LINE OF CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':/MASTERCARD/.test(t1)?'MASTERCARD':/AMERICAN EXPRESS|AMEX/.test(t1)?'AMERICAN EXPRESS':''})}
       else if(/DESJARDINS/.test(t1)&&/RELEVE DE COMPTE/.test(t1)&&/FOLIO/.test(t5)&&!carte){const D=await pdfDesjardins(f).catch(()=>null);
         if(D&&D.comptes.length){const K=D.comptes.filter(x=>!/^CS$|^PS$/.test(x.code)&&(x.tx.length||x.sd));const titre=x=>x.nom.toLowerCase().replace(/\(.\)/,'').replace(/(^|\s)\S/g,m=>m.toUpperCase()).trim();
           const mk=(x,g)=>({...r,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
@@ -3334,6 +3361,11 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
 /* compte du plan pour un document : par les 4 derniers chiffres, sinon un nouveau compte proposé (numéro libre, devise dans le nom) */
 function boiteCompte(r,crees){const carte=/carte/.test(r.type);if(r.type==='paypal'){const nm=`PayPal ${r.dev}`;const a=PLAN.find(([n,t])=>norm(t)===norm(nm))||PLAN.find(([n,t])=>/PAYPAL/.test(norm(t))&&devOf(n)===r.dev);return a?{acct:a[0],neuf:false}:{acct:'',neuf:true,nom:nm}}
   if(r.der){const a=PLAN.find(([n,t])=>t.includes(r.der)&&(carte?/^2/.test(n):/^1/.test(n)));if(a)return{acct:a[0],neuf:false};const k=crees.find(c=>c.der===r.der&&c.carte===carte);if(k)return{acct:k.acct,neuf:true,nom:k.nom}}
+  if(carte&&r.der){/* marge ou carte : reprendre le compte existant du plan (Marge de crédit, Carte de crédit Visa…) plutôt qu'en créer un */
+    const X=crees._desj=crees._desj||[];const x0=X.find(c=>c.der===r.der);if(x0)return{acct:x0.acct,neuf:false};const pris=new Set([...crees,...X].map(c=>c.acct));
+    const re=r.marge?/MARGE/:r.reseau?new RegExp(r.reseau.replace(' ','.')):null;const a=re&&PLAN.find(([n,t])=>/^2/.test(n)&&!isHeader(n,t)&&!pris.has(n)&&re.test(norm(t))&&!/\d{4}/.test(t));
+    if(a){X.push({acct:a[0],der:r.der});return{acct:a[0],neuf:false}}
+    if(r.marge)return{acct:'',neuf:true,nom:`Marge de crédit ${r.banque||''} ${r.der}`.replace(/\s+/g,' ').trim()}}
   if(r.desj){const nm=`Desjardins ${r.der} – ${r.desjNom}`.slice(0,70);const X=crees._desj=crees._desj||[];const x0=X.find(c=>c.der===r.der);if(x0)return{acct:x0.acct,neuf:false};const k=crees.find(c=>c.der===r.der&&!c.carte);if(k)return{acct:k.acct,neuf:true,nom:k.nom};
     const ope=/^EO/.test(r.desj)||/OPERATIONS/.test(norm(r.desjNom)),pris=new Set([...crees,...X].map(c=>c.acct));
     const a=PLAN.find(([n,t])=>/^1/.test(n)&&!isHeader(n,t)&&!pris.has(n)&&(ope?/COMPTE COURANT|CHEQUE|OPERATIONS/:/EPARGNE|PLACEMENT|AVANTAGE/).test(norm(t))&&!(ope&&/EPARGNE/.test(norm(t))&&!/OPERATIONS/.test(norm(t)))&&!(/DESJARDINS/.test(norm(t))&&!norm(t).includes(norm(r.der)))&&!/DEVISE|USD|US\b|PETITE|2E/.test(norm(t)));
