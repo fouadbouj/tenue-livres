@@ -461,6 +461,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="row" style="align-items:flex-end">
         <label class="f">Employé<select id="pyEmp"></select></label>
         <label class="f">Date de paie<input type="date" id="pyDate"></label>
+        <label class="f" title="Période de travail couverte par cette paie (remplie selon la fréquence, modifiable)">Période du<input type="date" id="pyPDu"></label>
+        <label class="f">au<input type="date" id="pyPAu"></label>
         <label class="f">Salaire brut<input id="pyBrut" inputmode="decimal" placeholder="0,00" style="width:140px"></label>
         <label class="f">Impôt fédéral (facultatif)<input id="pyImpF" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
         <label class="f">Impôt du Québec (facultatif)<input id="pyImpQ" inputmode="decimal" placeholder="estimé" style="width:140px"></label>
@@ -481,6 +483,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">Nom<input id="pyEN" placeholder="Prénom Nom"></label>
         <label class="f">Fréquence<select id="pyEF"><option value="1">Annuelle (ou prime unique)</option><option value="12" selected>Mensuelle</option><option value="24">Bimensuelle</option><option value="26">Aux deux semaines</option><option value="52">Hebdomadaire</option></select></label>
         <label class="f">Salaire brut par paie<input id="pyED" inputmode="decimal" style="width:140px"></label>
+        <label class="f" title="Montant total des crédits personnels (formulaire TD1). Vide = montant personnel de base de l’année; 0 = aucun crédit (ex. emploi principal ailleurs)">Crédits fédéraux (TD1)<input id="pyECF" inputmode="decimal" placeholder="base" style="width:110px"></label>
+        <label class="f" title="Montant des crédits personnels (formulaire TP-1015.3). Vide = montant personnel de base de l’année; 0 = aucun crédit">Crédits Québec (TP-1015.3)<input id="pyECQ" inputmode="decimal" placeholder="base" style="width:110px"></label>
         <label class="row" style="gap:6px"><input type="checkbox" id="pyEA" checked> Actionnaire à plus de 40 % (exclu de l’assurance-emploi)</label>
         <button id="pyEmpAdd">Ajouter</button><span class="msg" id="pyEMsg"></span>
       </div>
@@ -497,7 +501,9 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       </div>
       <div class="row" style="margin-top:10px"><button id="pySet">Enregistrer</button><span class="msg" id="pySMsg"></span></div>
       <p class="note">Conseil : utilisez un compte « Salaires à payer » pour le net. Quand le dépôt de paie passe dans le relevé bancaire, classez-le dans ce compte; même chose pour la remise des DAS dans « DAS à payer ».</p>
-      <h3>Taux 2026 utilisés</h3><table class="rep"><tbody id="pyRates"></tbody></table>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-top:14px"><h3 style="margin:0" id="pyRatesT">Taux utilisés</h3><span class="row" style="gap:6px"><button class="sm pri" id="pyMaj" title="L’IA consulte les sources officielles (ARC, Revenu Québec) et propose les taux de l’année; vous vérifiez avant d’enregistrer">Mettre à jour tous les taux</button><button class="sm" id="pyRSave">Enregistrer les taux</button><button class="sm" id="pyRDef">Taux par défaut</button></span></div>
+      <p class="note" style="margin:4px 0">Modifiables à la main. Paliers d’impôt : « plafond:taux » séparés par des points-virgules (ex. 58523:14; 117045:20,5; …). Les crédits personnels de chaque employé se règlent dans la liste des employés (0 = aucun crédit).</p>
+      <table class="rep"><tbody id="pyRates"></tbody></table><p class="msg" id="pyRMsg"></p>
     </details>
   </section>
 
@@ -832,7 +838,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="e1d0ecff16"</script>
+<script>window.APP_VERSION="e3ece4dbc9"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
