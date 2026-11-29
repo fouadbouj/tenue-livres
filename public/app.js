@@ -1598,8 +1598,8 @@ function groupsIS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(S
   /* par le NOM du compte (marche avec tous les plans, Sage 50 ou non) */
   const N=a=>norm(accName(a)),ST=a=>/SOUS-?(CONTRAT|TRAIT)/.test(N(a));
   const G=first.includes('4')?[['Ventes et honoraires',a=>!/INTERET|DIVIDENDE|SUBVENTION|GAIN|PERTE|DIVERS|AUTRES? (PRODUIT|REVENU)/.test(N(a))],['Autres revenus',()=>true]]
-    :[['Coût des ventes',a=>/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))&&!ST(a)],
-      ['Charges salariales'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
+    :[['Coût des ventes'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))],
+      ['Salaires et charges salariales',a=>(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
       ['Impôts sur le revenu',a=>/IMPOTS? SUR LE REVENU|IMPOTS? DES SOCIETES/.test(N(a))],['Frais d’administration',()=>true]];
   const used=new Set(),R=G.map(([title,f])=>{const items=A.filter(a=>!used.has(a)&&f(a));items.forEach(a=>used.add(a));return{title,items}}).filter(g=>g.items.length);
   /* impôts sur le revenu en dernier */const k=R.findIndex(g=>g.title==='Impôts sur le revenu');if(k>=0)R.push(R.splice(k,1)[0]);if(R.length===1)R[0].title='';return R}
