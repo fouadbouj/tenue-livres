@@ -1082,7 +1082,7 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
   let nT=0;L.forEach(p=>(p.tx||[]).forEach(t=>{const a=String(t.acct||'');if(t.pair||t.mirror||lk(t.date)||a===p.src||!srcs.has(a))return;
     if(!(C.stmts||[]).some(s=>s.src===a&&t.date>=s.du&&t.date<=s.au))return;
     Object.assign(t,{st:'transit',acct:C.tr,unk:false,why:`Virement vers ${a} ${accName(a)} sans pendant sur le relevé de ce compte : à vérifier (montant ou date différents, ou ce n’est pas un virement)`});nT++;ch.add(p)}));
-  for(const p of ch){p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){savePerNow();continue}
+  for(const p of ch){p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){clearTimeout(pTimer);pTimer=null;enforceLock(P);savePerFlush(P);continue}
     if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
   if((n||ch.size)&&P?.multi&&!PAIR_OFF)await openRange();
   if(n||ch.size){LED=null;audit('Virements appariés',`${n} nouveau(x) virement(s) entre les comptes de l’entreprise${rep0?`; ${rep0} période(s) réparée(s) (virement compté deux fois)`:''}`)}return n}
@@ -1160,9 +1160,12 @@ function revUI(){const b=$('pRev');if(!b)return;const ok=P&&!P.multi&&P.tx.lengt
   if(P.revise){b.textContent='Retirer la révision';$('pRevI').innerHTML=`<span class="pill ok">✓ ${esc(revTxt(P.revise))}</span>`}else b.textContent='✓ Marquer ce mois révisé'}
 function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.mois)} (${P.src}) : ${revTxt(P.revise)}.\n\nModifier quand même? Le mois devra être révisé de nouveau.`))return false;
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
+/* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
+   Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
-  const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{})})),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
+  const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
   const pid=P.mois+'_'+P.src;
   if(local){LOCAL.periodes[C.id+'/'+pid]=snap;setSave('Enregistré (session seulement)');if((C.last||'')<P.mois){C.last=P.mois;saveClient()}return}
   pWriting=pWriting.then(()=>db.collection('clients').doc(C.id).collection('periodes').doc(pid).set(snap)).then(()=>{setSave('Enregistré');if((C.last||'')<P.mois){C.last=P.mois;saveClient()}}).catch(e=>setSave(e.code==='quota_exceeded'?'Base pleine : enregistrement impossible':'Erreur d’enregistrement',true));
@@ -1428,7 +1431,7 @@ window.addEventListener('popstate',async()=>{const h=parseHash(),{c,t}=h;NAVQ=tr
   try{if(!c){if(C)$('back').click()}else if(!C||C.id!==c){if(P)savePerNow();if(CLIENTS.some(x=>x.id===c)||local){await openClient(c);setTab(t);await navRest(h)}}else{if(tab!==t)setTab(t);await navRest(h)}}finally{NAVQ=false}});
 {const h=parseHash();if(h.c)PENDING=h}
 function savePerNow(){if(pTimer){clearTimeout(pTimer);pTimer=null;enforceLock(P);P.multi?flushMulti():savePerFlush(P)}}
-function savePerFlush(p){const pid=p.mois+'_'+p.src;const snap={mois:p.mois,src:p.src,statut:p.statut||'en cours',exported:p.exported||'',chk:p.chk||{},verif:p.verif||{},...(p.revise?{revise:p.revise}:{}),tx:p.tx.map(t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{})})),n:p.tx.length,todo:p.tx.filter(aCl).length,updated:new Date().toISOString()};
+function savePerFlush(p){const pid=p.mois+'_'+p.src;const snap={mois:p.mois,src:p.src,statut:p.statut||'en cours',exported:p.exported||'',chk:p.chk||{},verif:p.verif||{},...(p.revise?{revise:p.revise}:{}),tx:p.tx.map(txSer),n:p.tx.length,todo:p.tx.filter(aCl).length,updated:new Date().toISOString()};
   if(local){LOCAL.periodes[C.id+'/'+pid]=snap;return}const cid=C.id;pWriting=pWriting.then(()=>db.collection('clients').doc(cid).collection('periodes').doc(pid).set(snap)).catch(()=>{})}
 function fillSelects(){
   const SA=srcAccounts();$('pSrc').innerHTML=SA.map(([n,t])=>`<option value="${esc(n)}">${esc(n+' '+t)}</option>`).join('');
@@ -2064,7 +2067,7 @@ async function taxesEtrangeresUI(){const box=$('txeBox');box.hidden=false;box.in
     if(P&&pTimer)savePerNow();await pWriting;const docs=new Set();let n=0;
     sel.forEach(g=>{g.tx.forEach(x=>{const t=x.t;Object.assign(t,{tax:false,st:t.st==='transit'||t.st==='suggere'?t.st:'manuel',why:(t.why?t.why+' · ':'')+'sans taxes (fournisseur étranger)'});n++;docs.add(x.p)});
       C.rules=(C.rules||[]).map(r=>has(norm(g.tx[0].desc),r.p)?{...r,t:false}:r)});
-    for(const p of docs){if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){savePerNow();continue}p.updated=new Date().toISOString();if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
+    for(const p of docs){if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){clearTimeout(pTimer);pTimer=null;enforceLock(P);savePerFlush(P);continue}p.updated=new Date().toISOString();if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
     saveClient();renderRules();audit('Taxes retirées (achats à l’étranger)',`${n} dépense(s) : ${sel.map(g=>g.nom).join(', ')}`);LED=null;if(P)(P.multi?await openRange():await openPeriod());
     box.innerHTML=`<p class="msg" style="margin:6px 0">✓ Taxes retirées sur ${n} dépense(s) (${sel.length} fournisseur(s)). Les règles de ces fournisseurs sont aussi mises « sans taxes ».</p>`}}
 function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySelectorAll('[data-gv]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gv===GV));$('lstBox').hidden=GV==='g';box.hidden=GV!=='g';
