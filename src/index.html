@@ -1602,7 +1602,11 @@ function render(){try{revUI()}catch(e){}try{renderGroupes()}catch(e){console.war
 function lines(t,src){
   const L=[[src||P.src,t.amt]];const g=-t.amt;
   if(t.tax&&t.acct!==C.tr){const gross=Math.abs(g),n0=Math.round(gross/1.14975),tps=Math.round(n0*0.05),tvq=Math.round(n0*0.09975),net=gross-tps-tvq;
-    if(g>0)L.push([t.acct,net],[C.tpsA,tps],[C.tvqA,tvq]);else L.push([t.acct,-net],[C.tpsV,-tps],[C.tvqV,-tvq])}
+    /* taxes perçues pour un compte de revenus, CTI/RTI pour une charge : un remboursement d'achat (montant reçu dans une charge) réduit
+       les CTI au lieu de gonfler la TPS perçue; un remboursement à un client (montant versé dans un revenu) réduit la TPS perçue.
+       Ailleurs (actif, passif), le sens décide : une vente d'équipement taxable est de la TPS perçue. */
+    const c0=String(t.acct||'')[0],vente=c0==='4'?true:c0>='5'?false:g<0,sg=g>0?1:-1;
+    L.push([t.acct,sg*net],[vente?C.tpsV:C.tpsA,sg*tps],[vente?C.tvqV:C.tvqA,sg*tvq])}
   else L.push([t.acct,g]);return L}
 function renderSummary(){const m=new Map();(P?P.tx:[]).forEach(t=>lines(t).forEach(([a,c])=>{const o=m.get(a)||[0,0];c>0?o[0]+=c:o[1]-=c;m.set(a,o)}));
   $('sum').innerHTML=[...m].sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(([a,[d,c]])=>`<tr><td>${esc(a)} ${esc(accName(a))}${a===C.tr?' <span class="pill todo">transitoire</span>':''}</td><td class="num">${d?esc(fmt(d)):''}</td><td class="num">${c?esc(fmt(c)):''}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Aucune transaction.</td></tr>'}
