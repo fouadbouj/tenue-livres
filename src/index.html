@@ -1099,9 +1099,12 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
   pool.sort((a,b)=>a.t.date.localeCompare(b.t.date));let n=0;const rep0=ch.size;
   for(const a of pool){if(a.t.pair||a.t.amt>=0||a.c==null)continue;
     const C_=pool.filter(b=>!b.t.pair&&b.src!==a.src&&b.t.amt>0&&b.c!=null&&dd(a.t.date,b.t.date)<=4&&(a.k||b.k)&&(devOf(a.src)===devOf(b.src)?b.t.amt===-a.t.amt:Math.abs(a.c+b.c)<=Math.abs(a.c)*0.04));
+    /* sans mot-clé : même montant exact, même devise, 4 jours ou moins, et un seul candidat de chaque côté (aucune ambiguïté) : apparié « à confirmer » */
+    let sansMot=false;if(!C_.length){const M=pool.filter(b=>!b.t.pair&&b.src!==a.src&&b.t.amt>0&&devOf(b.src)===devOf(a.src)&&b.t.amt===-a.t.amt&&dd(a.t.date,b.t.date)<=4);
+      if(M.length===1&&pool.filter(x=>x!==a&&!x.t.pair&&x.src!==M[0].src&&x.t.amt===a.t.amt&&dd(x.t.date,M[0].t.date)<=4).length===0&&Math.abs(a.t.amt)>=2000){C_.push(M[0]);sansMot=true}}
     if(!C_.length)continue;const meme=x=>devOf(x.src)===devOf(a.src)?0:1;const b=C_.sort((x,y)=>meme(x)-meme(y)||dd(a.t.date,x.t.date)-dd(a.t.date,y.t.date)||Math.abs(a.c+x.c)-Math.abs(a.c+y.c))[0];
     const keep=devOf(a.src)!==devOf(b.src)&&devOf(a.src)==='USD'?b:a,mir=keep===a?b:a,id='v'+Date.now().toString(36)+n;
-    Object.assign(keep.t,{acct:mir.src,tax:false,st:'apparie',unk:false,pair:id,why:`Virement entre vos comptes : ${mir.src} ${accName(mir.src)}, ${mir.t.date}`,...(a.t.date!==b.t.date||Math.abs(a.c+b.c)>Math.abs(a.c)*0.035?{aConf:1}:{})});
+    Object.assign(keep.t,{acct:mir.src,tax:false,st:'apparie',unk:false,pair:id,why:`Virement entre vos comptes : ${mir.src} ${accName(mir.src)}, ${mir.t.date}`,...(sansMot||a.t.date!==b.t.date||Math.abs(a.c+b.c)>Math.abs(a.c)*0.035?{aConf:1}:{})});
     Object.assign(mir.t,{acct:keep.src,tax:false,st:'apparie',unk:false,pair:id,mirror:true,why:`Déjà compté avec ${keep.src} ${accName(keep.src)} (${keep.t.date}) : virement entre vos comptes`});
     ch.add(a.p);ch.add(b.p);n++}
   /* règle de base : une transaction de relevé classée vers UN AUTRE compte du client (banque, carte, épargne) est un virement; elle n'est
