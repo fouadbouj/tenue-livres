@@ -2635,7 +2635,9 @@ async function compUI(){const box=$('compBox');box.hidden=!box.hidden;if(box.hid
 const fmtPar=c=>c<0?`(${fmtN(-c)})`:fmtN(c);
 async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="note">Calcul…</p>';
   try{if(!LED||force)LED=await loadLedger()}catch(e){$('repOut').innerHTML='<p class="msg err">Lecture des données impossible.</p>';return}
-  const f=$('repFrom').value,t=$('repTo').value,E=LED;
+  const f=$('repFrom').value,E=LED;let t=$('repTo').value;
+  /* bilan et état des résultats : pas au-delà de la dernière écriture enregistrée (comme Sage 50) */
+  let capNote='';if(['bs','is'].includes(REP)&&t){const der=E.filter(e=>!(e.kind==='je'&&/^decltx-/.test(e.id||''))).reduce((m,e)=>e.date>m?e.date:m,'');if(der&&t>der){capNote=`Date ramenée au ${der}, date de la dernière écriture enregistrée.`;t=der;$('repTo').value=der}}
   if(!t||(!f&&!['bs','ap','ar'].includes(REP))){const[d0,f0]=exRange();$('repOut').innerHTML=`<p class="note" style="padding:18px 0">Inscrivez ${['bs','ap','ar'].includes(REP)?'la date':'les dates du début et de la fin'} de la période${d0?` (exercice du ${esc(d0)} au ${esc(f0)})`:''}, puis cliquez sur <strong>Afficher</strong>.</p>`;$('repMsg').textContent='';return}
   const todo=E.filter(e=>e.todo&&(!f||e.date>=f)&&(!t||e.date<=t)).length;
   const tr=t=>`<tr${t[2]?` class="${t[2]}"`:''}>${t[0]}</tr>`;
@@ -2692,7 +2694,7 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
       <h2 style="margin-top:16px">Sommaire par code</h2><table class="rep"><tr class="sec"><td>Code IGRF</td><td class="num">Montant</td></tr>${[...sum].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,v])=>`<tr><td>${k==='?'?'<span class="bad-b">Sans code</span>':esc(k)+(IGRF[k]?' '+esc(IGRF[k]):'')}</td><td class="num">${fmtN(v)}</td></tr>`).join('')}</table>`+gifiCtl(E)}
   if(REP==='jr'){let x='';E.filter(e=>(!f||e.date>=f)&&(!t||e.date<=t)).forEach(e=>{x+=`<tr class="grp"><td class="d">${esc(e.date)}</td><td>${esc(e.ref)}</td><td colspan="2">${esc(e.desc)}</td></tr>`;e.lines.forEach(([a,c])=>x+=`<tr><td></td><td class="ind" colspan="1">${esc(a)} ${esc(accName(a))}</td><td class="num">${c>0?fmtN(c):''}</td><td class="num">${c<0?fmtN(-c):''}</td></tr>`)});
     h=`<h2>Journal général du ${esc(f)} au ${esc(t)}</h2><table class="rep"><tr class="sec"><td>Date</td><td>Compte</td><td class="num">Débit</td><td class="num">Crédit</td></tr>${x||'<tr><td colspan="4" class="empty">Aucune écriture.</td></tr>'}</table>`}
-  $('repOut').innerHTML=warn+h;$('repMsg').textContent=`${E.length} écritures dans le dossier · ${C.nom}`;if(REP==='gifi'&&GIFIMSG){const m=$('gifiMsg');if(m)m.textContent=GIFIMSG;GIFIMSG=''}}
+  $('repOut').innerHTML=warn+h;$('repMsg').textContent=`${capNote?capNote+' · ':''}${E.length} écritures dans le dossier · ${C.nom}`;if(REP==='gifi'&&GIFIMSG){const m=$('gifiMsg');if(m)m.textContent=GIFIMSG;GIFIMSG=''}}
 /* ---------- fiche de correction par-dessus les rapports ---------- */
 let DRW=null;
 const drwClose=()=>{$('txDrw').hidden=true;$('txDrw').innerHTML='';DRW=null};
@@ -4045,7 +4047,8 @@ function txDetHtml(E,f,t){const ac=[C.tpsV,C.tvqV,C.tpsA,C.tvqA];const L=E.filte
   return `<h2>TPS/TVQ détaillé du ${esc(f)} au ${esc(t)}</h2><p class="note">Chaque opération qui touche les comptes de taxes : perçues (${esc(C.tpsV)}, ${esc(C.tvqV)}) et payées (${esc(C.tpsA)}, ${esc(C.tvqA)}).</p>
   <div class="scroll"><table class="rep"><tr class="sec"><td>Date</td><td>Réf.</td><td>Description</td><td class="num">Montant avant taxes</td><td class="num">TPS perçue</td><td class="num">TVQ perçue</td><td class="num">CTI (TPS payée)</td><td class="num">RTI (TVQ payée)</td></tr>${rows||'<tr><td colspan="8">Aucune opération taxable dans la période.</td></tr>'}
   <tr class="tot"><td colspan="4">Total</td>${T.slice(0,4).map(x=>`<td class="num">${fmtN(x)||'0,00'}</td>`).join('')}</tr></table></div>`}
-function txSumHtml(E,f,t){const inR=e=>(!f||e.date>=f)&&(!t||e.date<=t);const fl=a=>E.filter(inR).reduce((s,e)=>s+e.lines.filter(l=>l[0]===a).reduce((x,l)=>x+l[1],0),0);
+function txSumHtml(E,f,t){/* le sommaire vient des transactions de la période (ventes, achats); les écritures de déclaration (qui vident les comptes de taxes) n'y entrent pas */
+  E=E.filter(e=>!(e.kind==='je'&&(/^decltx-/.test(e.id||'')||e.ref==='TPS/TVQ')));const inR=e=>(!f||e.date>=f)&&(!t||e.date<=t);const fl=a=>E.filter(inR).reduce((s,e)=>s+e.lines.filter(l=>l[0]===a).reduce((x,l)=>x+l[1],0),0);
   const tpsV=-fl(C.tpsV),tvqV=-fl(C.tvqV),cti=fl(C.tpsA),rti=fl(C.tvqA);const rev=-E.filter(inR).reduce((s,e)=>s+e.lines.filter(l=>String(l[0])[0]==='4').reduce((x,l)=>x+l[1],0),0);
   const r=(n,l,v,k='')=>`<tr${k?` class="${k}"`:''}><td style="width:70px">${n}</td><td>${l}</td><td class="num">${fmtN(v)||'0,00'}</td></tr>`;
   return `<h2>TPS/TVQ sommaire du ${esc(f)} au ${esc(t)}</h2><p class="note">Les montants à reporter dans la déclaration (méthode régulière). Les ventes viennent des comptes de produits (4xxx); validez la part détaxée ou exonérée avant de produire.</p>
@@ -4055,7 +4058,7 @@ function txSumHtml(E,f,t){const inR=e=>(!f||e.date>=f)&&(!t||e.date<=t);const fl
   <div class="panel" style="margin-top:14px;padding:14px 16px"><strong>Écriture de la déclaration produite</strong>
     <p class="note" style="margin:4px 0 8px">Vide les comptes de taxes de la période et porte le net dans « TPS/TVQ à payer ». Inscrivez les montants <em>tels que déclarés</em> (ils sont préremplis avec ceux des livres).</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
-      <label class="f">Date<input type="date" id="dtD" value="${esc(t)}"></label>
+      <label class="f">Date<input type="date" id="dtD" value="${esc((()=>{const der=E.filter(e=>e.kind!=='je').reduce((m,e)=>e.date>m?e.date:m,'');return der&&der<t?der:t})())}"></label>
       <label class="f">105 TPS perçue<input id="dt105" value="${(tpsV/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
       <label class="f">108 CTI<input id="dt108" value="${(cti/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
       <label class="f">205 TVQ perçue<input id="dt205" value="${(tvqV/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
