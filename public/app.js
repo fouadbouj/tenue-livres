@@ -1337,6 +1337,9 @@ async function taxesEtrangeresUI(){const box=$('txeBox');box.hidden=false;box.in
     for(const p of docs){if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src){clearTimeout(pTimer);pTimer=null;enforceLock(P);savePerFlush(P);continue}p.updated=new Date().toISOString();if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
     saveClient();renderRules();audit('Taxes retirées (achats à l’étranger)',`${n} dépense(s) : ${sel.map(g=>g.nom).join(', ')}`);LED=null;if(P)(P.multi?await openRange():await openPeriod());
     box.innerHTML=`<p class="msg" style="margin:6px 0">✓ Taxes retirées sur ${n} dépense(s) (${sel.length} fournisseur(s)). Les règles de ces fournisseurs sont aussi mises « sans taxes ».</p>`}}
+/* total du groupe = seulement les transactions cochées (le total d'origine reste visible si on en décoche) */
+function grpTot(g){const S=g.tx.filter(t=>!GEXCL.has(String(t.id))),tot=S.reduce((a,t)=>a+(t.amt||0),0);
+  return S.length===g.tx.length?fmt(g.tot):`${fmt(tot)}<div class="gs" style="font-weight:400">${S.length} sur ${g.tx.length} · total ${fmt(g.tot)}</div>`}
 function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySelectorAll('[data-gv]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gv===GV));$('lstBox').hidden=GV==='g';box.hidden=GV!=='g';
   if(GV!=='g'){$('gvNote').textContent='';return}if(!P){box.innerHTML='<p class="note">Choisissez un compte et une période (un mois ou plusieurs) pour classer.</p>';return}
   const G=groupes(),n=G.reduce((a,g)=>a+g.tx.length,0),avec=G.filter(g=>g.prop).length;
@@ -1350,7 +1353,7 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
     ${G.map((g,i)=>`<div class="grp" data-g="${i}"><div class="gh">
       <input type="checkbox" data-gs="${i}" title="Sélectionner ce groupe pour classer plusieurs groupes dans le même compte" style="width:18px;height:18px;margin:0">
       <div style="min-width:0"><div class="gn" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(g.tx[0].desc)}">${esc(g.tx.length===1?g.tx[0].desc:g.nom)}</div><div class="gs">${g.tx.length} ${g.sens}${g.tx.length>1?'s':''} · ${esc(g.d1)}${g.d2!==g.d1?' → '+esc(g.d2):''}</div></div>
-      <div class="num" style="font-weight:600;white-space:nowrap">${fmt(g.tot)}</div>
+      <div class="num" style="font-weight:600;white-space:nowrap" data-gtot>${grpTot(g)}</div>
       <div><select data-ga="${i}">${opt(g.prop)}</select><div style="margin-top:3px">${g.prop?'<span class="src ia">proposé par l’IA</span>':'<span class="src none">aucune proposition</span>'}</div></div>
       <label class="opt" title="Taxes incluses dans le montant"><input type="checkbox" data-gt="${i}"${g.tax?' checked':''}> Taxes</label>
       <label class="opt" title="Retenir pour les prochains relevés"><input type="checkbox" data-gr="${i}"${g.tx.length>1&&!g.tx.some(t=>GEXCL.has(String(t.id)))?' checked':''}> Règle</label>
@@ -1378,7 +1381,7 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
     savePer();render();showToast(`<span>✓ ${n} transaction(s) de ${S.length} groupe(s) classée(s) dans ${esc(a)} ${esc(accName(a))}${regle?' · règles retenues':''}.</span>`)};
   box.querySelectorAll('[data-gx]').forEach(c=>c.onchange=()=>{const id=String(c.dataset.gx);if(c.checked)GEXCL.delete(id);else GEXCL.add(id);
     const gd=c.closest('[data-g]'),i=+gd.dataset.g,g=G[i],n=g.tx.filter(t=>!GEXCL.has(String(t.id))).length,b=gd.querySelector('[data-gc]');b.textContent=`Classer (${n})`;b.disabled=!n;
-    const r=gd.querySelector('[data-gr]');if(n<g.tx.length&&r)r.checked=false});
+    const r=gd.querySelector('[data-gr]');if(n<g.tx.length&&r)r.checked=false;const tt=gd.querySelector('[data-gtot]');if(tt)tt.innerHTML=grpTot(g)});
   if($('gIA'))$('gIA').onclick=async()=>{$('gIA').disabled=true;$('gIA').textContent='L’IA classe…';
     const prev=P.tx.filter(t=>t.st==='suggere'&&!lk(t.date)).map(t=>[t,t.acct,t.tax,t.why]);prev.forEach(([t])=>Object.assign(t,{st:'transit',unk:true}));const avant=P.tx.filter(aCl).length;
     try{await aiSuggest(P.tx)}catch(e){console.warn(e)}prev.forEach(([t,a,x,w])=>{if(t.st==='transit')Object.assign(t,{st:'suggere',acct:a,tax:x,why:w,unk:false})});
