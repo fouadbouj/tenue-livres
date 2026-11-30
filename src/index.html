@@ -1070,7 +1070,7 @@ function adepAssurer(){let a=adepAcc();if(a)return a;const pris=new Set(PLAN.map
    Les deux côtés sont appariés : un seul est compté au grand livre, l'autre est marqué « déjà compté ». Entre devises, c'est le côté en $ CA
    qui est compté : le compte en US$ reçoit ainsi le coût réel de l'opération de change. */
 const PROCPAY=/ELAVON|\bAMEX\b|AMERICAN EXPRESS|PAYPAL|STRIPE|SQUARE|SHOPIFY|MONERIS|GLOBAL PAYMENTS|CLOVER|MRCH SVC|MERCHANT|AUTHORIZE\.NET|HELCIM|CHASE PAYMENTECH/;
-const VIR=/VIREMENT|TRANSFER|TRANSFERT|\bTFR\b|\bCHANGE\b|\bFX\b|PAIEMENT.{0,20}(VISA|CARTE|MASTERCARD|AMEX)|PAYMENT.{0,14}(THANK|RECEIVED|MERCI)|PAIEMENT MERCI|PAYPAL|WITHDRAWAL|RETRAIT|CONVERSION/;
+const VIR=/VIREMENT|TRANSFER|TRANSFERT|\bTFR\b|\bCHANGE\b|\bFX\b|PAIEMENT.{0,45}(VISA|CARTE|MASTERCARD|AMEX)|PAIEMENT CAISSE|AVANCE DE FONDS|MARGE DE CREDIT|DEPOT EOP|ACCESD.{0,30}(VISA|MARGE|EOP|\bET\b)|PAYMENT.{0,14}(THANK|RECEIVED|MERCI)|PAIEMENT MERCI|PAYPAL|WITHDRAWAL|RETRAIT|CONVERSION/;
 /* un seul appariement à la fois : deux passes simultanées (ouverture de la conciliation + ouverture d'une période) lisaient chacune les mois,
    puis s'écrasaient l'une l'autre → un côté du virement gardait un lien que l'autre côté n'avait plus */
 let PAIRRUN=null;async function pairInterne(){while(PAIRRUN){try{await PAIRRUN}catch(e){}}PAIRRUN=pairInterne0();try{return await PAIRRUN}finally{PAIRRUN=null}}
