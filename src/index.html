@@ -92,6 +92,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 .empty{padding:28px 8px;text-align:center;color:var(--mute)}
 .status{font-size:13px;color:var(--mute)}
 .chk{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.chk li>div:last-child:not(:first-child){flex-shrink:0}.chk li>div:last-child:not(:first-child) button{white-space:nowrap}
 .chk li{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:inset 4px 0 var(--mute)}
 .chk li.haut{box-shadow:inset 4px 0 var(--claret)}.chk li.moyen{box-shadow:inset 4px 0 var(--gold)}.chk li.bas{box-shadow:inset 4px 0 var(--teal)}
 .chk strong{display:block;font-size:15px}.chk span{font-size:14px;color:var(--mute)}
@@ -308,8 +309,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       </div>
       <div class="drop" id="drop" style="margin-top:12px">
         <div><strong>Déposez n’importe quel relevé (CSV, Excel ou PDF)</strong>
-          <div class="note">Choisissez seulement le compte (banque ou carte) : le mois affiché n’a pas d’importance. Chaque transaction va dans son mois selon sa date, même si le relevé chevauche deux mois (ex. du 15 septembre au 15 octobre). Les doublons exacts sont ignorés.</div>
-          <div class="note" style="margin-top:4px">Relevé personnel du propriétaire ou de la holding (pour apparier les virements entre comptes)? <a href="#" id="goLinks">Versez-le dans Comptes liés</a>.</div></div>
+          <div class="note">Choisissez le compte; chaque transaction va dans son mois selon sa date. Doublons ignorés. Relevé personnel ou de la holding : <a href="#" id="goLinks">Comptes liés</a>.</div></div>
         <input type="file" id="file" accept=".csv,.txt,.pdf,.xlsx,.xls" multiple aria-label="Choisir un relevé">
       </div>
       <div id="mapBox" hidden>
@@ -567,7 +567,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <button id="invNew" class="sm">Nouvelle facture</button>
         </div>
       </div>
-      <p class="note">Entrez les factures d'abord : l'IA les lit (PDF ou photo) et les inscrit aux comptes fournisseurs ou clients. Ensuite, quand le paiement passe dans un relevé bancaire, il est apparié à la facture, qui devient payée. Les transactions sans facture (frais bancaires, etc.) restent classées par le relevé.</p>
+      <p class="note">L’IA lit chaque facture (PDF ou photo); le paiement trouvé dans un relevé la marque payée.</p>
       <div class="drop" id="invDrop" style="margin-top:10px"><div><strong>Déposez des factures</strong><div class="note">PDF ou photos, plusieurs à la fois.</div></div><input type="file" id="invFile" accept=".pdf,image/*" multiple aria-label="Choisir des factures"></div>
       <div class="msg" id="invMsg"></div>
       <form id="invForm" hidden class="panel" style="background:var(--bg)">
@@ -616,20 +616,19 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="row" style="justify-content:space-between;align-items:flex-end">
         <div class="row" style="align-items:flex-end"><label class="f">Compte à concilier<select id="recSrc"></select></label><button id="recGo" class="pri">Vérifier</button></div>
       </div>
-      <p class="note">Les soldes de début et de fin de chaque relevé sont repris automatiquement : colonne « Solde » du CSV, ou lus par l'IA dans le PDF. Pour chaque relevé, l'application vérifie que solde de début + transactions = solde de fin, que chaque relevé commence là où le précédent finit, et que le solde aux livres concorde.</p>
-      <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser les relevés pour leurs soldes seulement</strong><div class="note">Pour les relevés déjà importés : seuls les soldes de début et de fin sont repris, les transactions ne sont pas réimportées. CSV avec colonne « Solde », ou PDF (lu par l'IA).</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
       <div class="msg" id="recMsg"></div>
       <div id="recSum" style="margin-top:10px"></div>
       <input type="file" id="fxFile" accept=".csv,.txt,.xlsx,.xls,.pdf" hidden>
       <div id="fxBox" class="panel" hidden style="background:var(--bg)"></div>
       <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Période du relevé</th><th class="num">Solde début</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Fin calculée</th><th class="num">Fin au relevé</th><th class="num">Écart</th><th>Statut</th><th></th></tr></thead><tbody id="recList"></tbody></table></div>
-      <h2 style="margin-top:18px">Ajouter un relevé à la main</h2>
-      <form id="recForm" class="row" style="align-items:flex-end">
+      <details style="margin-top:16px"><summary class="note" style="cursor:pointer">Ajouter des soldes de relevés sans réimporter les transactions</summary>
+      <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser des relevés pour leurs soldes seulement</strong><div class="note">Les transactions ne sont pas réimportées.</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
+      <form id="recForm" class="row" style="align-items:flex-end;margin-top:10px">
         <label class="f">Du<input type="date" id="rcDu" required></label><label class="f">Au<input type="date" id="rcAu" required></label>
         <label class="f">Solde au début<input id="rcSd" inputmode="decimal" required style="width:140px"></label><label class="f">Solde à la fin<input id="rcSf" inputmode="decimal" required style="width:140px"></label>
-        <button class="sm">Ajouter</button>
+        <button class="sm">Ajouter à la main</button>
       </form>
-      <p class="note">Carte de crédit : entrez le solde dû en négatif (ex. -1 234,56).</p>
+      <p class="note">Carte de crédit : solde dû en négatif (ex. -1 234,56).</p></details>
     </div>
   </section>
 
@@ -637,12 +636,12 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tJe" hidden>
     <div class="panel" id="ajePanel">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Régularisations de fin d’exercice</h2><button class="pri sm" id="ajeGo">Proposer les régularisations</button></div>
-      <p class="note">L’IA passe le dossier en revue comme un comptable de fin d’année : prêts (capital et intérêts), amortissement, charges payées d’avance, frais courus, revenus à recevoir ou reportés, taxes, salaires, impôts, transitoire et avances de l’actionnaire. Elle se sert aussi des relevés d’après la fin d’exercice. Chaque proposition vient avec son explication et son calcul : vous l’acceptez, la modifiez ou la rejetez. Rien n’est passé sans vous. Les régularisations acceptées sont retenues et reproposées l’an prochain.</p>
+      <p class="note">Prêts, amortissement, payés d’avance, courus, taxes, salaires, actionnaire : l’IA propose, vous acceptez ou rejetez chaque écriture.</p>
       <div id="ajeOut"></div>
     </div>
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Écritures de journal</h2><div class="row"><button id="jeNew" class="pri sm">Nouvelle écriture</button><button id="jePaie" class="sm">Paie de l'actionnaire</button></div></div>
-      <p class="note">Ajustements, amortissement, fin d'année, paie de l'actionnaire. Elles entrent dans le grand livre et les rapports avec les transactions bancaires. Les ajustements de fin d’exercice (AJE) sont repris dans la mission de compilation.</p>
+      
       <label class="row" style="gap:6px"><input type="checkbox" id="jeAll"> Afficher tous les exercices</label>
       <div id="jeForm" hidden class="panel" style="background:var(--bg)">
         <div class="row" style="align-items:flex-end">
@@ -732,7 +731,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">TVQ perçue<select id="sTvqV"></select></label>
         <label class="f">Début de l'exercice<input type="date" id="sExD"></label>
         <label class="f">Fin de l'exercice<input type="date" id="sExF"></label>
-        <label class="row" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sSage" style="width:auto;margin:0"> J’exporte encore ce dossier vers Sage 50 (affiche l’onglet Export Sage 50 et ses vérifications)</label>
+        <label class="row" style="gap:8px;align-items:center;margin:4px 0;grid-column:1/-1"><input type="checkbox" id="sSage" style="width:auto;margin:0"> J’exporte encore ce dossier vers Sage 50 (affiche l’onglet Export Sage 50 et ses vérifications)</label>
         <label class="f sage-only">Format de date Sage<select id="sDf"><option value="yy">mm-jj-aa (exigé par l'import Sage)</option><option value="yyyy">mm-jj-aaaa</option><option value="dmys">jj/mm/aaaa</option><option value="dmy">jj-mm-aaaa</option><option value="ymd">aaaa-mm-jj</option></select></label>
       </div>
       <label class="f" style="margin-top:10px">Courriel du client (demandes de précisions)<input id="sEmail" type="email" autocomplete="off"></label>
@@ -745,36 +744,16 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel">
       <h2>Exercices</h2>
-      <p class="note">Fermer un exercice le verrouille : ses transactions, écritures, factures et soldes d'ouverture deviennent en lecture seule, et ses soldes de clôture deviennent les soldes d'ouverture figés de l'exercice suivant (le bénéfice net passe aux bénéfices non répartis). Vous pouvez le rouvrir au besoin, puis le refermer pour mettre à jour l'exercice suivant.</p>
+      <p class="note">Un exercice fermé passe en lecture seule; ses soldes de clôture deviennent les soldes d’ouverture du suivant. On peut le rouvrir au besoin.</p>
       <div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Exercice</th><th>Statut</th><th>Soldes d'ouverture</th><th></th></tr></thead><tbody id="exList"></tbody></table></div>
       <div class="row" style="margin-top:10px"><button id="yearEnd" class="pri">Fermer l'exercice affiché</button><button id="exReopen" hidden>Rouvrir l'exercice affiché</button><button id="exNew" class="sm">Ajouter un exercice</button><span class="msg" id="yeMsg"></span></div>
       <h3 style="margin:16px 0 6px;font-size:15px">Protection des exercices</h3>
       
       <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="max-width:260px">Aucune modification datée avant le<input type="date" id="lkAv"></label><button class="sm" id="lkSave">Enregistrer la protection</button><span class="msg" id="lkMsg"></span></div>
-      <p class="note" style="margin-top:6px">Les dates protégées ne peuvent plus recevoir de transactions, d’écritures ni de reclassements, ni par le versement d’un relevé ni par l’assistant. Ce n’est jamais une porte fermée : « Rouvrir… » ou « Déverrouiller… » sur la ligne de l’exercice, avec une simple confirmation, et c’est noté dans l’historique ci-dessous. « Reverrouiller » le protège de nouveau.</p>
+      <p class="note">Rien ne peut être modifié avant cette date (transactions, écritures, relevés, assistant). Déverrouillable en tout temps, avec trace dans la piste de vérification.</p>
       <div id="lkLog" class="note"></div>
     </div>
-    <div class="panel" id="usrPanel">
-      <h2>Utilisateurs et paramètres du cabinet</h2>
-      <p class="note" style="margin:0">L’identité du cabinet (nom, adresse, téléphones, courriels, TPS/TVQ) et les utilisateurs de l’intranet se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a> (administrateurs). Ici, seulement ce qui concerne ce dossier.</p>
-    </div>
-    <div class="panel">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
-      <p class="note">Chaque modification du dossier, avec qui, quand, et l’avant → après : transactions classées ou reclassées, taxes, écritures ajoutées, modifiées ou supprimées, régularisations, relevés versés, périodes vidées, factures supprimées, règles, plan comptable, codes IGRF, exercices. <span id="audN"></span></p>
-      <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
-    </div>
-    <div class="panel">
-      <h2>Recommencer à zéro</h2>
-      <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
-      <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="wipeRules"> Effacer aussi les règles apprises</label>
-      <button class="danger" id="wipe">Effacer toutes les périodes</button><span class="msg" id="wipeMsg" style="margin-left:10px"></span>
-    </div>
-    <div class="panel">
-      <h2>Supprimer le dossier</h2>
-      <p class="note">Retire le client de la liste. Ses périodes enregistrées restent dans la base mais ne sont plus visibles.</p>
-      <button class="danger" id="delC">Supprimer ce dossier</button>
-    </div>
-      <details class="panel fold" id="ouvBox">
+    <details class="panel fold" id="ouvBox">
       <summary><span><strong>Soldes d'ouverture</strong><small>Une seule fois, au démarrage du dossier : versez la balance de vérification de fin d'année précédente</small></span></summary>
       <div class="row" style="align-items:flex-end">
         <label class="f">Date des soldes (début d'exercice)<input type="date" id="ouvDate"></label>
@@ -784,6 +763,28 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="scroll" style="margin-top:10px"><table class="rep" id="ouvTab"><thead><tr class="grp"><td>Compte</td><td class="num" style="width:150px">Débit</td><td class="num" style="width:150px">Crédit</td><td style="width:40px"></td></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <button class="sm" id="ouvAdd" style="margin-top:6px">+ Ajouter un compte</button>
       <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><span class="msg" id="ouvMsg"></span></div>
+    </details>
+    <div class="panel" id="usrPanel">
+      <h2>Utilisateurs et paramètres du cabinet</h2>
+      <p class="note" style="margin:0">Le cabinet et ses utilisateurs se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a>.</p>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
+      <p class="note">Chaque modification : qui, quand, avant → après. <span id="audN"></span></p>
+      <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
+    </div>
+    <details class="panel fold"><summary><span><strong>Zone de danger</strong><small>Effacer les périodes ou supprimer le dossier</small></span></summary>
+    <div style="margin-top:12px">
+      <h3>Recommencer à zéro</h3>
+      <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
+      <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="wipeRules"> Effacer aussi les règles apprises</label>
+      <button class="danger" id="wipe">Effacer toutes les périodes</button><span class="msg" id="wipeMsg" style="margin-left:10px"></span>
+    </div>
+    <div style="margin-top:12px">
+      <h3>Supprimer le dossier</h3>
+      <p class="note">Retire le client de la liste. Ses périodes enregistrées restent dans la base mais ne sont plus visibles.</p>
+      <button class="danger" id="delC">Supprimer ce dossier</button>
+    </div>
     </details>
   </section>
   <!-- Mission de compilation -->
@@ -1159,7 +1160,7 @@ const reclass=()=>{if(P)P.tx.forEach(classify)};
 const keyOf=d=>{const n=norm(d).replace(/[#*]/g,' ').replace(/\b\d[\d-]*\b/g,' ').replace(/\s+/g,' ').trim();if(AMBIG.test(n))return n;const STOP=/^(DE|DU|DES|LA|LE|LES|ET|D|L|THE|OF|INC|LTEE|LTD)$/;return n.split(' ').filter(w=>w.length>1&&!STOP.test(w)).slice(0,2).join(' ')||n};
 
 /* ---------- base de données ---------- */
-const cleanClient=c=>({comp:c.comp||null,recPt:c.recPt||{},methode:c.methode||'',dev:c.dev||{},taux:c.taux||{},tauxCouv:c.tauxCouv||null,aRegler:c.aRegler||[],arcSugg:c.arcSugg||'',nom:c.nom,plan:c.plan,tr:c.tr,tpsA:c.tpsA,tvqA:c.tvqA,tpsV:c.tpsV,tvqV:c.tvqV,dfmt:c.dfmt||'yy',notes:c.notes||'',desc:c.desc||'',profil:c.profil||null,ign:c.ign||{},sansAct:c.sansAct||[],chkOff:c.chkOff||[],sage50:!!c.sage50,ajeMemo:c.ajeMemo||[],lk2:!!c.lk2,lkAvant:c.lkAvant||'',lkLog:c.lkLog||[],gifiIa:c.gifiIa||{},immoOk:c.immoOk||{},verifTx:c.verifTx||{},attente:c.attente||[],attenteSt:c.attenteSt||[],rules:c.rules||[],gifi:c.gifi||{},cf:c.cf||'',cc:c.cc||'',stmts:(c.stmts||[]).slice(-600),exDeb:c.exDeb||'',exFin:c.exFin||'',ouv:c.ouv||null,ex:c.ex||[],exCur:c.exCur||'',emp:c.emp||[],paie:c.paie||{},email:c.email||'',demandes:c.demandes||[],links:(c.links||[]).map(l=>({id:l.id,nom:l.nom,acct:l.acct,...(l.dossier?{dossier:l.dossier,perso:l.perso||''}:{}),tx:(l.tx||[]).slice(-4000)})),conc:c.conc||{},tiers:(c.tiers||[]).slice(0,3000),tiersAuto:c.tiersAuto||0,relmap:c.relmap||{},relalias:c.relalias||{},gifiT2:c.gifiT2||null,chat:(c.chat||[]).slice(-20),sage:Array.isArray(c.sage)?c.sage:null,src:c.src||'',last:c.last||'',deleted:!!c.deleted,updated:new Date().toISOString()});
+const cleanClient=c=>({comp:c.comp||null,recPt:c.recPt||{},methode:c.methode||'',dev:c.dev||{},taux:c.taux||{},tauxCouv:c.tauxCouv||null,aRegler:c.aRegler||[],arcSugg:c.arcSugg||'',nom:c.nom,plan:c.plan,tr:c.tr,tpsA:c.tpsA,tvqA:c.tvqA,tpsV:c.tpsV,tvqV:c.tvqV,dfmt:c.dfmt||'yy',notes:c.notes||'',desc:c.desc||'',profil:c.profil||null,ign:c.ign||{},sansAct:c.sansAct||[],chkOff:c.chkOff||[],sage50:!!c.sage50,ajeMemo:c.ajeMemo||[],lk2:!!c.lk2,lkAvant:c.lkAvant||'',lkLog:c.lkLog||[],gifiIa:c.gifiIa||{},immoOk:c.immoOk||{},verifTx:c.verifTx||{},attente:c.attente||[],attenteSt:c.attenteSt||[],rules:c.rules||[],gifi:c.gifi||{},cf:c.cf||'',cc:c.cc||'',stmts:(c.stmts||[]).slice(-600),exDeb:c.exDeb||'',exFin:c.exFin||'',ouv:c.ouv||null,ex:c.ex||[],exCur:c.exCur||'',emp:c.emp||[],paie:c.paie||{},email:c.email||'',demandes:c.demandes||[],links:(c.links||[]).map(l=>({id:l.id,nom:l.nom,acct:l.acct,...(l.dossier?{dossier:l.dossier,perso:l.perso||''}:{}),tx:(l.tx||[]).slice(-4000)})),conc:c.conc||{},tiers:(c.tiers||[]).slice(0,3000),tiersAuto:c.tiersAuto||0,tiersV:c.tiersV||0,relmap:c.relmap||{},relalias:c.relalias||{},gifiT2:c.gifiT2||null,chat:(c.chat||[]).slice(-20),sage:Array.isArray(c.sage)?c.sage:null,src:c.src||'',last:c.last||'',deleted:!!c.deleted,updated:new Date().toISOString()});
 let cWriting=Promise.resolve();
 function saveClient(){LED=null;audClient();const data=cleanClient(C);setSave('Enregistrement…');
   if(local){LOCAL.clients[C.id]=data;setSave('Enregistré (session seulement)');renderList();return}
@@ -2122,7 +2123,10 @@ function checks(){
   const rep=nonInscrit?[]:tx.filter(t=>t.tax&&t.amt<0&&CAT.rep.test(nm(t)));
   if(rep.length){const taxes=rep.reduce((s,t)=>{const g=Math.abs(t.amt),n0=Math.round(g/1.14975);return s+Math.round(n0*0.05)+Math.round(n0*0.09975)},0);
     add('bas','Repas : CTI et RTI limités à 50 %',`Taxes ventilées sur les repas : ${fmt(taxes)}. Environ ${fmt(Math.round(taxes/2))} doit retourner en dépense : ajustez dans Sage.`,rep)}
-  if(PREV.length){const now=new Set(tx.map(t=>keyOf(t.desc)));const miss=[...new Map(PREV.filter(p=>p.k&&!AMBIG.test(norm(p.desc))&&!now.has(p.k)).map(p=>[p.k,p])).values()];
+  /* seulement si le mois est complet (un relevé qui s'arrête le 2 du mois n'a pas encore les paiements habituels) */
+  const finM=(()=>{const[y,m]=String(P.mois||'').split('-').map(Number);return y?new Date(y,m,0).toLocaleDateString('fr-CA'):''})(),SM=(C.stmts||[]).filter(x=>x.src===P.src),
+    complet=!P.multi&&finM&&finM<new Date().toLocaleDateString('fr-CA')&&(SM.length?SM.some(x=>x.au>=finM&&x.du<=finM):tx.some(t=>t.date>=addDays(finM,-5)));
+  if(PREV.length&&complet){const now=new Set(tx.map(t=>keyOf(t.desc)));const miss=[...new Map(PREV.filter(p=>p.k&&!AMBIG.test(norm(p.desc))&&!now.has(p.k)).map(p=>[p.k,p])).values()];
     if(miss.length)add('bas',`Paiements du mois précédent absents : ${miss.length}`,miss.slice(0,8).map(p=>`${p.desc} (${fmt(p.amt)})`).join(' · ')+'. Payés autrement, ou facture manquante?',[])}
   const rank={haut:0,moyen:1,bas:2};out.sort((a,b)=>rank[a.lvl]-rank[b.lvl]);
   if(!out.length)out.push({lvl:'ok',title:'Rien à signaler',detail:'Tout est classé et aucune anomalie n’a été détectée.',ids:[]});
@@ -2303,7 +2307,7 @@ const tiersTx=d=>{const n=norm(d||'');return(C.tiers||[]).find(x=>tiersMots(x).s
 /* grandes chaînes : un seul fournisseur, peu importe la succursale (« RONA+ STE-DOROTHEE », « RONA + CARREFOUR LAVAL » → Rona) */
 const MARQUES=[['ESSO','Esso'],['SHELL','Shell'],['PETRO-?CANADA|PETRO CANADA','Petro-Canada'],['ULTRAMAR','Ultramar'],['COUCHE-?TARD|COUCHETARD','Couche-Tard'],['IRVING','Irving'],['CANADIAN TIRE','Canadian Tire'],['PRINCESS AUTO','Princess Auto'],['COSTCO','Costco'],['DOLLARAMA','Dollarama'],['TIM HORTON','Tim Hortons'],['BUREAU EN GROS|STAPLES','Bureau en Gros'],['AMAZON','Amazon'],['APPLE\\.COM|ITUNES','Apple'],['MICROSOFT|MSFT','Microsoft'],['GOOGLE','Google'],['ADOBE','Adobe'],['INTUIT|QBOOKS|QUICKBOOKS','Intuit QuickBooks'],['HOME DEPOT','Home Depot'],['RENO-?DEPOT','Réno-Dépôt'],['RONA','Rona'],['CANAC','Canac'],['BMR','BMR'],['LOWE','Lowe’s'],['HOME HARDWARE','Home Hardware'],['SHERWIN','Sherwin-Williams'],['LAMAISONSIMONS|SIMONS','Simons'],['WALMART|WAL-MART','Walmart'],['IKEA','IKEA'],['BEST BUY','Best Buy'],['PIZZA PIZZA','Pizza Pizza'],['KRISPY KREME','Krispy Kreme'],['MCDONALD','McDonald’s'],['STARBUCKS','Starbucks'],['SUBWAY','Subway'],['UBER','Uber'],['TESLA','Tesla'],['U-?HAUL','U-Haul'],['JEAN COUTU','Jean Coutu'],['PHARMAPRIX','Pharmaprix'],['IGA','IGA'],['SUPER C','Super C'],['MAXI','Maxi'],['PROVIGO','Provigo'],['METRO','Metro'],['BELL','Bell'],['VIDEOTRON','Vidéotron'],['ROGERS','Rogers'],['TELUS','Telus'],['FIDO','Fido'],['HYDRO-?QUEBEC','Hydro-Québec'],['ENERGIR','Énergir'],['SAAQ','SAAQ'],['A25|CONCESSION A25','Concession A25'],['A30 EXPRESS','A30 Express']].map(([r,nom])=>[new RegExp('(^|[^A-Z])('+r+')([^A-Z]|$)'),nom]);
 const VILLES=/\s+-?\s*(LAVAL|MONTREAL|MTL|LONGUEUIL|BROSSARD|TERREBONNE|BLAINVILLE|BOISBRIAND|MIRABEL|ST-?JEROME|REPENTIGNY|QUEBEC|GATINEAU|SHERBROOKE|STE-?DOROTHEE|ST-?LAURENT|ANJOU|KIRKLAND|DORVAL|POINTE-CLAIRE|VAUDREUIL|CHOMEDEY|ROSEMERE|STE-?THERESE)\b.*$/;
-function tiersNomTx(desc,amt){const n=norm(desc||'');const x=tiersTx(desc);if(x)return x.nom;
+function tiersNomTx(desc,amt,brut){const n=norm(desc||'');const x=brut?null:tiersTx(desc);if(x)return x.nom;
   /* retraits au guichet, frais et intérêts de la banque : pas de fournisseur ni de client */
   if(/RETRAIT.*\bGA\b|GUICHET|^FRAIS|\/FRAIS|INTERETS?\b|^BONI\b|^BONUS|REMISE EN ARGENT|^SOLDE|^CORRECTION/.test(n))return'';
   {const m=MARQUES.find(([r])=>r.test(n));if(m&&!VIR.test(n))return m[1]}
@@ -2317,9 +2321,20 @@ function tiersNomTx(desc,amt){const n=norm(desc||'');const x=tiersTx(desc);if(x)
   k=k.replace(/^(SQ|SP|TST|PP|ZTL|FS|PAYPAL)\s+/,'').replace(/\(.*$/,'').replace(/(\s[A-Z0-9])+$/,'').replace(/[\s&(\-.,]+$/,'').trim();if(k.length<3||TYPE.test(k)||/^(PLUS|BILL|LES ENTREPRISES?|DETTE.*)$/.test(k))return'';return k.toLowerCase().replace(/(^|[\s\-'.])\S/g,c=>c.toUpperCase()).slice(0,60)}
 function tiersAssurer(nom,type,acct,tax){if(!nom||tiersDe(nom,type))return;C.tiers=[...(C.tiers||[]),{id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),nom:nom.slice(0,100),type,acct:acct&&acct!==C.tr?acct:'',taxe:tax?'incl':'exo',mots:nom,adr:'',dev:'CAD'}];saveClient()}
 /* liste des fournisseurs et clients bâtie à partir des transactions déjà classées : compte le plus fréquent, taxes, devise */
+/* prêts, avances, actionnaires, capital, intérêts : ce ne sont pas des fournisseurs ni des clients */
+const tiersHors=a=>{const nm=norm(accName(a)||'');return /^3/.test(String(a))||/ACTIONNAIRE|ADMINISTRATEUR|PRET|AVANCE|DETTE|EMPRUNT|DIVIDENDE|CAPITAL|APPORT|\bDU A\b|INTERET|RISTOURNE|IMPOT|TPS|TVQ|DAS\b|RETENUE/.test(nm)};
+/* liste créée par une version précédente : succursales regroupées (« Rona+ Laval » → Rona), noms de banque retirés (« Plus », retraits au guichet),
+   prêts d'actionnaires retirés. Seules les fiches jamais modifiées à la main sont touchées. */
+function tiersNettoyer(){if(C.tiersV>=2)return 0;C.tiersV=2;const L=C.tiers||[];if(!L.length)return 0;const auto=x=>!x.adr&&String(x.mots||'')===x.nom,out=[],vu=new Map();let n=0;
+  for(const x of L){if(!auto(x)){out.push(x);vu.set(x.type+'|'+norm(x.nom),x);continue}
+    const c=x.acct&&tiersHors(x.acct)?'':tiersNomTx(x.nom,0,true)||'';if(!c){n++;continue}const ty=x.type==='vente'&&/^[5-9]/.test(String(x.acct||''))?'achat':x.type,k=ty+'|'+norm(c);
+    if(vu.has(k)){n++;continue}const y=c!==x.nom||ty!==x.type?{...x,nom:c,mots:c,type:ty}:x;if(y!==x)n++;out.push(y);vu.set(k,y)}
+  /* noms coupés : « Rba Constructi » sous « Rba Construction » s'il existe */
+  const coupe=x=>auto(x)&&norm(x.nom).length>=6&&out.some(y=>y!==x&&y.type===x.type&&norm(y.nom).length>norm(x.nom).length&&norm(y.nom).startsWith(norm(x.nom)));
+  const fin=out.filter(x=>!coupe(x));n+=out.length-fin.length;
+  C.tiers=fin;saveClient();if(n)audit('Fournisseurs et clients nettoyés',`${n} fiche(s) regroupée(s), renommée(s) ou retirée(s)`);return n}
 async function tiersDepuisTx(){let L=[];try{L=await iaPeriodes()}catch(e){return 0}const M=new Map();
-  /* prêts, avances, actionnaires, capital, intérêts : ce ne sont pas des fournisseurs ni des clients */
-  const horsTiers=a=>{const nm=norm(accName(a)||'');return /^3/.test(String(a))||/ACTIONNAIRE|ADMINISTRATEUR|PRET|AVANCE|DETTE|EMPRUNT|DIVIDENDE|CAPITAL|APPORT|\bDU A\b|INTERET|RISTOURNE|IMPOT|TPS|TVQ|DAS\b|RETENUE/.test(nm)};
+  const horsTiers=tiersHors;
   L.forEach(p=>(p.tx||[]).forEach(t=>{if(t.mirror||t.pair||isTr(t)||srcAccounts().some(x=>x[0]===String(t.acct))||(!t.tiers&&horsTiers(t.acct)))return;const nom=t.tiers||tiersNomTx(t.desc,t.amt);if(!nom)return;/* un remboursement d'un fournisseur (montant positif dans une charge) reste un fournisseur */
     const c1=String(t.acct||'')[0],type=c1==='4'?'vente':(t.amt<0||c1>='5')?'achat':'vente',k=type+'|'+norm(nom);
     const m=M.get(k)||{nom,type,ac:new Map(),tx:0,n:0,usd:devOf(p.src)==='USD'};m.n++;m.tx+=t.tax?1:0;m.ac.set(t.acct,(m.ac.get(t.acct)||0)+1);M.set(k,m)}));
@@ -2373,7 +2388,7 @@ function matchInvoices(txs){if(!INV.length)return 0;const cf=cfAcc(),cc=ccAcc();
     const c=txs.filter(t=>t.amt===want&&['transit','auto','suggere'].includes(t.st)&&t.date>=addDays(inv.date,-5)&&t.date<=addDays(inv.date,150)).sort((a,b)=>sc(b)-sc(a))[0];
     if(!c)return;Object.assign(c,{acct:inv.type==='achat'?cf:cc,tax:false,st:'facture',inv:inv.id,unk:false,why:`Paiement de la facture ${inv.no||''} ${inv.tiers}`.replace(/\s+/g,' ')});inv.pay={date:c.date,desc:c.desc};ch.push(inv);n++});
   ch.forEach(i=>saveInv(i).catch(()=>{}));return n}
-function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;renderTiers();if(!(C.tiers||[]).length&&!C.tiersAuto){C.tiersAuto=1;tiersDepuisTx().then(n=>{if(n){renderTiers();$('tiMsg').textContent=`✓ ${n} fournisseur(s) et client(s) créé(s) à partir des transactions.`}})}
+function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;tiersNettoyer();renderTiers();if(!(C.tiers||[]).length&&!C.tiersAuto){C.tiersAuto=1;tiersDepuisTx().then(n=>{if(n){renderTiers();$('tiMsg').textContent=`✓ ${n} fournisseur(s) et client(s) créé(s) à partir des transactions.`}})}
   const L=INV.filter(i=>(invF==='all'||(invF==='ouv'&&!i.pay)||(invF==='pay'&&i.pay))&&(!q||norm(i.tiers+' '+(i.no||'')).includes(q)));
   $('invList').innerHTML=L.length?L.map(i=>`<tr><td class="d">${esc(i.date)}</td><td><strong>${esc(i.tiers)}</strong><div class="why">${i.type==='achat'?'Achat':'Vente'}${i.desc?' · '+esc(i.desc):''}</div></td><td>${esc(i.no||'')}</td><td>${esc(i.acct)} ${esc(accName(i.acct))}</td><td class="num">${fmtN(i.total)}</td><td>${i.pay?`<span class="pill ok">Payée le ${esc(i.pay.date)}</span>`:`<span class="pill todo">Ouverte</span>${i.ech&&i.ech<new Date().toISOString().slice(0,10)?'<div class="why" style="color:var(--claret)">Échue</div>':''}`}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-ie="${esc(i.id)}">Modifier</button>${i.pay?`<button class="sm" data-iu="${esc(i.id)}">Non payée</button>`:''}<button class="sm danger" data-del="inv-${esc(i.id)}">Supprimer</button></div></td></tr>`).join('')
     :'<tr><td colspan="7" class="empty">Aucune facture.</td></tr>'}
@@ -3963,7 +3978,7 @@ function pjFerie(e){const du=$('pyPDu').value||$('pyDate').value,deb=addDays(du,
   if(P.length)return{v:Math.round(P.reduce((s,p)=>s+g(p),0)/20),q:`1/20 de ${fmtN(P.reduce((s,p)=>s+g(p),0))} $ (${P.length} paie(s) des 4 semaines précédentes)`};
   const c=pjCalc(e,{...pjL(e.id),fer:'',ferJ:'',hs:'',prime:'',vac:'',avi:''},$('pyDate').value);const per=Math.max(1,(new Date($('pyPAu').value||$('pyDate').value)-new Date(du))/864e5+1),q=c?Math.round((c.gains[0]?.[3]||0)*28/per):0;
   return{v:Math.round(q/20),q:`1/20 du salaire de 4 semaines estimé (${fmtN(q)} $) : aucune paie dans les 4 semaines précédentes`}}
-function payPick(){const E=C.emp||[];if(!E.length){$('pyPick').innerHTML='<p class="note">Ajoutez d’abord les employés (section Employés ci-dessous).</p>';$('pyGrid').innerHTML='';$('pySave').disabled=true;return}
+function payPick(){const E=C.emp||[];if(!E.length){$('pyPick').innerHTML='<p class="note">Aucun employé pour l’instant. <button class="sm pri" id="pyFirst">+ Ajouter un employé</button></p>';$('pyFirst').onclick=()=>{const d=$('pyEOpen').closest('details');if(d)d.open=true;empOuvrir(null);$('pyEN').scrollIntoView({behavior:'smooth',block:'center'})};$('pyGrid').innerHTML='';$('pySave').disabled=true;return}
   $('pyPick').innerHTML=PJ.edit?'':`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="note">Employés à payer :</span>${E.map(e=>`<label class="row" style="gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer"><input type="checkbox" data-pjs="${esc(e.id)}"${PJ.sel.has(e.id)?' checked':''} style="width:auto;margin:0"> ${esc(e.nom)}</label>`).join('')}<button class="sm" id="pjAll">Tous</button></div>`;
   payGrid()}
 function payGrid(){const date=$('pyDate').value,E=(C.emp||[]).filter(e=>PJ.sel.has(e.id));if(!E.length||!date){$('pyGrid').innerHTML=E.length?'':'<p class="note">Cochez les employés à payer.</p>';$('pySave').disabled=true;return}
@@ -4533,7 +4548,7 @@ function gestUI(){let L=gestL(),ED=-1;const d=document.createElement('dialog');d
     const add=()=>{const v=d.querySelector('#gsNew').value.trim();if(v){L.push(v);draw();d.querySelector('#gsNew').focus()}};d.querySelector('#gsAdd').onclick=add;d.querySelector('#gsNew').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
     d.querySelector('#gsX').onclick=()=>d.close();d.querySelector('#gsOk').onclick=()=>{const av=C.notes||'';C.notes=L.map(x=>x.trim()).filter(Boolean).join('\n');if(C.notes!==av){saveClient();audit('Règles du dossier modifiées','Comment le dossier est géré')}d.close();renderHome()}};
   draw();document.body.appendChild(d);d.addEventListener('close',()=>d.remove());d.showModal()}
-async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').innerHTML='';$('hMeth').innerHTML=`<strong>Comment on tient ce dossier :</strong> ${esc(METH[methodeEff()])}${C.methode?'':' <em>(automatique : aucune facture de vente versée)</em>'}${comptesUSD().length?` · Comptes en dollars US : ${esc(comptesUSD().join(', '))}`:''}<br><button class="sm" id="hGest" style="margin-top:6px">📋 Comment le dossier est géré${gestL().length?` (${gestL().length})`:''}</button>`;$('hGest').onclick=gestUI;
+async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').innerHTML='';$('hMeth').innerHTML=`<span title="${esc(METH[methodeEff()])}${C.methode?'':' (automatique : aucune facture de vente versée)'}"><strong>Méthode :</strong> ${esc(METH[methodeEff()].split(' :')[0])}</span>${comptesUSD().length?` · Comptes en dollars US : ${esc(comptesUSD().join(', '))}`:''} <button class="sm" id="hGest" style="margin-left:8px">📋 Comment le dossier est géré${gestL().length?` (${gestL().length})`:''}</button>`;$('hGest').onclick=gestUI;
   if(!x){$('hTodo').innerHTML='<li><i class="r"></i><div>Définissez l’exercice (début et fin)<small>Nécessaire pour les rapports, la clôture et la mission.</small></div><button class="sm pri" data-go="set">Ouvrir</button></li>';$('hMonths').innerHTML='';return}
   let L=[];try{if(local)L=Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(cid+'/')).map(([,v])=>v);else{const s=await db.collection('clients').doc(cid).collection('periodes').get();L=s.docs.map(d=>d.data())}}catch(e){}
   if(C?.id!==cid)return;PERS=L;L.forEach(todoNow);
@@ -4550,7 +4565,7 @@ async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').inne
     if(vieux.length)add('g',`${vieux.length>1?`${vieux.length} exercices de plus de deux ans sont`:`L’exercice ${exLbl(vieux[0])} est`} encore ouvert${vieux.length>1?'s':''}`,`${vieux.map(exLbl).join(' · ')} : si la T2 est produite, c’est le temps de fermer — les chiffres déclarés seront protégés.`,'set','Fermer…');
     const prec=L.length>=2?L[L.length-2]:null;if(prec&&prec.statut!=='ferme'&&!vieux.includes(prec)&&new Date()>new Date(addDays(prec.fin,180)+'T12:00'))add('g',`Exercice ${exLbl(prec)} encore ouvert`,'Plus de six mois après sa fin : si la T2 est produite, fermez-le pour protéger les chiffres déclarés.','set','Fermer…')}
   {const trn=ms.reduce((s,m)=>s+by(m).reduce((t,p)=>t+(+p.trn||0),0),0);if(trn){const m=ms.find(m=>by(m).some(p=>+p.trn));add('g',`Compte transitoire ${esc(C.tr)} : ${trn} transaction${trn>1?'s':''} à régulariser`,`Classées au transitoire en attendant une précision : ${[...new Set(ms.flatMap(m=>by(m).filter(p=>+p.trn).map(p=>`${moisLbl(m)} : ${p.trn}`)))].slice(0,8).join(' · ')}`,'mo:'+m+':'+(by(m).find(p=>+p.trn)?.src||''),'Voir')}}
-  if(todo){const m=ms.find(m=>by(m).some(p=>+p.todo));add('r',`${todo} transaction${todo>1?'s':''} au compte transitoire`,`${[...new Set(ms.flatMap(m=>by(m).filter(p=>+p.todo).map(p=>`${moisLbl(m)} (${p.src} ${accName(p.src)}) : ${p.todo}`)))].slice(0,6).join(' · ')}`,'mo:'+m+':'+(by(m).find(p=>+p.todo)?.src||''),'Classer');T.push(`<li><i class="g"></i><div>Demander les détails au client<small>${(()=>{const d=(C.demandes||[]).at(-1);return d?`Dernière demande envoyée le ${new Date(d.date).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})} à ${esc(d.to)} (${d.n} transaction${d.n>1?'s':''})`:'Envoie la liste des transactions à préciser par courriel'})()}</small></div><button class="sm" data-askcli>Envoyer</button></li>`)}
+  if(todo){const m=ms.find(m=>by(m).some(p=>+p.todo));add('r',`${todo} transaction${todo>1?'s':''} à classer`,ms.map(m=>[m,by(m).reduce((t,p)=>t+(+p.todo||0),0)]).filter(([,n])=>n).map(([m,n])=>`${moisLbl(m)} : ${n}`).join(' · '),'mo:'+m+':'+(by(m).find(p=>+p.todo)?.src||''),'Classer');T.push(`<li><i class="g"></i><div>Demander les détails au client<small>${(()=>{const d=(C.demandes||[]).at(-1);return d?`Dernière demande envoyée le ${new Date(d.date).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})} à ${esc(d.to)} (${d.n} transaction${d.n>1?'s':''})`:'Envoie la liste des transactions à préciser par courriel'})()}</small></div><button class="sm" data-askcli>Envoyer</button></li>`)}
   const SA=new Set(C.sansAct||[]),miss=ms.filter(m=>m<now&&!by(m).length&&!SA.has(m));if(miss.length)T.push(`<li><i class="g"></i><div>${miss.length} mois sans relevé<small>${miss.slice(0,6).map(moisLbl).join(', ')+(miss.length>6?'…':'')}</small></div><div class="row" style="gap:6px;justify-content:flex-end"><button class="sm" data-sansact="${miss[0]}" title="Aucun relevé à déposer pour ce mois">Aucune activité en ${esc(moisLbl(miss[0]))}</button><button class="sm" data-go="mo:${miss[0]}:">Déposer</button></div></li>`);
   /* mise en place du dossier : ce qui manque encore */
   const SET=[];const setItem=(t,s,btns)=>SET.push(`<li><i class="g"></i><div>${t}${s?`<small>${s}</small>`:''}</div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${btns}</div></li>`);

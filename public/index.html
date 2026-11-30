@@ -93,6 +93,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 .empty{padding:28px 8px;text-align:center;color:var(--mute)}
 .status{font-size:13px;color:var(--mute)}
 .chk{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.chk li>div:last-child:not(:first-child){flex-shrink:0}.chk li>div:last-child:not(:first-child) button{white-space:nowrap}
 .chk li{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:inset 4px 0 var(--mute)}
 .chk li.haut{box-shadow:inset 4px 0 var(--claret)}.chk li.moyen{box-shadow:inset 4px 0 var(--gold)}.chk li.bas{box-shadow:inset 4px 0 var(--teal)}
 .chk strong{display:block;font-size:15px}.chk span{font-size:14px;color:var(--mute)}
@@ -309,8 +310,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       </div>
       <div class="drop" id="drop" style="margin-top:12px">
         <div><strong>Déposez n’importe quel relevé (CSV, Excel ou PDF)</strong>
-          <div class="note">Choisissez seulement le compte (banque ou carte) : le mois affiché n’a pas d’importance. Chaque transaction va dans son mois selon sa date, même si le relevé chevauche deux mois (ex. du 15 septembre au 15 octobre). Les doublons exacts sont ignorés.</div>
-          <div class="note" style="margin-top:4px">Relevé personnel du propriétaire ou de la holding (pour apparier les virements entre comptes)? <a href="#" id="goLinks">Versez-le dans Comptes liés</a>.</div></div>
+          <div class="note">Choisissez le compte; chaque transaction va dans son mois selon sa date. Doublons ignorés. Relevé personnel ou de la holding : <a href="#" id="goLinks">Comptes liés</a>.</div></div>
         <input type="file" id="file" accept=".csv,.txt,.pdf,.xlsx,.xls" multiple aria-label="Choisir un relevé">
       </div>
       <div id="mapBox" hidden>
@@ -568,7 +568,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <button id="invNew" class="sm">Nouvelle facture</button>
         </div>
       </div>
-      <p class="note">Entrez les factures d'abord : l'IA les lit (PDF ou photo) et les inscrit aux comptes fournisseurs ou clients. Ensuite, quand le paiement passe dans un relevé bancaire, il est apparié à la facture, qui devient payée. Les transactions sans facture (frais bancaires, etc.) restent classées par le relevé.</p>
+      <p class="note">L’IA lit chaque facture (PDF ou photo); le paiement trouvé dans un relevé la marque payée.</p>
       <div class="drop" id="invDrop" style="margin-top:10px"><div><strong>Déposez des factures</strong><div class="note">PDF ou photos, plusieurs à la fois.</div></div><input type="file" id="invFile" accept=".pdf,image/*" multiple aria-label="Choisir des factures"></div>
       <div class="msg" id="invMsg"></div>
       <form id="invForm" hidden class="panel" style="background:var(--bg)">
@@ -617,20 +617,19 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="row" style="justify-content:space-between;align-items:flex-end">
         <div class="row" style="align-items:flex-end"><label class="f">Compte à concilier<select id="recSrc"></select></label><button id="recGo" class="pri">Vérifier</button></div>
       </div>
-      <p class="note">Les soldes de début et de fin de chaque relevé sont repris automatiquement : colonne « Solde » du CSV, ou lus par l'IA dans le PDF. Pour chaque relevé, l'application vérifie que solde de début + transactions = solde de fin, que chaque relevé commence là où le précédent finit, et que le solde aux livres concorde.</p>
-      <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser les relevés pour leurs soldes seulement</strong><div class="note">Pour les relevés déjà importés : seuls les soldes de début et de fin sont repris, les transactions ne sont pas réimportées. CSV avec colonne « Solde », ou PDF (lu par l'IA).</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
       <div class="msg" id="recMsg"></div>
       <div id="recSum" style="margin-top:10px"></div>
       <input type="file" id="fxFile" accept=".csv,.txt,.xlsx,.xls,.pdf" hidden>
       <div id="fxBox" class="panel" hidden style="background:var(--bg)"></div>
       <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Période du relevé</th><th class="num">Solde début</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Fin calculée</th><th class="num">Fin au relevé</th><th class="num">Écart</th><th>Statut</th><th></th></tr></thead><tbody id="recList"></tbody></table></div>
-      <h2 style="margin-top:18px">Ajouter un relevé à la main</h2>
-      <form id="recForm" class="row" style="align-items:flex-end">
+      <details style="margin-top:16px"><summary class="note" style="cursor:pointer">Ajouter des soldes de relevés sans réimporter les transactions</summary>
+      <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser des relevés pour leurs soldes seulement</strong><div class="note">Les transactions ne sont pas réimportées.</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
+      <form id="recForm" class="row" style="align-items:flex-end;margin-top:10px">
         <label class="f">Du<input type="date" id="rcDu" required></label><label class="f">Au<input type="date" id="rcAu" required></label>
         <label class="f">Solde au début<input id="rcSd" inputmode="decimal" required style="width:140px"></label><label class="f">Solde à la fin<input id="rcSf" inputmode="decimal" required style="width:140px"></label>
-        <button class="sm">Ajouter</button>
+        <button class="sm">Ajouter à la main</button>
       </form>
-      <p class="note">Carte de crédit : entrez le solde dû en négatif (ex. -1 234,56).</p>
+      <p class="note">Carte de crédit : solde dû en négatif (ex. -1 234,56).</p></details>
     </div>
   </section>
 
@@ -638,12 +637,12 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tJe" hidden>
     <div class="panel" id="ajePanel">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Régularisations de fin d’exercice</h2><button class="pri sm" id="ajeGo">Proposer les régularisations</button></div>
-      <p class="note">L’IA passe le dossier en revue comme un comptable de fin d’année : prêts (capital et intérêts), amortissement, charges payées d’avance, frais courus, revenus à recevoir ou reportés, taxes, salaires, impôts, transitoire et avances de l’actionnaire. Elle se sert aussi des relevés d’après la fin d’exercice. Chaque proposition vient avec son explication et son calcul : vous l’acceptez, la modifiez ou la rejetez. Rien n’est passé sans vous. Les régularisations acceptées sont retenues et reproposées l’an prochain.</p>
+      <p class="note">Prêts, amortissement, payés d’avance, courus, taxes, salaires, actionnaire : l’IA propose, vous acceptez ou rejetez chaque écriture.</p>
       <div id="ajeOut"></div>
     </div>
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Écritures de journal</h2><div class="row"><button id="jeNew" class="pri sm">Nouvelle écriture</button><button id="jePaie" class="sm">Paie de l'actionnaire</button></div></div>
-      <p class="note">Ajustements, amortissement, fin d'année, paie de l'actionnaire. Elles entrent dans le grand livre et les rapports avec les transactions bancaires. Les ajustements de fin d’exercice (AJE) sont repris dans la mission de compilation.</p>
+      
       <label class="row" style="gap:6px"><input type="checkbox" id="jeAll"> Afficher tous les exercices</label>
       <div id="jeForm" hidden class="panel" style="background:var(--bg)">
         <div class="row" style="align-items:flex-end">
@@ -733,7 +732,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">TVQ perçue<select id="sTvqV"></select></label>
         <label class="f">Début de l'exercice<input type="date" id="sExD"></label>
         <label class="f">Fin de l'exercice<input type="date" id="sExF"></label>
-        <label class="row" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="sSage" style="width:auto;margin:0"> J’exporte encore ce dossier vers Sage 50 (affiche l’onglet Export Sage 50 et ses vérifications)</label>
+        <label class="row" style="gap:8px;align-items:center;margin:4px 0;grid-column:1/-1"><input type="checkbox" id="sSage" style="width:auto;margin:0"> J’exporte encore ce dossier vers Sage 50 (affiche l’onglet Export Sage 50 et ses vérifications)</label>
         <label class="f sage-only">Format de date Sage<select id="sDf"><option value="yy">mm-jj-aa (exigé par l'import Sage)</option><option value="yyyy">mm-jj-aaaa</option><option value="dmys">jj/mm/aaaa</option><option value="dmy">jj-mm-aaaa</option><option value="ymd">aaaa-mm-jj</option></select></label>
       </div>
       <label class="f" style="margin-top:10px">Courriel du client (demandes de précisions)<input id="sEmail" type="email" autocomplete="off"></label>
@@ -746,36 +745,16 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel">
       <h2>Exercices</h2>
-      <p class="note">Fermer un exercice le verrouille : ses transactions, écritures, factures et soldes d'ouverture deviennent en lecture seule, et ses soldes de clôture deviennent les soldes d'ouverture figés de l'exercice suivant (le bénéfice net passe aux bénéfices non répartis). Vous pouvez le rouvrir au besoin, puis le refermer pour mettre à jour l'exercice suivant.</p>
+      <p class="note">Un exercice fermé passe en lecture seule; ses soldes de clôture deviennent les soldes d’ouverture du suivant. On peut le rouvrir au besoin.</p>
       <div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Exercice</th><th>Statut</th><th>Soldes d'ouverture</th><th></th></tr></thead><tbody id="exList"></tbody></table></div>
       <div class="row" style="margin-top:10px"><button id="yearEnd" class="pri">Fermer l'exercice affiché</button><button id="exReopen" hidden>Rouvrir l'exercice affiché</button><button id="exNew" class="sm">Ajouter un exercice</button><span class="msg" id="yeMsg"></span></div>
       <h3 style="margin:16px 0 6px;font-size:15px">Protection des exercices</h3>
       
       <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="max-width:260px">Aucune modification datée avant le<input type="date" id="lkAv"></label><button class="sm" id="lkSave">Enregistrer la protection</button><span class="msg" id="lkMsg"></span></div>
-      <p class="note" style="margin-top:6px">Les dates protégées ne peuvent plus recevoir de transactions, d’écritures ni de reclassements, ni par le versement d’un relevé ni par l’assistant. Ce n’est jamais une porte fermée : « Rouvrir… » ou « Déverrouiller… » sur la ligne de l’exercice, avec une simple confirmation, et c’est noté dans l’historique ci-dessous. « Reverrouiller » le protège de nouveau.</p>
+      <p class="note">Rien ne peut être modifié avant cette date (transactions, écritures, relevés, assistant). Déverrouillable en tout temps, avec trace dans la piste de vérification.</p>
       <div id="lkLog" class="note"></div>
     </div>
-    <div class="panel" id="usrPanel">
-      <h2>Utilisateurs et paramètres du cabinet</h2>
-      <p class="note" style="margin:0">L’identité du cabinet (nom, adresse, téléphones, courriels, TPS/TVQ) et les utilisateurs de l’intranet se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a> (administrateurs). Ici, seulement ce qui concerne ce dossier.</p>
-    </div>
-    <div class="panel">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
-      <p class="note">Chaque modification du dossier, avec qui, quand, et l’avant → après : transactions classées ou reclassées, taxes, écritures ajoutées, modifiées ou supprimées, régularisations, relevés versés, périodes vidées, factures supprimées, règles, plan comptable, codes IGRF, exercices. <span id="audN"></span></p>
-      <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
-    </div>
-    <div class="panel">
-      <h2>Recommencer à zéro</h2>
-      <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
-      <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="wipeRules"> Effacer aussi les règles apprises</label>
-      <button class="danger" id="wipe">Effacer toutes les périodes</button><span class="msg" id="wipeMsg" style="margin-left:10px"></span>
-    </div>
-    <div class="panel">
-      <h2>Supprimer le dossier</h2>
-      <p class="note">Retire le client de la liste. Ses périodes enregistrées restent dans la base mais ne sont plus visibles.</p>
-      <button class="danger" id="delC">Supprimer ce dossier</button>
-    </div>
-      <details class="panel fold" id="ouvBox">
+    <details class="panel fold" id="ouvBox">
       <summary><span><strong>Soldes d'ouverture</strong><small>Une seule fois, au démarrage du dossier : versez la balance de vérification de fin d'année précédente</small></span></summary>
       <div class="row" style="align-items:flex-end">
         <label class="f">Date des soldes (début d'exercice)<input type="date" id="ouvDate"></label>
@@ -785,6 +764,28 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="scroll" style="margin-top:10px"><table class="rep" id="ouvTab"><thead><tr class="grp"><td>Compte</td><td class="num" style="width:150px">Débit</td><td class="num" style="width:150px">Crédit</td><td style="width:40px"></td></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <button class="sm" id="ouvAdd" style="margin-top:6px">+ Ajouter un compte</button>
       <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><span class="msg" id="ouvMsg"></span></div>
+    </details>
+    <div class="panel" id="usrPanel">
+      <h2>Utilisateurs et paramètres du cabinet</h2>
+      <p class="note" style="margin:0">Le cabinet et ses utilisateurs se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a>.</p>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
+      <p class="note">Chaque modification : qui, quand, avant → après. <span id="audN"></span></p>
+      <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
+    </div>
+    <details class="panel fold"><summary><span><strong>Zone de danger</strong><small>Effacer les périodes ou supprimer le dossier</small></span></summary>
+    <div style="margin-top:12px">
+      <h3>Recommencer à zéro</h3>
+      <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
+      <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="wipeRules"> Effacer aussi les règles apprises</label>
+      <button class="danger" id="wipe">Effacer toutes les périodes</button><span class="msg" id="wipeMsg" style="margin-left:10px"></span>
+    </div>
+    <div style="margin-top:12px">
+      <h3>Supprimer le dossier</h3>
+      <p class="note">Retire le client de la liste. Ses périodes enregistrées restent dans la base mais ne sont plus visibles.</p>
+      <button class="danger" id="delC">Supprimer ce dossier</button>
+    </div>
     </details>
   </section>
   <!-- Mission de compilation -->
@@ -875,7 +876,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="b938215557"</script>
+<script>window.APP_VERSION="a28f2c13a6"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
