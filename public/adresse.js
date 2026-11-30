@@ -24,7 +24,10 @@
   let L=null,cible=null,R=[],sel=-1,T=null,tok=0;
   const fermer=()=>{if(L){L.remove();L=null}R=[];sel=-1};
   const poser=(el,v)=>{if(!el||v==null)return;el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
-  function choisir(a){const el=cible;fermer();const zone=el.closest('form,dialog,.grid,.mgrid,.cols,fieldset,.panel,details')||document.body;
+  /* bureau, appartement, suite : gardés depuis ce qui a été tapé (« 220-672 boul… », « … bureau 220 », « app. 4 ») */
+  const unite=q=>{const m=q.match(/\b(bureau|bur\.?|app(?:artement)?\.?|apt\.?|suite|local|unité|unite)\s*#?\s*([\w-]+)/i);if(m){const t=nrm(m[1]).replace('.','');const lib=/^bur/.test(t)?'bureau':/^app|^apt/.test(t)?'app.':/^loc/.test(t)?'local':/^suite/.test(t)?'suite':'unité';return`${lib} ${m[2]}`}
+    const d=q.match(/^\s*(\w{1,6})\s*-\s*\d+/);return d?`bureau ${d[1]}`:''};
+  function choisir(a){const el=cible;const u=unite(el.value||'');if(u&&!nrm(a.rue).includes(nrm(u)))a={...a,rue:`${a.rue}, ${u}`};fermer();const zone=el.closest('form,dialog,.grid,.mgrid,.cols,fieldset,.panel,details')||document.body;
     const champs=[...zone.querySelectorAll('input,select')].filter(x=>x!==el),de=re=>champs.find(x=>re.test(nrm(titre(x))));
     const comb=de(/^ville.*(province|code)/),ville=comb?null:de(/^ville\b/),prov=de(/^province\b/),cp=de(/^code postal\b/);
     const ligne=`${a.ville}${a.prov?' ('+(PROV[a.prov]||a.prov)+')':''}${a.cp?' '+a.cp:''}`.trim();
@@ -37,7 +40,7 @@
     L.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(d){e.preventDefault();choisir(R[+d.dataset.i])}});
     (el.closest('dialog')||document.body).appendChild(L);if(el.closest('dialog')){L.style.position='fixed';L.style.left=b.left+'px';L.style.top=(b.bottom+2)+'px'}}
   document.addEventListener('input',e=>{const el=e.target;if(!estAdr(el)||e.isTrusted===false)return;cible=el;el.setAttribute('autocomplete','off');clearTimeout(T);const q=el.value.trim();
-    if(q.length<4||!/\d/.test(q)){fermer();return}const k=++tok;T=setTimeout(async()=>{const r=await chercher(q);if(k!==tok||document.activeElement!==el)return;R=r;sel=-1;montrer(el)},280)},true);
+    if(q.length<4||!/\d/.test(q)){fermer();return}const k=++tok;T=setTimeout(async()=>{const r=await chercher(q.replace(/\b(bureau|bur\.?|app(?:artement)?\.?|apt\.?|suite|local|unité|unite)\s*#?\s*[\w-]+/i,'').replace(/^\s*\w{1,6}\s*-\s*(?=\d)/,'').trim());if(k!==tok||document.activeElement!==el)return;R=r;sel=-1;montrer(el)},280)},true);
   document.addEventListener('keydown',e=>{if(!L||e.target!==cible)return;const d=[...L.children];
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+d.length)%d.length;d.forEach((x,i)=>x.classList.toggle('on',i===sel))}
     else if(e.key==='Enter'&&sel>=0){e.preventDefault();choisir(R[sel])}else if(e.key==='Escape')fermer()},true);
