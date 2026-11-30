@@ -1091,7 +1091,7 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
       else if(X.length===1){const t=X[0].t;delete t.pair;delete t.mirror;Object.assign(t,{st:'transit',acct:C.tr,why:'Virement apparié dont le pendant a disparu : à reclasser'});ch.add(X[0].p)}}
     /* paires invalides (3 transactions ou plus sous le même lien, même compte, même sens) : on défait, l'appariement ci-dessous refait le bon jumelage */
     for(const[,X]of G){if(X.length<2)continue;if(X.length===2&&X[0].src!==X[1].src&&Math.sign(X[0].t.amt)!==Math.sign(X[1].t.amt))continue;
-      X.forEach(x=>{delete x.t.pair;delete x.t.mirror;delete x.t.aConf;Object.assign(x.t,{st:'transit',acct:C.tr,why:'Appariement défait (paire invalide) : à refaire'});ch.add(x.p)})}
+      X.forEach(x=>{delete x.t.pair;delete x.t.mirror;delete x.t.aConf;delete x.t.frais;delete x.t.fraisA;Object.assign(x.t,{st:'transit',acct:C.tr,why:'Appariement défait (paire invalide) : à refaire'});ch.add(x.p)})}
     /* paires « à confirmer » (proposées, jamais confirmées) : défaites et recalculées, pour que le meilleur jumelage l'emporte */
     for(const[,X]of G){if(X.length===2&&X.every(x=>x.p&&!lk(x.t.date))&&X.some(x=>x.t.aConf)){const old=X.map(x=>({p:x.p,t:x.t,sv:{...x.t}}));REPAIR.push({old,o:[X[0].t,X[1].t]});X.forEach(x=>{delete x.t.pair;delete x.t.mirror;delete x.t.aConf;Object.assign(x.t,{st:'transit',acct:C.tr,why:'Virement entre vos comptes à apparier'})})}}
     /* « apparié » sans lien vers un autre compte du client (ex. lien perdu) : redevient candidat à l'appariement */
@@ -1211,7 +1211,7 @@ function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
 /* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
    Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
-const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.frais?{frais:t.frais,fraisA:t.fraisA||''}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
   const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
@@ -1387,7 +1387,7 @@ async function iaReclasser(a){if(P&&pTimer)savePerNow();await pWriting;const ref
 /* conciliation pour l'assistant : par relevé, livres (tout ce qui touche le compte au grand livre) vs relevé */
 async function iaConciliation(o){await iaTx();if(!LED)LED=await loadLedger();const srcs=o.compte?[String(o.compte)]:[...new Set((C.stmts||[]).map(x=>x.src))];const out=[];
   for(const src of srcs){const usd=devOf(src)==='USD',S=(C.stmts||[]).filter(x=>x.src===src).sort((a,b)=>a.du.localeCompare(b.du));
-    const items=LED.filter(e=>(e.kind==='rel'&&e.src===src&&(usd||!e.mirror))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>{const own=e.kind==='rel'&&e.src===src;
+    const items=LED.filter(e=>(e.kind==='rel'&&e.src===src&&(usd||!e.mirror||e.vdate))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>{const own=e.kind==='rel'&&e.src===src;
       return{date:e.date,amt:own?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0),desc:e.desc,own,ref:e.kind==='rel'?`R:${e.mois}_${e.src}:${e.i}`:e.kind==='je'?`écriture ${e.ref||''} (à modifier dans Écritures)`:'facture',de:e.kind==='rel'?e.src:e.kind}}).filter(x=>x.amt);
     const rel=S.map((s,i)=>{let T=items.filter(t=>t.date>=s.du&&t.date<=s.au);const sh=new Set();if(S[i-1]&&S[i-1].au===s.du)sh.add(s.du);if(S[i+1]&&S[i+1].du===s.au)sh.add(s.au);
       if(sh.size){const core=T.filter(t=>!sh.has(t.date)),B=T.filter(t=>sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let m=0;m<(1<<B.length);m++){let x=0;for(let k=0;k<B.length;k++)if(m>>k&1)x+=B[k].amt;if(x===tgt){T=core.concat(B.filter((_,k)=>m>>k&1));break}}}}
@@ -2457,7 +2457,7 @@ function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD
 function addStmt(st){if(!st)return;C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
 /* virement apparié : confirmer (touche humaine) ou défaire (les deux côtés redeviennent à classer) */
 async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();for(const p of L){const T=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P.tx:p.tx;let ch=false;
-    (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
+    (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;delete t.frais;delete t.fraisA;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
     if(!ch)continue;if(T!==p.tx){savePerNow();continue}p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;
     if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
   audit(defaire?'Appariement défait':'Appariement confirmé',id);LED=null;RECEXT=true;const y=window.scrollY;await runRec(true);window.scrollTo(0,y)}
@@ -2493,7 +2493,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
      plus les transactions d'autres comptes, écritures et factures portées à ce compte. En US$ : les transactions du compte (le grand livre est en $ CA). */
   const usd=devOf(src)==='USD',prov=e=>e.kind==='rel'?`${e.src} ${accName(e.src)}`:e.kind==='je'?`Écriture ${e.ref||''}`:'Facture';
   const ouvD=C.ouv?.date||'',redr=LED.filter(e=>e.kind==='je'&&ouvD&&e.date===ouvD&&e.lines.some(l=>l[0]===src));const adjOuv=redr.reduce((a,e)=>a+e.lines.filter(l=>l[0]===src).reduce((x,l)=>x+l[1],0),0);
-  const occ={};const tx=LED.filter(e=>!redr.includes(e)&&((e.kind==='rel'&&e.src===src&&(usd||!e.mirror))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src)))).map(e=>{const own=e.kind==='rel'&&e.src===src;
+  const occ={};const tx=LED.filter(e=>!redr.includes(e)&&((e.kind==='rel'&&e.src===src&&(usd||!e.mirror||e.vdate))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src)))).map(e=>{const own=e.kind==='rel'&&e.src===src;
     const amt=own?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0);const b=`${e.date}|${amt}|${norm(e.desc).slice(0,24)}`;occ[b]=(occ[b]||0)+1;
     return{date:e.date,amt,desc:own?e.desc:`[${prov(e)}] ${e.desc}`,k:src+'|'+(own?'':'x|')+b+'|'+occ[b],mois:e.mois,i:e.i,acct:own?e.acct:prov(e),st:e.st,ext:!own,rel:own?e.rel||'':''}}).filter(t=>t.amt);
   RECD={src,S,tx,T:{}};const pt=C.recPt||{};
@@ -2608,11 +2608,21 @@ async function loadLedger(){
   const U=new Set(L.map(p=>p.src).filter(s=>devOf(s)==='USD'));
   if(U.size){const ds=L.filter(p=>U.has(p.src)).flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(ds.length)await tauxAssurer(ds[0],ds[ds.length-1])}
   L.forEach(p=>(p.tx||[]).forEach((x,i)=>{const t={...x};classify(t,p.src);const us=U.has(p.src),r=us&&t.cad==null?tauxDe(t.date):null,cad=!us?t.amt:t.cad!=null?t.cad:r?Math.round(t.amt*r):null;
-    E.push({date:t.date,ref:('REL'+t.date.slice(5).replace('-','')),desc:us?`${t.desc} [${fmtN(t.amt)} US$ ${t.cad!=null?'au montant réel du virement':'× '+(r||'taux manquant')}]`:t.desc,lines:t.mirror||cad==null?[]:lines({...t,amt:cad},p.src).filter(l=>l[1]),kind:'rel',mois:p.mois,src:p.src,i,rel:t.rel||'',amt:t.amt,cad,pair:t.pair||'',aConf:!!t.aConf,dev:us?'USD':'',sansTaux:cad==null,mirror:!!t.mirror,acct:t.acct,tax:!!t.tax,st:t.st,tiers:t.tiers||'',todo:isTr(t)&&!t.mirror})}));
+    E.push({date:t.date,ref:('REL'+t.date.slice(5).replace('-','')),desc:us?`${t.desc} [${fmtN(t.amt)} US$ ${t.cad!=null?'au montant réel du virement':'× '+(r||'taux manquant')}]`:t.desc,lines:t.mirror||cad==null?[]:lines({...t,amt:cad},p.src).filter(l=>l[1]),kind:'rel',mois:p.mois,src:p.src,i,rel:t.rel||'',amt:t.amt,cad,pair:t.pair||'',aConf:!!t.aConf,dev:us?'USD':'',sansTaux:cad==null,mirror:!!t.mirror,acct:t.acct,tax:!!t.tax,st:t.st,tiers:t.tiers||'',frais:t.frais||0,fraisA:t.fraisA||'',todo:isTr(t)&&!t.mirror})}));
   await loadInv();INV.forEach(i=>E.push({date:i.date,ref:(i.type==='achat'?'ACH ':'VTE ')+(i.no||''),desc:i.tiers+(i.desc?' — '+i.desc:''),lines:invLines(i),kind:'inv',id:i.id}));
   (await loadJe()).forEach(j=>E.push({date:j.date,ref:j.ref||'JG',desc:j.desc||'',lines:(j.lines||[]).map(l=>[l.a,(l.d||0)-(l.c||0)]).filter(l=>l[1]),kind:'je',id:j.id,aje:j.type==='aje',todo:!!C.tr&&(j.lines||[]).some(l=>l.a===C.tr)}));
-  E.sort((a,b)=>a.date.localeCompare(b.date));
+  virDates(E);E.sort((a,b)=>a.date.localeCompare(b.date));
   return E}
+/* virement entre deux comptes du client inscrit à des dates différentes (ex. Desjardins reçoit le 29 mai, RBC sort le 1er juin) :
+   chaque compte est mouvementé à SA date. Le côté gardé passe par le compte transitoire et le côté miroir le vide à sa propre date;
+   le transitoire revient à zéro dès que les deux côtés sont passés (fonds en transit), et chaque relevé balance. */
+function virDates(E){const X=C.tr;if(!X)return;const M=new Map();E.forEach(e=>{if(e.kind==='rel'&&e.pair)(M.get(e.pair)||M.set(e.pair,[]).get(e.pair)).push(e)});
+  M.forEach(L=>{if(L.length!==2)return;const m=L.find(e=>e.mirror),k=L.find(e=>!e.mirror);if(!m||!k||m.dev||k.dev)return;
+    /* frais de virement : la sortie porte l'écart (ex. 36 329,35 sortis, 36 319,40 reçus, 9,95 de frais) */
+    if(k.frais&&k.fraisA&&k.amt+m.amt+k.frais===0)k.lines=[[k.src,k.amt],[m.src,m.amt],[k.fraisA,k.frais]];
+    if(m.date===k.date||m.src===X)return;
+    const v=k.lines.filter(l=>l[0]===m.src).reduce((a,l)=>a+l[1],0);if(!v||v!==m.amt)return;
+    k.lines=k.lines.map(l=>l[0]===m.src?[X,l[1]]:l);m.lines=[[m.src,v],[X,-v]];m.vdate=1})}
 function balances(E,from,to,ouvTo=to){/* soldes au "to" ; pour revenus/charges : depuis le début d'exercice ou "from" */
   const[exD]=exRange();const m=new Map();const add=(a,c)=>m.set(a,(m.get(a)||0)+c);
   const ouv=C.ouv&&(!ouvTo||C.ouv.date<=ouvTo)?C.ouv:null;const re=bnrAcc()||'3560';
@@ -2761,6 +2771,26 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
   $('repOut').innerHTML=warn+h;$('repMsg').textContent=`${capNote?capNote+' · ':''}${E.length} écritures dans le dossier · ${C.nom}`;if(REP==='gifi'&&GIFIMSG){const m=$('gifiMsg');if(m)m.textContent=GIFIMSG;GIFIMSG=''}}
 /* ---------- fiche de correction par-dessus les rapports ---------- */
 let DRW=null;
+/* apparier à la main un virement entre deux comptes du client, même si les montants diffèrent un peu (frais de virement, ex. RBC sort
+   36 329,35 $ et Desjardins reçoit 36 319,40 $ : 9,95 $ de frais) ou si les dates sont décalées. L'écart va aux frais bancaires. */
+const fraisBqAcc=()=>C.fraisB||findAcc(/FRAIS BANCAIRES|INTERETS? (ET|&) FRAIS|FRAIS DE BANQUE|FRAIS DE SERVICE BANCAIRE/)||findAcc(/FRAIS BANCAIRES|FRAIS DE BANQUE/,true)||'';
+async function pairManuelUI(el,mois,src,i,x){const srcs=new Set(srcAccounts().map(a=>a[0]));if(!srcs.has(src))return;
+  const E=LED||await loadLedger();LED=E;const tol=c=>Math.max(5000,Math.round(Math.abs(c)*0.01));
+  const C2=E.filter(e=>e.kind==='rel'&&e.src!==src&&srcs.has(e.src)&&!e.pair&&!e.mirror&&!lk(e.date)&&Math.sign(e.amt)===-Math.sign(x.amt)&&devOf(e.src)===devOf(src)&&Math.abs(dd(e.date,x.date))<=10&&Math.abs(e.amt+x.amt)<=tol(x.amt))
+    .sort((a,b)=>Math.abs(a.amt+x.amt)-Math.abs(b.amt+x.amt)||Math.abs(dd(a.date,x.date))-Math.abs(dd(b.date,x.date))).slice(0,5);
+  if(!C2.length)return;const fa=fraisBqAcc();
+  const box=document.createElement('div');box.style.cssText='margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f6f8fb';
+  box.innerHTML=`<strong>C’est un virement entre vos comptes?</strong><div class="note" style="margin:2px 0 6px">Apparier le compte une seule fois; un écart de montant va aux frais bancaires${fa?` (${esc(fa)} ${esc(accName(fa))})`:''}.</div>`+
+    C2.map((e,j)=>{const d=-(e.amt+x.amt);return`<div class="row" style="justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--line)"><span>${esc(e.date)} · ${esc(e.src)} ${esc(accName(e.src))}<br><small>${esc(e.desc.slice(0,50))} · ${fmt(e.amt)}${d?` · <strong>écart ${fmt(Math.abs(d))}</strong>`:''}</small></span><button class="sm pri" data-pm="${j}">Apparier</button></div>`}).join('')+'<p class="msg" id="pmMsg"></p>';
+  el.querySelector('#drwMsg')?.after(box);
+  box.onclick=async e=>{const b=e.target.closest('[data-pm]');if(!b)return;const m=C2[+b.dataset.pm],diff=-(m.amt+x.amt);
+    if(diff&&!fa){$('pmMsg').textContent='Ajoutez d’abord un compte « Frais bancaires » au plan.';return}b.disabled=true;
+    /* le côté gardé est la sortie (c'est elle qui porte les frais) */
+    const xi={mois,src,i,amt:x.amt,date:x.date},mi={mois:m.mois,src:m.src,i:m.i,amt:m.amt,date:m.date},keep=x.amt<0?xi:mi,mir=keep===xi?mi:xi,id='v'+Date.now().toString(36)+'m';
+    try{await majTx(keep.mois,keep.src,keep.i,t=>{Object.assign(t,{acct:mir.src,tax:false,st:'apparie',unk:false,pair:id,why:`Virement entre vos comptes : ${mir.src} ${accName(mir.src)}, ${mir.date}${diff?` · frais ${fmtN(Math.abs(diff))} $`:''}`});delete t.mirror;delete t.aConf;delete t.nopair;if(diff){t.frais=diff;t.fraisA=fa}else{delete t.frais;delete t.fraisA}});
+      await majTx(mir.mois,mir.src,mir.i,t=>{Object.assign(t,{acct:keep.src,tax:false,st:'apparie',unk:false,pair:id,mirror:true,why:`Déjà compté avec ${keep.src} ${accName(keep.src)} (${keep.date}) : virement entre vos comptes`});delete t.aConf;delete t.nopair});
+      audit('Virement apparié à la main',`${keep.src} ${keep.date} ${fmt(keep.amt)} ↔ ${mir.src} ${mir.date} ${fmt(mir.amt)}${diff?` · frais ${fmt(Math.abs(diff))} → ${fa}`:''}`);
+      LED=null;if(P?.multi)await openRange();else if(P)render();drwClose();msg(`✓ Virement apparié : compté une seule fois${diff?`, ${fmtN(Math.abs(diff))} $ de frais`:''}.`)}catch(err){$('pmMsg').textContent=err.message;b.disabled=false}}}
 const drwClose=()=>{$('txDrw').hidden=true;$('txDrw').innerHTML='';DRW=null};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&DRW)drwClose()});
 async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidden=false;el.innerHTML='<p class="note">Chargement…</p>';DRW={t,a,b};
@@ -2780,6 +2810,7 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
        <div class="row" style="gap:8px"><button class="pri" id="drwOk">Enregistrer</button><button id="drwGo">Voir dans le mois →</button></div><p class="msg" id="drwMsg"></p>`)+
       `<h3 style="font-size:14px;margin:16px 0 2px">Pièces jointes</h3><div id="drwPj">${pjListe(x.pj,!ferme)}</div>${ferme?'':`<label class="sm" style="display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:6px 12px">Joindre une facture ou un reçu<input type="file" id="drwPjF" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.xlsx,.xls,.csv,.doc,.docx" hidden></label>`}<p class="note" id="drwPjM"></p>`;
     $('drwX').onclick=drwClose;if(ferme)return;$('drwAcc').value=x.acct;
+    if(!x.pair&&!x.mirror)pairManuelUI(el,mois,src,i,x);
     const pjMaj=async fn=>{await majTx(mois,src,i,t=>{t.pj=fn(t.pj||[]);DRW.x.pj=t.pj});$('drwPj').innerHTML=pjListe(DRW.x.pj,true);LED=null};
     $('drwPjF').onchange=async e=>{const F=[...e.target.files];e.target.value='';try{const L=await pjEnvoyer(F,t=>$('drwPjM').textContent=t);await pjMaj(p0=>[...p0,...L]);audit('Pièce jointe ajoutée',`${txTxt(x)} : ${L.map(p=>p.n).join(', ')}`);$('drwPjM').textContent=`✓ ${L.length} pièce(s) jointe(s).`}catch(err){$('drwPjM').textContent='Envoi impossible : '+err.message}};
     $('drwPj').onclick=async e=>{const b=e.target.closest('[data-pjx]');if(!b)return;const k=+b.dataset.pjx,pj=(DRW.x.pj||[])[k];if(!pj||!confirm(`Retirer ${pj.n}?`))return;try{await pjMaj(p0=>p0.filter((_,j)=>j!==k));window.tlFichiers.retirer(pj.c).catch(()=>{});audit('Pièce jointe retirée',`${txTxt(x)} : ${pj.n}`)}catch(err){$('drwPjM').textContent=err.message}};
@@ -4115,7 +4146,7 @@ function txDetHtml(E,f,t){const ac=[C.tpsV,C.tvqV,C.tpsA,C.tvqA];const L=E.filte
   <tr class="tot"><td colspan="4">Total</td>${T.slice(0,4).map(x=>`<td class="num">${fmtN(x)||'0,00'}</td>`).join('')}</tr></table></div>`}
 /* état de chaque relevé d'un compte (même calcul que la conciliation : les opérations du jour partagé entre deux relevés vont au bon relevé) */
 function relStatuts(E,src){const S=(C.stmts||[]).filter(x=>x.src===src).sort((a,b)=>a.du.localeCompare(b.du)),m=new Map();
-  const items=E.filter(e=>(e.kind==='rel'&&e.src===src&&!e.mirror)||(!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>({date:e.date,amt:e.kind==='rel'&&e.src===src?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0)})).filter(x=>x.amt);
+  const items=E.filter(e=>(e.kind==='rel'&&e.src===src&&(!e.mirror||e.vdate))||(!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>({date:e.date,amt:e.kind==='rel'&&e.src===src?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0)})).filter(x=>x.amt);
   S.forEach((s,i)=>{let T=items.filter(t=>t.date>=s.du&&t.date<=s.au);const sh=new Set();if(S[i-1]&&S[i-1].au===s.du)sh.add(s.du);if(S[i+1]&&S[i+1].du===s.au)sh.add(s.au);
     if(sh.size){const core=T.filter(t=>!sh.has(t.date)),B=T.filter(t=>sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let k=0;k<(1<<B.length);k++){let x=0;for(let j=0;j<B.length;j++)if(k>>j&1)x+=B[j].amt;if(x===tgt){T=core.concat(B.filter((_,j)=>k>>j&1));break}}}}
     const liv=s.sd+T.reduce((a,t)=>a+t.amt,0);m.set(s.du+'_'+s.au,{du:s.du,au:s.au,ok:liv===s.sf,ecart:s.sf-liv})});return m}
@@ -4138,7 +4169,7 @@ function ctlHtml(E,f,t){const inR=e=>(!f||e.date>=f)&&(!t||e.date<=t),R=E.filter
     if(sv.length)ok(false,`${sv.length} dépôt(s) de ventes sans taxes (${fmtN(sv.reduce((a,e)=>a+e.amt,0))} $) : à confirmer (client hors Québec/Canada, vente exonérée ou détaxée), sinon cocher les taxes`,bt('Voir','data-ctl="rev"'));
     const RP=R.filter(e=>e.kind==='rel'&&e.tax&&e.amt<0&&/REPAS|REPRESENTATION|DIVERTISSEMENT|RESTAURANT/.test(norm(accName(e.acct)||'')));
     if(RP.length){const tx=RP.reduce((a,e)=>{const l=e.lines.filter(l=>l[0]===C.tpsA||l[0]===C.tvqA).reduce((x,l)=>x+l[1],0);return a+l},0);ok(false,`Repas et représentation : ${RP.length} achat(s), ${fmtN(tx)} $ de CTI/RTI aux livres. Seulement 50 % est réclamable : réduisez les lignes 108 et 206 de ${fmtN(Math.round(tx/2))} $ au total si ce n’est pas déjà fait`)}}
-  if(C.tr){const tb=balances(E,null,t).get(C.tr)||0;if(tb)ok(false,`Compte transitoire ${esc(C.tr)} : solde de ${fmtN(tb)} $ au ${t} (opérations à éclaircir avec le client)`,bt('Voir','data-ctl="rev"'))}
+  if(C.tr){const tb=balances(E.filter(e=>!e.pair),null,t).get(C.tr)||0;if(tb)ok(false,`Compte transitoire ${esc(C.tr)} : solde de ${fmtN(tb)} $ au ${t} (opérations à éclaircir avec le client)`,bt('Voir','data-ctl="rev"'))}
   const nb=it.filter(x=>x.includes('⚠')).length;
   return `<details class="panel" style="padding:12px 16px;margin:0 0 14px;border-left:4px solid ${nb?'#b3261e':'#1d7a4f'}"${nb?' open':''}><summary><strong>Contrôle avant déclaration</strong> : ${nb?`${nb} point(s) à régler avant de produire`:'tout est en ordre ✓'}</summary><ul style="list-style:none;padding:0;margin:8px 0 0">${it.join('')}</ul></details>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ctl]');if(!b)return;const tb=b.dataset.ctl,src=b.dataset.src;setTab(tb);if(tb==='rec'&&src)setTimeout(()=>{if($('recSrc')){$('recSrc').value=src;$('recGo')?.click()}},300)});
