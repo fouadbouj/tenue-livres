@@ -3267,7 +3267,8 @@ function txDetHtml(E,f,t){const ac=[C.tpsV,C.tvqV,C.tpsA,C.tvqA];const L=E.filte
   <tr class="tot"><td colspan="4">Total</td>${T.slice(0,4).map(x=>`<td class="num">${fmtN(x)||'0,00'}</td>`).join('')}</tr></table></div>`}
 /* état de chaque relevé d'un compte (même calcul que la conciliation : les opérations du jour partagé entre deux relevés vont au bon relevé) */
 function relStatuts(E,src){const S=(C.stmts||[]).filter(x=>x.src===src).sort((a,b)=>a.du.localeCompare(b.du)),m=new Map();
-  const items=E.filter(e=>(e.kind==='rel'&&e.src===src&&(!e.mirror||e.vdate))||(!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>({date:e.date,amt:e.kind==='rel'&&e.src===src?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0)})).filter(x=>x.amt);
+  const ouvD=C.ouv?.date||'';/* écriture datée du jour d'ouverture = solde d'ouverture (déjà dans le solde de début du relevé), comme dans la Conciliation */
+  const items=E.filter(e=>!(e.kind==='je'&&ouvD&&e.date===ouvD)).filter(e=>(e.kind==='rel'&&e.src===src&&(!e.mirror||e.vdate))||(!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src))).map(e=>({date:e.date,amt:e.kind==='rel'&&e.src===src?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0)})).filter(x=>x.amt);
   S.forEach((s,i)=>{let T=items.filter(t=>t.date>=s.du&&t.date<=s.au);const sh=new Set();if(S[i-1]&&S[i-1].au===s.du)sh.add(s.du);if(S[i+1]&&S[i+1].du===s.au)sh.add(s.au);
     if(sh.size){const core=T.filter(t=>!sh.has(t.date)),B=T.filter(t=>sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let k=0;k<(1<<B.length);k++){let x=0;for(let j=0;j<B.length;j++)if(k>>j&1)x+=B[j].amt;if(x===tgt){T=core.concat(B.filter((_,j)=>k>>j&1));break}}}}
     const liv=s.sd+T.reduce((a,t)=>a+t.amt,0);m.set(s.du+'_'+s.au,{du:s.du,au:s.au,ok:liv===s.sf,ecart:s.sf-liv})});return m}
