@@ -367,6 +367,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <select id="bulkAcct" aria-label="Compte pour la sélection"></select>
         <select id="bulkTax" aria-label="Taxes"><option value="">Taxes : inchangées</option><option value="1">Taxes incluses</option><option value="0">Sans taxes</option></select>
         <button class="sm pri" id="bulkGo">Classer la sélection</button>
+        <button class="sm" id="bulkDcl" title="Remettre les transactions sélectionnées dans « À classer »">↩ Remettre à classer</button>
         <button class="sm" id="bulkX">Désélectionner</button>
         <button class="sm danger" id="bulkDel">Supprimer</button>
       </div>
@@ -876,7 +877,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="5a19bf2964"</script>
+<script>window.APP_VERSION="6470cffecb"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

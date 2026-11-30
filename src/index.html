@@ -366,6 +366,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <select id="bulkAcct" aria-label="Compte pour la sélection"></select>
         <select id="bulkTax" aria-label="Taxes"><option value="">Taxes : inchangées</option><option value="1">Taxes incluses</option><option value="0">Sans taxes</option></select>
         <button class="sm pri" id="bulkGo">Classer la sélection</button>
+        <button class="sm" id="bulkDcl" title="Remettre les transactions sélectionnées dans « À classer »">↩ Remettre à classer</button>
         <button class="sm" id="bulkX">Désélectionner</button>
         <button class="sm danger" id="bulkDel">Supprimer</button>
       </div>
@@ -1210,7 +1211,7 @@ function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
 /* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
    Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
-const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
   const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
@@ -1577,12 +1578,12 @@ $('plist').onclick=e=>{const b=e.target.closest('button[data-m]');if(!b)return;$
 
 /* ---------- révision ---------- */
 function visible(){if(!P)return[];if(idFilter)return P.tx.filter(t=>idFilter.ids.has(t.id));const q=norm($('q').value);
-  return P.tx.filter(t=>(filter==='all'||(filter==='todo'&&aCl(t))||(filter==='sug'&&t.st==='suggere')||(filter==='done'&&!aCl(t)&&t.st!=='suggere'))&&(!q||norm(t.desc).includes(q)||String(t.acct).includes(q)))}
+  return P.tx.filter(t=>(filter==='all'||(filter==='todo'&&aCl(t))||(filter==='sug'&&t.st==='suggere')||(filter==='done'&&!aCl(t)&&t.st!=='suggere'))&&(!q||norm(t.desc).includes(q)||norm(t.why||'').includes(q)||String(t.acct).includes(q)))}
 function render(){try{revUI()}catch(e){}try{renderGroupes()}catch(e){console.warn(e)}
   const tx=P?P.tx:[];const v=visible();
   $('tb').innerHTML=v.length?v.map(t=>`<tr class="${t.st}" data-id="${t.id}">
     <td><input type="checkbox" data-k="sel" aria-label="Sélectionner" ${SEL.has(t.id)?'checked':''}${lk(t.date)?' disabled':''}></td>
-    <td class="d">${esc(t.date)}</td><td>${esc(t.desc)}${t.pj?.length?` <span title="${esc(t.pj.map(p=>p.n).join(', '))}">${t.pj.map(p=>`<a href="#" data-pjo="${esc(p.c)}" style="text-decoration:none">📎</a>`).join('')}</span>`:''}<div class="why">${esc(t.why||'')}</div></td>
+    <td class="d">${esc(t.date)}</td><td>${esc(t.desc)}${t.pj?.length?` <span title="${esc(t.pj.map(p=>p.n).join(', '))}">${t.pj.map(p=>`<a href="#" data-pjo="${esc(p.c)}" style="text-decoration:none">📎</a>`).join('')}</span>`:''}<div class="why">${esc(t.why||'')}${!aCl(t)&&!t.mirror&&!t.pair&&!lk(t.date)?` <button type="button" class="sm" data-dcl title="Remettre dans « À classer »" style="padding:1px 8px;font-size:12px;margin-left:6px">↩ À classer</button>`:''}</div></td>
     <td class="num ${t.amt>0?'pos':''}">${esc(fmt(t.amt))}</td>
     <td><select data-k="acct" aria-label="Compte"${lk(t.date)?' disabled title="Exercice fermé"':''}>${optsSel(t.acct)}</select></td>
     <td><input type="checkbox" data-k="tax" aria-label="Taxes incluses" ${t.tax?'checked':''}${lk(t.date)?' disabled':''}></td></tr>`).join('')
@@ -1676,6 +1677,15 @@ $('plList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 function addAccount(no,nm){if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);
   const L=PLAN.concat([[no,nm]]).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
   setPlan();fillSelects();renderSettings();renderRules();$('planTxt').value=C.plan;saveClient();render()}
+/* remettre des transactions classées dans « À classer » (compte transitoire). Une facture jumelée redevient ouverte et ne sera plus rejumelée
+   automatiquement à cette transaction; un virement apparié se défait dans la Conciliation. */
+function declasser(ts){if(!revOk())return;let n=0,pr=0;
+  ts.forEach(t=>{if(lk(t.date)||aCl(t)||t.mirror)return;if(t.pair){pr++;return}
+    if(t.inv){const iv=INV.find(i=>i.id===t.inv);if(iv){delete iv.pay;saveInv(iv).catch(()=>{})}t.inv='';t.noinv=1}
+    audit('Transaction remise à classer',`${txTxt(t)} : ${t.acct} ${accName(t.acct)} → à classer`);Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:'Remise à classer',unk:false});n++});
+  SEL.clear();render();savePer();if(typeof renderGroupes==='function')renderGroupes();
+  msg(`${n?`✓ ${n} transaction(s) remise(s) dans « À classer ».`:''}${pr?` ${pr} virement(s) apparié(s) : utilisez « Défaire » dans la Conciliation.`:''}`.trim())}
+$('tb').addEventListener('click',e=>{const b=e.target.closest('[data-dcl]');if(!b)return;e.preventDefault();const tr=b.closest('tr');const t=P?.tx.find(x=>x.id==tr.dataset.id);if(t)declasser([t])});
 function afterManual(t,a){
   if(!P.tx.some(x=>x.st==='transit')&&!P.tx.some(x=>x.st==='suggere')){render();savePer();const un=usedNew();showToast(`<span>✓ Enregistré dans ${esc(a)} ${esc(accName(a))}. Tout est classé.</span><button class="sm pri" data-a="f">Terminer la période</button>`,{f:openFinish});return}
   const p=keyOf(t.desc);const others=P.tx.filter(x=>x!==t&&x.st!=='manuel'&&has(norm(x.desc),p));
@@ -2181,6 +2191,7 @@ function renderBulk(){if(!P){SEL.clear()}else{const ids=new Set(P.tx.map(t=>t.id
   if(!$('bulkAcct').options.length||$('bulkAcct').dataset.v!==OPTS.length+''){$('bulkAcct').innerHTML='<option value="">Choisir le compte…</option><option value="__new">+ Nouveau compte…</option>'+OPTS;$('bulkAcct').dataset.v=OPTS.length+''}}
 $('selAll').onchange=()=>{const v=visible();if($('selAll').checked)v.forEach(t=>SEL.add(t.id));else v.forEach(t=>SEL.delete(t.id));render()};
 $('bulkX').onclick=()=>{SEL.clear();render()};
+$('bulkDcl').onclick=()=>declasser(P.tx.filter(t=>SEL.has(t.id)));
 $('bulkDel').onclick=e=>confirm2(e.currentTarget,'',()=>{const n=SEL.size;P.tx.filter(t=>SEL.has(t.id)&&t.inv).forEach(t=>{const iv=INV.find(i=>i.id===t.inv);if(iv){delete iv.pay;saveInv(iv).catch(()=>{})}});
   P.tx=P.tx.filter(t=>!SEL.has(t.id));SEL.clear();LED=null;render();savePer();msg(`${n} transaction(s) supprimée(s).`);$('bulkDel').textContent='Supprimer'});
 $('bulkAcct').onchange=()=>{if($('bulkAcct').value==='__new')newAccount(null,no=>{$('bulkAcct').dataset.v='';renderBulk();$('bulkAcct').value=no||''})};
@@ -2222,6 +2233,8 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
   if(GV!=='g'){$('gvNote').textContent='';return}if(!P){box.innerHTML='<p class="note">Choisissez un compte et une période (un mois ou plusieurs) pour classer.</p>';return}
   const G=groupes(),n=G.reduce((a,g)=>a+g.tx.length,0),avec=G.filter(g=>g.prop).length;
   $('gvNote').textContent=n?`${n} transaction(s) à classer en ${G.length} groupe(s)`:'';
+  const nf=(P.tx||[]).filter(t=>t.st==='facture').length;$('gvNote').innerHTML=esc($('gvNote').textContent)+(nf?` · <a href="#" id="gvFact">${nf} paiement(s) jumelé(s) à des factures</a>`:'');
+  if($('gvFact'))$('gvFact').onclick=e=>{e.preventDefault();GV='l';filter='done';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='done'));$('q').value='facture';render();renderGroupes()};
   if(!n){box.innerHTML=`<div style="background:#e6f4ef;border:1px solid #9fd3c0;border-radius:10px;padding:12px 16px;margin:6px 0"><strong style="color:#14664a">✓ Tout est classé</strong> pour ${P.multi?`${moisLbl(P.mois)} à ${moisLbl(P.to)}`:moisLbl(P.mois)} · ${esc(P.src+' '+accName(P.src))}. <span class="note">Voyez la « Liste détaillée » pour revoir ou corriger.</span></div>`;return}
   const opt=a=>`<option value="">— Choisir le compte —</option><option value="__new">+ Nouveau compte…</option>`+PLAN.filter(([x,t])=>!isHeader(x,t)).map(([x,t])=>`<option value="${esc(x)}"${x===a?' selected':''}>${esc(x+' '+t)}</option>`).join('');
   box.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px">
@@ -2388,7 +2401,7 @@ function matchInvoices(txs){if(!INV.length)return 0;const cf=cfAcc(),cc=ccAcc();
   const used=new Set(txs.filter(t=>t.st==='facture').map(t=>t.inv));let n=0;const ch=[];
   INV.filter(i=>!used.has(i.id)&&!i.pay&&i.total).forEach(inv=>{const want=inv.type==='achat'?-inv.total:inv.total;const tw=norm(inv.tiers).split(' ').filter(w=>w.length>2&&!GENW.test(w));
     const sc=t=>tw.filter(w=>norm(t.desc).includes(w)).length*1000-dd(t.date,inv.date);
-    const c=txs.filter(t=>t.amt===want&&['transit','auto','suggere'].includes(t.st)&&t.date>=addDays(inv.date,-5)&&t.date<=addDays(inv.date,150)).sort((a,b)=>sc(b)-sc(a))[0];
+    const c=txs.filter(t=>t.amt===want&&!t.noinv&&['transit','auto','suggere'].includes(t.st)&&t.date>=addDays(inv.date,-5)&&t.date<=addDays(inv.date,150)).sort((a,b)=>sc(b)-sc(a))[0];
     if(!c)return;Object.assign(c,{acct:inv.type==='achat'?cf:cc,tax:false,st:'facture',inv:inv.id,unk:false,why:`Paiement de la facture ${inv.no||''} ${inv.tiers}`.replace(/\s+/g,' ')});inv.pay={date:c.date,desc:c.desc};ch.push(inv);n++});
   ch.forEach(i=>saveInv(i).catch(()=>{}));return n}
 function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;tiersNettoyer();renderTiers();if(!(C.tiers||[]).length&&!C.tiersAuto){C.tiersAuto=1;tiersDepuisTx().then(n=>{if(n){renderTiers();$('tiMsg').textContent=`✓ ${n} fournisseur(s) et client(s) créé(s) à partir des transactions.`}})}
