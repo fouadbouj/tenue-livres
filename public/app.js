@@ -1264,7 +1264,7 @@ document.getElementById('chkPanel').addEventListener('click',e=>{const b=e.targe
   if(/^Dépense importante/.test(c.title)){C.immoOk=C.immoOk||{};P.tx.filter(t=>c.ids.includes(t.id)).forEach(t=>{if(b.dataset.vok)C.immoOk[immoCle(t)]=P.mois+'_'+P.src;else delete C.immoOk[immoCle(t)]});saveClient()}
   savePer();renderChecks()});
 document.getElementById('chkPanel').addEventListener('click',e=>{const k=e.target.closest('button[data-c]')?.dataset.c;if(!k)return;
-  const c=k[0]==='c'?CHK[+k.slice(1)]:AIITEMS[+k.slice(1)];if(!c)return;idFilter={ids:new Set(c.ids),title:c.title};render();$('txTable').scrollIntoView({behavior:'smooth',block:'start'})});
+  const c=k[0]==='c'?CHK[+k.slice(1)]:AIITEMS[+k.slice(1)];if(!c)return;idFilter={ids:new Set(c.ids),title:c.title};if(typeof GV!=='undefined'&&GV==='g')GV=[...document.querySelectorAll('[data-gv]')].map(b=>b.dataset.gv).find(v=>v!=='g')||GV;render();$('txTable').scrollIntoView({behavior:'smooth',block:'start'})});
 $('fbanX').onclick=()=>{idFilter=null;render()};
 $('aiRev').onclick=async()=>{
   const b=$('aiRev');b.disabled=true;b.textContent='L’IA révise la période…';
