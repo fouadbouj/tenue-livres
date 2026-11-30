@@ -652,7 +652,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <label class="f" style="flex:1;min-width:200px">Description<input id="jeDesc"></label>
         </div>
         <div style="margin-top:8px"><strong style="font-size:13px">Pièces jointes</strong> <label class="sm" style="cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:4px 10px;margin-left:6px">Joindre<input type="file" id="jePjF" multiple hidden></label><span class="note" id="jePjM" style="margin-left:6px"></span><div id="jePj"></div></div>
-        <div class="scroll"><table style="margin-top:10px"><thead><tr><th>Compte</th><th class="num">Débit</th><th class="num">Crédit</th><th></th></tr></thead><tbody id="jeLines"></tbody></table></div>
+        <div class="scroll"><table style="margin-top:10px"><thead><tr><th>Compte</th><th class="num" title="Solde du compte à la date de l’écriture, avant celle-ci">Solde actuel</th><th class="num">Débit</th><th class="num">Crédit</th><th></th></tr></thead><tbody id="jeLines"></tbody></table></div>
         <div class="row" style="margin-top:8px;justify-content:space-between"><button class="sm" id="jeAdd">+ Ligne</button><strong id="jeBal"></strong></div>
         <div class="row" style="margin-top:10px"><button class="pri" id="jeSave">Enregistrer l'écriture</button><button id="jeCancel">Annuler</button><span class="msg err" id="jeErr"></span></div>
       </div>
@@ -873,7 +873,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="d90e6b4fce"</script>
+<script>window.APP_VERSION="092842d18d"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

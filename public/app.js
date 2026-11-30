@@ -2025,8 +2025,13 @@ $('ouvSave').onclick=()=>{const{s,bad}=ouvParse($('ouvTxt').value);const d=$('ou
 
 /* ---------- écritures manuelles ---------- */
 let jeEdit=null;
-function jeRow(a='',d='',c=''){return `<tr><td><select class="jeA" aria-label="Compte"><option value=""></option>${OPTS.replace(`value="${esc(a)}"`,`value="${esc(a)}" selected`)}</select></td><td><input class="jeD" inputmode="decimal" value="${esc(d)}" style="width:120px;text-align:right"></td><td><input class="jeC" inputmode="decimal" value="${esc(c)}" style="width:120px;text-align:right"></td><td><button type="button" class="sm" data-x>×</button></td></tr>`}
-function jeBal(){let D=0,K=0;$('jeLines').querySelectorAll('tr').forEach(r=>{D+=cents(r.querySelector('.jeD').value);K+=cents(r.querySelector('.jeC').value)});
+function jeRow(a='',d='',c=''){return `<tr><td><select class="jeA" aria-label="Compte"><option value=""></option>${OPTS.replace(`value="${esc(a)}"`,`value="${esc(a)}" selected`)}</select></td><td class="num jeS" style="white-space:nowrap"></td><td><input class="jeD" inputmode="decimal" value="${esc(d)}" style="width:120px;text-align:right"></td><td><input class="jeC" inputmode="decimal" value="${esc(c)}" style="width:120px;text-align:right"></td><td><button type="button" class="sm" data-x>×</button></td></tr>`}
+/* solde de chaque compte à la date de l'écriture (sans l'écriture elle-même), et « Solder » pour le ramener à zéro : on voit le bilan en écrivant */
+let JEBAL=null,JEBALK='';
+async function jeSoldes(){const d=$('jeDate').value;if(!d||!C)return;const k=d+'|'+(LED?LED.length:0);if(JEBALK!==k){try{if(!LED)LED=await loadLedger()}catch(e){return}const cur=jeEdit||'';JEBAL=balances(LED.filter(e=>!(e.kind==='je'&&e.id===cur)),exRange()[0],d);JEBALK=d+'|'+LED.length}
+  $('jeLines').querySelectorAll('tr').forEach(r=>{const a=r.querySelector('.jeA').value,c=r.querySelector('.jeS');if(!a){c.innerHTML='';return}const v=JEBAL.get(a)||0;
+    c.innerHTML=`${fmtN(Math.abs(v))||'0,00'} ${v>0?'Dt':v<0?'Ct':''}${v?` <button type="button" class="sm" data-solder="${v}" title="Inscrire le montant qui ramène ce compte à zéro">Solder</button>`:''}`})}
+function jeBal(){jeSoldes();let D=0,K=0;$('jeLines').querySelectorAll('tr').forEach(r=>{D+=cents(r.querySelector('.jeD').value);K+=cents(r.querySelector('.jeC').value)});
   $('jeBal').textContent=`Débits ${fmtN(D)||'0,00'} · Crédits ${fmtN(K)||'0,00'}${D===K?' ✓':` · écart ${fmtN(D-K)}`}`;$('jeBal').className=D===K&&D?'ok-b':'bad-b';return D===K&&D>0}
 /* ---------- régularisations de fin d'exercice proposées par l'IA ---------- */
 let AJEP=null;
@@ -2102,7 +2107,7 @@ $('ajeOut').addEventListener('click',async e=>{const b=e.target.closest('button'
   b.disabled=true;try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/j'+Date.now()]=doc}else await(await jeCol()).doc().set(doc);audit('Régularisation acceptée (AJE)',`${doc.date} ${doc.desc} : ${p.lignes.map(l=>`${l.a} ${l.d?'Dt '+fmt(l.d):'Ct '+fmt(l.c)}`).join(', ')}`);LED=null;p.etat='ok';ajeMemo(p);if(typeof renderJe==='function')renderJe();ajeRender()}
   catch(err){b.disabled=false;alert('Enregistrement impossible : '+(err.message||err))}});
 let JEPJ=[];
-function jeOpen(j,tpl){jeEdit=j?.id||null;JEPJ=[...(j?.pj||[])];setTimeout(()=>{$('jePj').innerHTML=pjListe(JEPJ,true)},0);$('jeForm').hidden=false;$('jeErr').textContent='';$('jeDate').value=j?.date||exRange()[1]||'';$('jeRef').value=j?.ref||'';$('jeDesc').value=j?.desc||'';$('jeType').value=j?.type||'';
+function jeOpen(j,tpl){jeEdit=j?.id||null;JEBALK='';JEPJ=[...(j?.pj||[])];setTimeout(()=>{$('jePj').innerHTML=pjListe(JEPJ,true)},0);$('jeForm').hidden=false;$('jeErr').textContent='';$('jeDate').value=j?.date||exRange()[1]||'';$('jeRef').value=j?.ref||'';$('jeDesc').value=j?.desc||'';$('jeType').value=j?.type||'';
   const L=j?.lines?.length?j.lines:(tpl||[{},{}]);$('jeLines').innerHTML=L.map(l=>jeRow(l.a,l.d?(l.d/100).toFixed(2):'',l.c?(l.c/100).toFixed(2):'')).join('');jeBal();$('jeForm').scrollIntoView({behavior:'smooth',block:'nearest'})}
 $('jeNew').onclick=()=>jeOpen();
 $('jePjF').onchange=async e=>{const F=[...e.target.files];e.target.value='';try{const L=await pjEnvoyer(F,t=>$('jePjM').textContent=t);JEPJ=[...JEPJ,...L];$('jePj').innerHTML=pjListe(JEPJ,true);$('jePjM').textContent='Enregistrez l’écriture pour garder la pièce.'}catch(err){$('jePjM').textContent='Envoi impossible : '+err.message}};
@@ -2112,7 +2117,9 @@ $('jePaie').onclick=()=>{const f=re=>findAcc(re)||'';jeOpen({ref:'PAIE',desc:'Pa
   {a:f(/RRQ A PAYER/)},{a:f(/RQAP A PAYER/)},{a:f(/ASSURANCE-EMPLOI A PAYER/)},{a:f(/IMPOT FEDERAL A PAYER/)},{a:f(/QUEBEC A PAYER/)},{a:f(/FSSQ A PAYER/)},{a:f(/CNESST A PAYER/)},{a:f(/PRETS DES PROPRIETAIRES|ACTIONNAIRE/)}]})};
 $('jeAdd').onclick=()=>{$('jeLines').insertAdjacentHTML('beforeend',jeRow());jeBal()};
 $('jeLines').addEventListener('input',jeBal);$('jeLines').addEventListener('change',jeBal);
-$('jeLines').addEventListener('click',e=>{if(e.target.dataset.x!=null){e.target.closest('tr').remove();jeBal()}});
+$('jeLines').addEventListener('click',e=>{if(e.target.dataset.x!=null){e.target.closest('tr').remove();jeBal();return}
+  if(e.target.dataset.solder!=null){const v=+e.target.dataset.solder,r=e.target.closest('tr');r.querySelector('.jeD').value=v<0?(-v/100).toFixed(2):'';r.querySelector('.jeC').value=v>0?(v/100).toFixed(2):'';jeBal()}});
+$('jeDate').addEventListener('change',()=>{JEBALK='';jeSoldes()});
 $('jeCancel').onclick=()=>{$('jeForm').hidden=true};
 $('jeSave').onclick=async()=>{const date=$('jeDate').value;const lines=[...$('jeLines').querySelectorAll('tr')].map(r=>({a:r.querySelector('.jeA').value,d:cents(r.querySelector('.jeD').value),c:cents(r.querySelector('.jeC').value)})).filter(l=>l.a&&(l.d||l.c));
   if(!date){$('jeErr').textContent='Date requise.';return}if(lk(date)||(jeEdit&&lk(JE.find(x=>x.id===jeEdit)?.date))){$('jeErr').textContent='Cette date est dans un exercice fermé : rouvrez-le d’abord (Paramètres).';return}if(!jeBal()||lines.length<2){$('jeErr').textContent='L’écriture doit balancer (débits = crédits).';return}
