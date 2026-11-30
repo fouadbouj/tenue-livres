@@ -1078,7 +1078,7 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
   L.forEach(p=>{if(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)p.tx=P.tx});
   {const u0=L.filter(p=>devOf(p.src)==='USD').flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(u0.length)await tauxAssurer(u0[0],u0[u0.length-1])}
   /* réparation : chaque virement apparié doit avoir exactement un côté « déjà compté » (sinon il compte deux fois) */
-  const ch=new Set();{const G=new Map();L.forEach(p=>(p.tx||[]).forEach(t=>{if(t.pair){(G.get(t.pair)||G.set(t.pair,[]).get(t.pair)).push({p,t,src:p.src})}}));
+  const ch=new Set(),REPAIR=[];{const G=new Map();L.forEach(p=>(p.tx||[]).forEach(t=>{if(t.pair){(G.get(t.pair)||G.set(t.pair,[]).get(t.pair)).push({p,t,src:p.src})}}));
     for(const[,X]of G){if(X.length===2&&X.some(x=>x.t.aConf)){const[a,b]=X,c=x=>devOf(x.src)==='USD'?(tauxDe(x.t.date)?x.t.amt*tauxDe(x.t.date):null):x.t.amt;const ca=c(a),cb=c(b);
         if(a.t.date===b.t.date&&ca!=null&&cb!=null&&Math.abs(ca+cb)<=Math.abs(ca)*0.035){X.forEach(x=>delete x.t.aConf);ch.add(a.p);ch.add(b.p)}}
       if(X.length===2){const[a,b]=X;const m=a.t.mirror?1:0+(b.t.mirror?1:0);if((a.t.mirror?1:0)+(b.t.mirror?1:0)===1)continue;
@@ -1088,6 +1088,8 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
     /* paires invalides (3 transactions ou plus sous le même lien, même compte, même sens) : on défait, l'appariement ci-dessous refait le bon jumelage */
     for(const[,X]of G){if(X.length<2)continue;if(X.length===2&&X[0].src!==X[1].src&&Math.sign(X[0].t.amt)!==Math.sign(X[1].t.amt))continue;
       X.forEach(x=>{delete x.t.pair;delete x.t.mirror;delete x.t.aConf;Object.assign(x.t,{st:'transit',acct:C.tr,why:'Appariement défait (paire invalide) : à refaire'});ch.add(x.p)})}
+    /* paires « à confirmer » (proposées, jamais confirmées) : défaites et recalculées, pour que le meilleur jumelage l'emporte */
+    for(const[,X]of G){if(X.length===2&&X.every(x=>x.p&&!lk(x.t.date))&&X.some(x=>x.t.aConf)){const old=X.map(x=>({p:x.p,t:x.t,sv:{...x.t}}));REPAIR.push({old,o:[X[0].t,X[1].t]});X.forEach(x=>{delete x.t.pair;delete x.t.mirror;delete x.t.aConf;Object.assign(x.t,{st:'transit',acct:C.tr,why:'Virement entre vos comptes à apparier'})})}}
     /* « apparié » sans lien vers un autre compte du client (ex. lien perdu) : redevient candidat à l'appariement */
     const srcs0=new Set(L.map(p=>p.src));L.forEach(p=>(p.tx||[]).forEach(t=>{if(t.st==='apparie'&&!t.pair&&srcs0.has(String(t.acct))&&!lk(t.date)){delete t.mirror;Object.assign(t,{st:'transit',acct:C.tr,why:'Virement entre vos comptes à apparier'});ch.add(p)}}))}
   const ud=L.filter(p=>devOf(p.src)==='USD').flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(ud.length)await tauxAssurer(ud[0],ud[ud.length-1]);
@@ -1097,16 +1099,25 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
   const srcs=new Set(L.map(p=>p.src));
   const pool=[];L.forEach(p=>(p.tx||[]).forEach(t=>{if(t.pair||(t.st==='manuel'&&!isTr(t)&&!srcs.has(String(t.acct)))||t.st==='facture'||lk(t.date))return;pool.push({p,t,src:p.src,c:est(t,p.src),k:VIR.test(norm(t.desc))})}));
   pool.sort((a,b)=>a.t.date.localeCompare(b.t.date));let n=0;const rep0=ch.size;
-  for(const a of pool){if(a.t.pair||a.t.amt>=0||a.c==null)continue;
-    const C_=pool.filter(b=>!b.t.pair&&b.src!==a.src&&b.t.amt>0&&b.c!=null&&dd(a.t.date,b.t.date)<=4&&(a.k||b.k)&&(devOf(a.src)===devOf(b.src)?b.t.amt===-a.t.amt:Math.abs(a.c+b.c)<=Math.abs(a.c)*0.04));
-    /* sans mot-clé : même montant exact, même devise, 4 jours ou moins, et un seul candidat de chaque côté (aucune ambiguïté) : apparié « à confirmer » */
-    let sansMot=false;if(!C_.length){const M=pool.filter(b=>!b.t.pair&&b.src!==a.src&&b.t.amt>0&&devOf(b.src)===devOf(a.src)&&b.t.amt===-a.t.amt&&dd(a.t.date,b.t.date)<=4);
-      if(M.length===1&&pool.filter(x=>x!==a&&!x.t.pair&&x.src!==M[0].src&&x.t.amt===a.t.amt&&dd(x.t.date,M[0].t.date)<=4).length===0&&Math.abs(a.t.amt)>=2000){C_.push(M[0]);sansMot=true}}
-    if(!C_.length)continue;const meme=x=>devOf(x.src)===devOf(a.src)?0:1;const b=C_.sort((x,y)=>meme(x)-meme(y)||dd(a.t.date,x.t.date)-dd(a.t.date,y.t.date)||Math.abs(a.c+x.c)-Math.abs(a.c+y.c))[0];
+  /* jumelage global : on considère TOUTES les paires possibles et on retient d'abord les meilleures (même jour, mots-clés des deux côtés),
+     au lieu de prendre la première venue dans l'ordre des dates (ex. un Interac à une personne le 22 ne doit pas « voler » le paiement de carte du 24) */
+  const cands=[];const neg=pool.filter(a=>!a.t.pair&&a.t.amt<0&&a.c!=null&&!a.t.nopair),pos=pool.filter(b=>!b.t.pair&&b.t.amt>0&&b.c!=null&&!b.t.nopair);
+  const INT=/INTERAC/;
+  for(const a of neg)for(const b of pos){if(b.src===a.src)continue;const d=dd(a.t.date,b.t.date);if(d>4)continue;const md=devOf(a.src)===devOf(b.src);
+    if(md?b.t.amt!==-a.t.amt:Math.abs(a.c+b.c)>Math.abs(a.c)*0.04)continue;
+    let kw=a.k&&b.k?0:a.k||b.k?4:null;
+    if(kw==null){/* sans mot-clé : montant exact, même devise, un seul candidat de chaque côté */
+      if(!md||Math.abs(a.t.amt)<2000)continue;const nb=pos.filter(x=>x.src!==a.src&&devOf(x.src)===devOf(a.src)&&x.t.amt===-a.t.amt&&dd(a.t.date,x.t.date)<=4).length,na=neg.filter(x=>x.src!==b.src&&x.t.amt===a.t.amt&&dd(x.t.date,b.t.date)<=4).length;if(nb!==1||na!==1)continue;kw=8}
+    const ia=INT.test(norm(a.t.desc))!==INT.test(norm(b.t.desc))?5:0;
+    cands.push({a,b,sc:d*10+kw+ia+(md?0:3),sansMot:kw===8})}
+  cands.sort((x,y)=>x.sc-y.sc||x.a.t.date.localeCompare(y.a.t.date));
+  for(const{a,b,sansMot}of cands){if(a.t.pair||b.t.pair)continue;
     const keep=devOf(a.src)!==devOf(b.src)&&devOf(a.src)==='USD'?b:a,mir=keep===a?b:a,id='v'+Date.now().toString(36)+n;
     Object.assign(keep.t,{acct:mir.src,tax:false,st:'apparie',unk:false,pair:id,why:`Virement entre vos comptes : ${mir.src} ${accName(mir.src)}, ${mir.t.date}`,...(sansMot||a.t.date!==b.t.date||Math.abs(a.c+b.c)>Math.abs(a.c)*0.035?{aConf:1}:{})});
     Object.assign(mir.t,{acct:keep.src,tax:false,st:'apparie',unk:false,pair:id,mirror:true,why:`Déjà compté avec ${keep.src} ${accName(keep.src)} (${keep.t.date}) : virement entre vos comptes`});
     ch.add(a.p);ch.add(b.p);n++}
+  /* paires « à confirmer » recalculées : si le même jumelage revient, on remet exactement l'état d'avant (rien à enregistrer) */
+  for(const{old,o}of REPAIR){const[t1,t2]=o;if(t1.pair&&t1.pair===t2.pair){old.forEach(x=>{for(const k of Object.keys(x.t))delete x.t[k];Object.assign(x.t,x.sv)});n--}else old.forEach(x=>ch.add(x.p))}
   /* règle de base : une transaction de relevé classée vers UN AUTRE compte du client (banque, carte, épargne) est un virement; elle n'est
      comptée qu'avec son pendant. Si le relevé de l'autre compte couvre cette date et qu'aucun pendant n'a été trouvé, elle compterait en double :
      elle retourne au transitoire (à vérifier). Si le relevé de l'autre compte n'est pas encore versé, elle reste où elle est. */
@@ -1196,7 +1207,7 @@ function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
 /* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
    Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
-const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{})});
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
   const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
@@ -2382,7 +2393,7 @@ function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD
 function addStmt(st){if(!st)return;C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
 /* virement apparié : confirmer (touche humaine) ou défaire (les deux côtés redeviennent à classer) */
 async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();for(const p of L){const T=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P.tx:p.tx;let ch=false;
-    (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait'})}else delete t.aConf});
+    (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
     if(!ch)continue;if(T!==p.tx){savePerNow();continue}p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;
     if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
   audit(defaire?'Appariement défait':'Appariement confirmé',id);LED=null;runRec(true)}
