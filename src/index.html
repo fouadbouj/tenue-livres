@@ -1124,7 +1124,10 @@ function classify(t,src){
   const n=norm(t.desc);
   if(t.amt>0&&C.methode==='adeposer'&&adepAcc()&&!/^2/.test(String(src||P?.src||''))&&PROCPAY.test(n)){Object.assign(t,{acct:adepAcc(),tax:false,st:'auto',why:'Méthode du dossier : encaissement du processeur de paiement, porté en réduction des transactions à déposer',unk:false});return}
   if(t.st==='suggere')return;
-  const r=[...(C.rules||[])].sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&(!r.s||r.s==='les deux'||(r.s==='sortie'?t.amt<0:t.amt>0)));
+  /* une règle ne classe jamais vers un autre compte qui a ses propres relevés (banque, carte, marge) : c'est un virement entre comptes, réglé par l'appariement.
+     Sinon les deux côtés le comptent et les deux conciliations débordent du même montant. */
+  const RS=new Set((C.stmts||[]).map(x=>x.src).filter(a=>a!==src));
+  const r=[...(C.rules||[])].filter(r=>!RS.has(String(r.a))).sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&(!r.s||r.s==='les deux'||(r.s==='sortie'?t.amt<0:t.amt>0)));
   if(t.st==='apparie'){if(r&&r.a!==C.tr&&spec(r.p)>0)Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   if(r){Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   const b=baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p));
@@ -2214,7 +2217,7 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
   /* classer un groupe (le bouton du groupe, ou la sélection de plusieurs groupes dans le même compte) */
   const classerG=(g,a,tax,regle)=>{const T=g.tx.filter(t=>!GEXCL.has(String(t.id)));T.forEach(t=>Object.assign(t,{acct:a,tax,st:'manuel',why:'Classé par groupe',unk:false}));
     audit('Classement par groupe',`${T.length} transaction(s) « ${g.nom} » → ${a} ${accName(a)}${tax?', taxes incluses':''}`);
-    const p=keyOf(T[0]?.desc||'');if(T.length<g.tx.length)regle=false;/* sélection partielle : pas de règle, sinon elle reclasserait aussi les transactions exclues */if(regle&&p&&p.length>=3){C.rules=(C.rules||[]).filter(r=>!(r.p===p&&(r.s||'les deux')===(g.sens==='sortie'?'sortie':'entree')));C.rules.push({p,a,t:tax,s:g.sens==='sortie'?'sortie':'entree'})}return T.length};
+    const p=keyOf(T[0]?.desc||'');if(T.length<g.tx.length||(C.stmts||[]).some(x=>x.src===a))regle=false;/* sélection partielle : pas de règle, sinon elle reclasserait aussi les transactions exclues */if(regle&&p&&p.length>=3){C.rules=(C.rules||[]).filter(r=>!(r.p===p&&(r.s||'les deux')===(g.sens==='sortie'?'sortie':'entree')));C.rules.push({p,a,t:tax,s:g.sens==='sortie'?'sortie':'entree'})}return T.length};
   /* + Nouveau compte… directement dans le menu : le compte créé s'ajoute à tous les menus de la fenêtre et est choisi */
   box.addEventListener('change',e=>{const sl=e.target;if(sl.tagName!=='SELECT'||sl.value!=='__new')return;sl.value='';
     newAccount(null,no=>{if(!no)return;const nm=accName(no);box.querySelectorAll('select[data-ga],#gbA').forEach(x=>{if(![...x.options].some(o=>o.value===no)){const o=document.createElement('option');o.value=no;o.textContent=no+' '+nm;const af=[...x.options].find(o=>o.value&&o.value!=='__new'&&o.value.localeCompare(no,'fr',{numeric:true})>0);x.insertBefore(o,af||null)}});sl.value=no;sl.dispatchEvent(new Event('change',{bubbles:true}))})});
