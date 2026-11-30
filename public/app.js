@@ -3169,7 +3169,24 @@ function txSumHtml(E,f,t){const inR=e=>(!f||e.date>=f)&&(!t||e.date<=t);const fl
   return `<h2>TPS/TVQ sommaire du ${esc(f)} au ${esc(t)}</h2><p class="note">Les montants à reporter dans la déclaration (méthode régulière). Les ventes viennent des comptes de produits (4xxx); validez la part détaxée ou exonérée avant de produire.</p>
   <div class="two"><table class="rep"><tr class="sec"><td colspan="3">TPS/TVH (ARC)</td></tr>${r('101','Ventes et autres recettes',rev)}${r('105','TPS perçue',tpsV)}${r('108','Crédits de taxe sur les intrants (CTI)',cti)}${r('109',tpsV-cti>=0?'Taxe nette à remettre':'Remboursement net',Math.abs(tpsV-cti),'tot')}</table>
   <table class="rep"><tr class="sec"><td colspan="3">TVQ (Revenu Québec)</td></tr>${r('203','Ventes et autres recettes',rev)}${r('205','TVQ perçue',tvqV)}${r('206','Remboursements de la taxe sur les intrants (RTI)',rti)}${r('209',tvqV-rti>=0?'Taxe nette à remettre':'Remboursement net',Math.abs(tvqV-rti),'tot')}</table></div>
-  <p class="note">Les repas et frais de représentation ne donnent droit qu’à 50 % des CTI et RTI.</p>`}
+  <p class="note">Les repas et frais de représentation ne donnent droit qu’à 50 % des CTI et RTI.</p>
+  <div class="panel" style="margin-top:14px;padding:14px 16px"><strong>Écriture de la déclaration produite</strong>
+    <p class="note" style="margin:4px 0 8px">Vide les comptes de taxes de la période et porte le net dans « TPS/TVQ à payer ». Inscrivez les montants <em>tels que déclarés</em> (ils sont préremplis avec ceux des livres).</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="f">Date<input type="date" id="dtD" value="${esc(t)}"></label>
+      <label class="f">105 TPS perçue<input id="dt105" value="${(tpsV/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
+      <label class="f">108 CTI<input id="dt108" value="${(cti/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
+      <label class="f">205 TVQ perçue<input id="dt205" value="${(tvqV/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
+      <label class="f">206 RTI<input id="dt206" value="${(rti/100).toFixed(2)}" inputmode="decimal" style="width:110px"></label>
+      <button class="pri" id="dtGo">Passer l’écriture</button></div><span class="msg" id="dtMsg"></span></div>`}
+document.addEventListener('click',async e=>{if(e.target.id!=='dtGo')return;const v=id=>Math.round((parseFloat(String($(id).value).replace(/\s/g,'').replace(',','.'))||0)*100),d=$('dtD').value;
+  const a105=v('dt105'),a108=v('dt108'),a205=v('dt205'),a206=v('dt206'),net=a105-a108+a205-a206;if(!d){$('dtMsg').textContent='Date requise.';return}if(lk(d)){$('dtMsg').textContent='Cette date est dans un exercice fermé.';return}
+  if(!C.tpsV||!C.tpsA||!C.tvqV||!C.tvqA){$('dtMsg').textContent='Comptes de TPS/TVQ introuvables dans le plan (Réglages).';return}
+  let pay=findAcc(/^(TPS|TAXES?).*(TVQ|DE VENTE).*A (PAYER|REMETTRE)|TPS\/TVQ A (PAYER|REMETTRE)/);if(!pay){pay=compteLibre(2300,2399);addAccount(pay,'TPS/TVQ à payer')}
+  const lines=[{a:C.tpsV,d:a105,c:0},{a:C.tpsA,d:0,c:a108},{a:C.tvqV,d:a205,c:0},{a:C.tvqA,d:0,c:a206},{a:pay,d:net<0?-net:0,c:net>0?net:0}].filter(l=>l.d||l.c);
+  const id='decltx-'+d,je={date:d,ref:'TPS/TVQ',desc:`Déclaration de TPS/TVQ au ${d} : net ${fmtN(net)} $ ${net>=0?'à remettre':'à recevoir'}`,type:'',ex:exOf(d),lines,updated:new Date().toISOString()};
+  try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+id]=je}else await(await jeCol()).doc(id).set(je);audit('Écriture de déclaration TPS/TVQ',`${d} : net ${fmtN(net)} $`);LED=null;
+    $('dtMsg').textContent=`✓ Écriture passée au ${d} : ${fmtN(net)} $ dans ${pay} ${accName(pay)}. Le paiement à Revenu Québec se classe ensuite dans ce compte.`}catch(err){$('dtMsg').textContent='Écriture impossible : '+(err.message||err)}});
 
 /* ---------- confirmation d'action ---------- */
 function notify(m,err){let t=document.getElementById('ntf');if(!t){t=document.createElement('div');t.id='ntf';t.setAttribute('role','status');t.style.cssText='position:fixed;left:50%;bottom:26px;transform:translate(-50%,16px);opacity:0;color:#fff;padding:12px 20px;border-radius:12px;font-weight:600;font-size:15px;box-shadow:0 10px 30px rgba(11,22,38,.25);transition:opacity .2s,transform .2s;z-index:2000;pointer-events:none;max-width:min(560px,92vw);text-align:center';document.body.appendChild(t)}
