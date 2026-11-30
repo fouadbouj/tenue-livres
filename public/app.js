@@ -1322,7 +1322,7 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
   const G=groupes(),n=G.reduce((a,g)=>a+g.tx.length,0),avec=G.filter(g=>g.prop).length;
   $('gvNote').textContent=n?`${n} transaction(s) à classer en ${G.length} groupe(s)`:'';
   if(!n){box.innerHTML=`<div style="background:#e6f4ef;border:1px solid #9fd3c0;border-radius:10px;padding:12px 16px;margin:6px 0"><strong style="color:#14664a">✓ Tout est classé</strong> pour ${P.multi?`${moisLbl(P.mois)} à ${moisLbl(P.to)}`:moisLbl(P.mois)} · ${esc(P.src+' '+accName(P.src))}. <span class="note">Voyez la « Liste détaillée » pour revoir ou corriger.</span></div>`;return}
-  const opt=a=>`<option value="">— Choisir le compte —</option>`+PLAN.filter(([x,t])=>!isHeader(x,t)).map(([x,t])=>`<option value="${esc(x)}"${x===a?' selected':''}>${esc(x+' '+t)}</option>`).join('');
+  const opt=a=>`<option value="">— Choisir le compte —</option><option value="__new">+ Nouveau compte…</option>`+PLAN.filter(([x,t])=>!isHeader(x,t)).map(([x,t])=>`<option value="${esc(x)}"${x===a?' selected':''}>${esc(x+' '+t)}</option>`).join('');
   box.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px">
       <span class="note">Les groupes avec un compte proposé sont en haut : vérifiez le compte, puis « Classer ». Les autres : choisissez le compte. « Règle » retient le classement pour les prochains relevés.</span>
       ${sampleFn?`<button class="sm pri" id="gIA" title="Les fournisseurs connus à un seul usage (Wix, Adobe, Mailchimp…) sont classés d’office; les autres reçoivent une proposition à vérifier">✦ Classer avec l’IA</button>`:''}</div>
@@ -1340,6 +1340,9 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
   const classerG=(g,a,tax,regle)=>{const T=g.tx.filter(t=>!GEXCL.has(t.id));T.forEach(t=>Object.assign(t,{acct:a,tax,st:'manuel',why:'Classé par groupe',unk:false}));
     audit('Classement par groupe',`${T.length} transaction(s) « ${g.nom} » → ${a} ${accName(a)}${tax?', taxes incluses':''}`);
     const p=keyOf(T[0]?.desc||'');if(regle&&p&&p.length>=3){C.rules=(C.rules||[]).filter(r=>!(r.p===p&&(r.s||'les deux')===(g.sens==='sortie'?'sortie':'entree')));C.rules.push({p,a,t:tax,s:g.sens==='sortie'?'sortie':'entree'})}return T.length};
+  /* + Nouveau compte… directement dans le menu : le compte créé s'ajoute à tous les menus de la fenêtre et est choisi */
+  box.addEventListener('change',e=>{const sl=e.target;if(sl.tagName!=='SELECT'||sl.value!=='__new')return;sl.value='';
+    newAccount(null,no=>{if(!no)return;const nm=accName(no);box.querySelectorAll('select[data-ga],#gbA').forEach(x=>{if(![...x.options].some(o=>o.value===no)){const o=document.createElement('option');o.value=no;o.textContent=no+' '+nm;const af=[...x.options].find(o=>o.value&&o.value!=='__new'&&o.value.localeCompare(no,'fr',{numeric:true})>0);x.insertBefore(o,af||null)}});sl.value=no;sl.dispatchEvent(new Event('change',{bubbles:true}))})});
   box.querySelectorAll('[data-gc]').forEach(b=>b.onclick=()=>{const g=G[+b.dataset.gc],a=box.querySelector(`[data-ga="${b.dataset.gc}"]`).value;if(!a){box.querySelector(`[data-ga="${b.dataset.gc}"]`).focus();return}if(!revOk())return;
     const tax=box.querySelector(`[data-gt="${b.dataset.gc}"]`).checked,regle=box.querySelector(`[data-gr="${b.dataset.gc}"]`).checked;
     const n=classerG(g,a,tax,regle);if(regle){saveClient();renderRules()}
