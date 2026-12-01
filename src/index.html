@@ -2696,7 +2696,7 @@ function groups(acctSet,first){/* regroupe les comptes du plan par sections Sage
   out.push(cur);[...acctSet].filter(a=>first.includes(String(a)[0])&&!PLAN.some(p=>p[0]===a)).forEach(a=>out[out.length-1].items.push(a));
   return out.filter(g=>g.items.length)}
 let REP='bs',LED=null;
-function repUI(){$('repCmpL').hidden=!['bs','is'].includes(REP);$('repUsdL').hidden=REP!=='bs'||!comptesUSD().length;$('repFromL').hidden=REP==='bs'||REP==='ap'||REP==='ar'}
+function repUI(){$('repCmpL').hidden=!['bs','is'].includes(REP);$('repUsdL').hidden=REP!=='bs'||!comptesUSD().length;$('repFromL').hidden=['bs','tb','ap','ar'].includes(REP)}
 function initRep(){const[d,f]=exRange();['repFrom','repTo'].forEach(id=>{const el=$(id);el.min=d||'';el.max=f||'';if(el.value&&d&&f&&(el.value<d||el.value>f))el.value=''});if(d&&f&&!$('repFrom').value&&!$('repTo').value){$('repFrom').value=d;$('repTo').value=f}repUI();
   $('repHint').textContent=d?`Exercice du ${d} au ${f}. Changez les dates au besoin, puis cliquez sur Afficher.`:'';
   $('repAcc').innerHTML='<option value="">Tous les comptes</option>'+OPTS;if(!d)$('repMsg').textContent='Indiquez le début et la fin de l’exercice dans Réglages (ou les soldes d’ouverture dans Réglages).';runRep()}
@@ -2750,14 +2750,14 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
   try{if(!LED||force)LED=await loadLedger()}catch(e){$('repOut').innerHTML='<p class="msg err">Lecture des données impossible.</p>';return}
   const f=$('repFrom').value,E=LED;let t=$('repTo').value;
   /* bilan et état des résultats : pas au-delà de la dernière écriture enregistrée (comme Sage 50) */
-  let capNote='';if(['bs','is'].includes(REP)&&t){const der=E.filter(e=>!(e.kind==='je'&&/^decltx-/.test(e.id||''))).reduce((m,e)=>e.date>m?e.date:m,'');if(der&&t>der){capNote=`Date ramenée au ${der}, date de la dernière écriture enregistrée.`;t=der;$('repTo').value=der}}
-  if(!t||(!f&&!['bs','ap','ar'].includes(REP))){const[d0,f0]=exRange();$('repOut').innerHTML=`<p class="note" style="padding:18px 0">Inscrivez ${['bs','ap','ar'].includes(REP)?'la date':'les dates du début et de la fin'} de la période${d0?` (exercice du ${esc(d0)} au ${esc(f0)})`:''}, puis cliquez sur <strong>Afficher</strong>.</p>`;$('repMsg').textContent='';return}
+  let capNote='';if(['bs','is'].includes(REP)&&t){const der=E.filter(e=>!(e.kind==='je'&&/^decltx-/.test(e.id||''))).reduce((m,e)=>e.date>m?e.date:m,'');const auj=(d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10))(new Date());/* seulement une date future : un bilan demandé à la fin d'exercice garde sa date */if(der&&t>der&&t>auj){capNote=`Date ramenée au ${der}, date de la dernière écriture enregistrée.`;t=der;$('repTo').value=der}}
+  if(!t||(!f&&!['bs','tb','ap','ar'].includes(REP))){const[d0,f0]=exRange();$('repOut').innerHTML=`<p class="note" style="padding:18px 0">Inscrivez ${['bs','tb','ap','ar'].includes(REP)?'la date':'les dates du début et de la fin'} de la période${d0?` (exercice du ${esc(d0)} au ${esc(f0)})`:''}, puis cliquez sur <strong>Afficher</strong>.</p>`;$('repMsg').textContent='';return}
   const todo=E.filter(e=>e.todo&&(!f||e.date>=f)&&(!t||e.date<=t)).length;
   const tr=t=>`<tr${t[2]?` class="${t[2]}"`:''}>${t[0]}</tr>`;
   const link=a=>a===C.tr&&todo?`<a data-gl="${esc(a)}" style="color:var(--claret);font-weight:600" title="${todo} transaction(s) à régulariser : cliquez pour les voir">${esc(a)} ${esc(accName(a))} · à régulariser</a>`:`<a data-gl="${esc(a)}">${esc(a)} ${esc(accName(a))}</a>`;
   let h='',warn=todo&&REP==='gl'&&$('repAcc').value===C.tr?`<p class="note">${todo} transaction(s) au compte transitoire ${esc(C.tr)} dans cette période, à régulariser.</p><div class="row" style="margin:-4px 0 10px"><button class="sm pri" data-askcli>Demander les détails au client</button><button class="sm" data-ansimp>Importer les réponses du client</button></div>`:'';
-  if(REP==='bs'||REP==='is'||REP==='mo'){const MO=REP==='mo',nC=MO?0:+$('repCmp').value||0,[exD,exF]=exRange(),cur={B:balances(E,null,t),I:balances(E,f||exD,t)};cur.ni=[...cur.I].filter(([a])=>+String(a)[0]>=4).reduce((s,[,c])=>s-c,0);
-    let cols=[{t,f,...cur}];for(let k=1;k<=nC;k++){const tk=shiftY(t,k),fk=shiftY(f||exD,k);cols.push({t:tk,f:fk,...(colBal(E,fk,tk)||{})})}
+  if(REP==='bs'||REP==='is'||REP==='mo'){const MO=REP==='mo',nC=MO?0:+$('repCmp').value||0,[exD,exF]=exRange(),fI=REP==='bs'?exDebDe(t):f||exD,cur={B:balances(E,null,t),I:balances(E,fI,t)};cur.ni=[...cur.I].filter(([a])=>+String(a)[0]>=4).reduce((s,[,c])=>s-c,0);
+    let cols=[{t,f:fI,...cur}];for(let k=1;k<=nC;k++){const tk=shiftY(t,k),fk=shiftY(fI,k);cols.push({t:tk,f:fk,...(colBal(E,fk,tk)||{})})}
     if(MO){const d0=(f||exD),d1=(t||exF);cols=[];if(d0&&d1){for(let m=d0.slice(0,7);m<=d1.slice(0,7)&&cols.length<13;){const[y,mm]=m.split('-').map(Number);const fin=new Date(y,mm,0).getDate();const a=m+'-01'<d0?d0:m+'-01',b=`${m}-${String(fin).padStart(2,'0')}`>d1?d1:`${m}-${String(fin).padStart(2,'0')}`;cols.push({f:a,t:b,I:balances(E,a,b),lbl:moisLbl(m)});m=mm===12?`${y+1}-01`:`${y}-${String(mm+1).padStart(2,'0')}`}
       cols.push({f:d0,t:d1,I:balances(E,d0,d1),lbl:'Total'})}}
     const FX=new Map();if(REP==='bs'&&$('repUsd').value==='1'&&comptesUSD().length){await tauxAssurer(t,t);const r=tauxDe(t);
@@ -2783,13 +2783,13 @@ async function runRep(force){const fmtN=fmtPar;$('repOut').innerHTML='<p class="
       h=`<h2>${MO?'Résultats par mois':'État des résultats'} du ${esc(f||cols[0]?.f||'')} au ${esc(t||cols[cols.length-1]?.t||'')}</h2>${MO?'<div class="scroll">':''}<table class="rep"${MO?' style="font-size:12px"':''}>${nC||MO?head:''}${r}${row('sub','Total des revenus',tr_)}${d}${row('sub','Total des dépenses',td)}${row('tot','Bénéfice net (perte)',sub(tr_,td,-1))}</table>${MO?'</div>':''}`}
     if(E.some(e=>e.sansTaux&&(!t||e.date<=t)))h+=`<p class="msg err">Taux de change manquants : ${E.filter(e=>e.sansTaux).length} transaction(s) en dollars US ne sont pas encore converties en $ CA et n’apparaissent pas dans ce rapport. Vérifiez la connexion, puis rouvrez le rapport.</p>`;
     if(omis)h+=`<p class="note">Comparatif omis pour ${omis>1?'les années':'l’année'} sans données dans ce dossier (ni exercice ni soldes d’ouverture correspondants).</p>`}
-  if(REP==='tb'){const B=balances(E,null,t);const[exD]=exRange();const I=balances(E,f||exD,t);let D=0,K=0,x='';
+  if(REP==='tb'){const B=balances(E,null,t);const I=balances(E,exDebDe(t),t);let D=0,K=0,x='';
     const all=new Map([...[...B].filter(([a])=>+String(a)[0]<4),...[...I].filter(([a])=>+String(a)[0]>=4)]);
     [...all].filter(([,c])=>c).sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'fr',{numeric:true})).forEach(([a,c])=>{c>0?D+=c:K-=c;x+=`<tr><td>${link(a)}</td><td class="num">${c>0?fmtN(c):''}</td><td class="num">${c<0?fmtN(-c):''}</td></tr>`});
     h=`<h2>Balance de vérification au ${esc(t)}</h2><table class="rep"><tr class="sec"><td>Compte</td><td class="num">Débit</td><td class="num">Crédit</td></tr>${x}<tr class="tot"><td>Total</td><td class="num">${fmtN(D)}</td><td class="num">${fmtN(K)}</td></tr></table><p class="${D===K?'ok-b':'bad-b'}">${D===K?'Débits = crédits.':'Débits et crédits ne balancent pas.'}</p>`}
   /* solde du grand livre à la façon Sage 50 : montant positif suivi de Dt (débiteur) ou Ct (créditeur) */
   const dtct=v=>v?`${fmtN(Math.abs(v))} <span style="color:var(--muted,#5b6475);font-size:12px">${v>0?'Dt':'Ct'}</span>`:fmtN(0);
-  if(REP==='gl'){const sel=$('repAcc').value;const B0=f?balances(E,exRange()[0]||f,new Date(new Date(f+'T12:00')-864e5).toISOString().slice(0,10),f):new Map();
+  if(REP==='gl'){const sel=$('repAcc').value;const B0=f?balances(E,exDebDe(f),new Date(new Date(f+'T12:00')-864e5).toISOString().slice(0,10),f):new Map();
     const accs=sel?[sel]:[...new Set([...E.flatMap(e=>e.lines.map(l=>l[0])),...[...B0].filter(([,c])=>c).map(([a])=>a)])].sort((a,b)=>String(a).localeCompare(String(b),'fr',{numeric:true}));let x='';
     accs.forEach(a=>{const rows=[];E.forEach(e=>{if((f&&e.date<f)||(t&&e.date>t))return;e.lines.forEach(([b,c])=>{if(b===a)rows.push([e,c])})});
       let sb=B0.get(a)||0;if(!rows.length&&!sb)return;
@@ -3422,6 +3422,8 @@ function renderLk(){if(!C)return;C.lk2=false;$('lkAv').value=C.lkAvant||'';const
 const monthLocked=m=>!!C&&(C.ex||[]).some(x=>x.statut==='ferme'&&x.deb.slice(0,7)<=m&&x.fin.slice(0,7)>=m);
 const curEx=()=>(C?.ex||[]).find(x=>x.id===C.exCur)||null;
 const exOf=d=>(C?.ex||[]).find(x=>d>=x.deb&&d<=x.fin)?.id||'';
+/* début de l'exercice qui contient cette date (bilan et balance « au » une date : résultats depuis le début de cet exercice) */
+const exDebDe=d=>(C?.ex||[]).find(x=>d>=x.deb&&d<=x.fin)?.deb||exRange()[0]||d;
 const exLbl=x=>x?`${x.deb} au ${x.fin}`:'';
 const finOf=d=>{const x=new Date(d+'T12:00');x.setFullYear(x.getFullYear()+1);x.setDate(x.getDate()-1);return x.toISOString().slice(0,10)};
 const dLong=d=>d?new Date(d+'T12:00').toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}):'[date]';
