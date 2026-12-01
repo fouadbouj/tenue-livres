@@ -771,12 +771,12 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <h2>Utilisateurs et paramètres du cabinet</h2>
       <p class="note" style="margin:0">Le cabinet et ses utilisateurs se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a>.</p>
     </div>
-    <div class="panel">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
+    <details class="panel fold"><summary><span><strong>Piste de vérification</strong><small>Qui a modifié quoi, et quand</small></span></summary>
+      <div class="row" style="justify-content:flex-end;align-items:center;margin-top:12px"><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
       <p class="note">Chaque modification : qui, quand, avant → après. <span id="audN"></span></p>
       <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
-    </div>
-    <details class="panel fold"><summary><span><strong>Zone de danger</strong><small>Effacer les périodes ou supprimer le dossier</small></span></summary>
+    </details>
+    <details class="panel fold" id="dosGestion"><summary><span><strong>Réinitialiser ou supprimer le dossier</strong><small>Réservé au CPA</small></span></summary>
     <div style="margin-top:12px">
       <h3>Recommencer à zéro</h3>
       <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
@@ -3327,7 +3327,7 @@ $('pClear').onclick=e=>confirm2(e.currentTarget,'',async()=>{if(!P)return;clearT
   $('pClear').textContent='Vider cette période'});
 $('plist').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;e.stopPropagation();
   confirm2(b,'',async()=>{try{await delPeriod(b.dataset.del);if(P&&!P.multi&&P.mois+'_'+P.src===b.dataset.del){P.tx=[];P.statut='en cours';render()}loadPeriods()}catch(err){b.textContent='Erreur'}})},true);
-$('wipe').onclick=e=>confirm2(e.currentTarget,'',async()=>{if((C.ex||[]).some(x=>x.statut==='ferme')){$('wipeMsg').textContent='Des exercices sont fermés : rouvrez-les avant de tout effacer.';return}clearTimeout(pTimer);pTimer=null;$('wipeMsg').textContent='Effacement…';
+$('wipe').onclick=e=>confirm2(e.currentTarget,'',async()=>{if(!estCPA()){$('wipeMsg').textContent='Réservé au CPA.';return}if((C.ex||[]).some(x=>x.statut==='ferme')){$('wipeMsg').textContent='Des exercices sont fermés : rouvrez-les avant de tout effacer.';return}clearTimeout(pTimer);pTimer=null;$('wipeMsg').textContent='Effacement…';
   try{let ids=[];if(local)ids=Object.keys(LOCAL.periodes).filter(k=>k.startsWith(C.id+'/')).map(k=>k.slice(C.id.length+1));
     else{const sn=await db.collection('clients').doc(C.id).collection('periodes').get();ids=sn.docs.map(d=>d.id)}
     for(const id of ids)await delPeriod(id);
@@ -3419,7 +3419,7 @@ $('sMeth').onchange=()=>{$('sMethNote').textContent=METH[$('sMeth').value||metho
 
 $('sSave').onclick=()=>{if(curEx()?.statut==='ferme'&&($('sExD').value!==C.exDeb||$('sExF').value!==C.exFin)){$('sMsg').textContent='Exercice fermé : ses dates ne peuvent pas changer.';return}C.exDeb=$('sExD').value;C.exFin=$('sExF').value;syncEx();C.nom=$('sNom').value.trim()||C.nom;C.desc=$('sDesc').value.trim();C.profil={...(C.profil||{}),tx:$('sTx').checked,emp:$('sEmp').checked};C.notes=$('sNotes').value;C.methode=$('sMeth').value;if(C.methode==='adeposer')adepAssurer();C.email=$('sEmail').value.trim().slice(0,200);C.dfmt=$('sDf').value;for(const[id,k]of[['sTr','tr'],['sTpsA','tpsA'],['sTvqA','tvqA'],['sTpsV','tpsV'],['sTvqV','tvqV']])C[k]=$(id).value;
   $('cName').textContent=C.nom;reclass();saveClient();fillExSel();render();if(P&&P.tx.length)savePer();$('sMsg').textContent='Enregistré.'};
-let delArm=false;$('delC').onclick=()=>{if(!delArm){delArm=true;$('delC').textContent='Cliquez encore pour confirmer';setTimeout(()=>{delArm=false;$('delC').textContent='Supprimer ce dossier'},5000);return}
+let delArm=false;$('delC').onclick=()=>{if(!estCPA())return;if(!delArm){delArm=true;$('delC').textContent='Cliquez encore pour confirmer';setTimeout(()=>{delArm=false;$('delC').textContent='Supprimer ce dossier'},5000);return}
   C.deleted=true;saveClient();const i=CLIENTS.findIndex(c=>c.id===C.id);if(i>=0)CLIENTS[i].deleted=true;$('back').click()};
 
 /* ---------- exercices ---------- */
@@ -3463,7 +3463,7 @@ $('exList').addEventListener('click',e=>{const b=e.target.closest('[data-exopen]
   if(b.dataset.exrelock){delete x.deverr;lkJournal(`Exercice ${exLbl(x)} reverrouillé`);saveClient();fillExSel();LED=null;return}
   const ferme=x.statut==='ferme';if(!confirm(`Voulez-vous vraiment ${ferme?'rouvrir':'déverrouiller'} l’exercice ${exLbl(x)}?\n\nSi la T2 de cet exercice a déjà été produite, une modification changera des chiffres déjà déclarés.${ferme?'\nAprès vos corrections, refermez-le pour mettre à jour les soldes d’ouverture de l’exercice suivant.':'\nIl restera modifiable jusqu’à ce que vous cliquiez « Reverrouiller ».'}`))return;
   if(ferme){x.statut='ouvert';delete x.fermeLe}else x.deverr=true;lkJournal(`Exercice ${exLbl(x)} ${ferme?'rouvert':'déverrouillé temporairement'}`);saveClient();fillExSel();LED=null;if(P)openPeriod()});
-async function renderUsers(){const box=$('usrList');if(!box)return;if(!window.tlAdmin){$('usrPanel').hidden=true;return}
+async function renderUsers(){$('dosGestion').hidden=!estCPA();const box=$('usrList');if(!box)return;if(!window.tlAdmin){$('usrPanel').hidden=true;return}
   const admin=estCPA();$('usrInv').hidden=!admin;
   try{const[M,I]=await Promise.all([window.tlAdmin.membres(),admin?window.tlAdmin.invitations():Promise.resolve([])]);const nA=M.filter(m=>m.role==='admin').length;
     box.innerHTML=M.map(m=>`<tr><td>${esc(m.email)}${m.email===window.tlMoi?' <span class="note">(vous)</span>':''}</td><td>${admin&&!(m.role==='admin'&&nA<2)?`<select data-urole="${esc(m.user_id)}"><option value="membre"${m.role!=='admin'?' selected':''}>Technicien</option><option value="admin"${m.role==='admin'?' selected':''}>CPA (administrateur)</option></select>`:m.role==='admin'?'CPA (administrateur)':'Technicien'}</td><td>${admin&&m.email!==window.tlMoi?`<button class="sm danger" data-uout="${esc(m.user_id)}" data-mail="${esc(m.email)}">Retirer l’accès</button>`:''}</td></tr>`).join('')+

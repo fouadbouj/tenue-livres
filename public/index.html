@@ -772,12 +772,12 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <h2>Utilisateurs et paramètres du cabinet</h2>
       <p class="note" style="margin:0">Le cabinet et ses utilisateurs se gèrent dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a>.</p>
     </div>
-    <div class="panel">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Piste de vérification</h2><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
+    <details class="panel fold"><summary><span><strong>Piste de vérification</strong><small>Qui a modifié quoi, et quand</small></span></summary>
+      <div class="row" style="justify-content:flex-end;align-items:center;margin-top:12px"><div class="row" style="gap:6px"><input id="audQ" placeholder="Filtrer (compte, montant, personne…)" style="min-width:220px"><button class="sm" id="audCsv">Exporter (CSV)</button></div></div>
       <p class="note">Chaque modification : qui, quand, avant → après. <span id="audN"></span></p>
       <div class="scroll" style="max-height:460px"><table class="stack"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Détail</th></tr></thead><tbody id="audList"></tbody></table></div>
-    </div>
-    <details class="panel fold"><summary><span><strong>Zone de danger</strong><small>Effacer les périodes ou supprimer le dossier</small></span></summary>
+    </details>
+    <details class="panel fold" id="dosGestion"><summary><span><strong>Réinitialiser ou supprimer le dossier</strong><small>Réservé au CPA</small></span></summary>
     <div style="margin-top:12px">
       <h3>Recommencer à zéro</h3>
       <p class="note">Efface toutes les périodes et transactions de ce client. Le plan comptable, les paramètres et les règles apprises sont gardés.</p>
@@ -879,7 +879,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="3ddc84851b"</script>
+<script>window.APP_VERSION="4bd2b3f1c0"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
