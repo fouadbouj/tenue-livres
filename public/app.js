@@ -1761,8 +1761,8 @@ function groupsIS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(S
   /* par le NOM du compte (marche avec tous les plans, Sage 50 ou non) */
   const N=a=>norm(accName(a)),ST=a=>/SOUS-?(CONTRAT|TRAIT)/.test(N(a));
   const G=first.includes('4')?[['Ventes et honoraires',a=>!/INTERET|DIVIDENDE|SUBVENTION|GAIN|PERTE|DIVERS|AUTRES? (PRODUIT|REVENU)/.test(N(a))],['Autres revenus',()=>true]]
-    :[['Coût des ventes'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))],
-      ['Salaires et charges salariales',a=>(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
+    :[['Coût des ventes'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|PEINTURES?\b|MATIERES? PREMIERES|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))],
+      ['Salaires et charges salariales',a=>(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|ASSURANCE-?EMPLOI|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
       ['Impôts sur le revenu',a=>/IMPOTS? SUR LE REVENU|IMPOTS? DES SOCIETES/.test(N(a))],['Frais d’administration',()=>true]];
   const used=new Set(),R=G.map(([title,f])=>{const items=A.filter(a=>!used.has(a)&&f(a));items.forEach(a=>used.add(a));return{title,items}}).filter(g=>g.items.length);
   /* impôts sur le revenu en dernier */const k=R.findIndex(g=>g.title==='Impôts sur le revenu');if(k>=0)R.push(R.splice(k,1)[0]);if(R.length===1)R[0].title='';return R}
@@ -1977,7 +1977,7 @@ async function repPdfBytes(){
     const cl=t=>String(t||'').replace(/[   ]/g,' ').replace(/[✓✗→]/g,'').replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
     let y=42;doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(cl(C.nom),40,y);y+=14;doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(110);doc.text(`Produit le ${new Date().toLocaleDateString('fr-CA')} · Intranet Boujrad CPA Inc.`,40,y);doc.setTextColor(0);y+=18;
     const room=n=>{if(y+n>H-40){doc.addPage();y=42}};
-    $('repOut').querySelectorAll('h2, table.rep, p').forEach(el=>{if(el.tagName!=='TABLE'&&el.closest('table'))return;if(el.closest('.panel,details'))return;
+    $('repOut').querySelectorAll('h2, table.rep, p').forEach(el=>{if(el.tagName!=='TABLE'&&el.closest('table'))return;{const ro=$('repOut'),pa=el.closest('.panel,details');if(pa&&pa!==ro&&ro.contains(pa))return}
       if(el.tagName==='H2'){room(30);doc.setFont('helvetica','bold');doc.setFontSize(12.5);doc.text(cl(el.textContent),40,y);y+=12;return}
       if(el.tagName==='P'){const t=cl(el.textContent);if(!t)return;doc.setFont('helvetica',el.querySelector('.bad-b,.ok-b')||el.className.includes('-b')?'bold':'normal');doc.setFontSize(9);const L=doc.splitTextToSize(t,W-80);room(L.length*11+6);doc.text(L,40,y+8);y+=L.length*11+8;return}
       const body=[...el.rows].map(r=>{const k=r.className;return[...r.cells].map(c=>({content:cl(c.querySelector('input')?.value||c.textContent),colSpan:c.colSpan,styles:{halign:c.classList.contains('num')?'right':'left',fontStyle:/sec|grp|sub|tot/.test(k)?'bold':'normal',cellPadding:{top:3,bottom:3,left:c.classList.contains('ind')?14:4,right:4},fillColor:/sec/.test(k)?[240,240,240]:false}}))});
