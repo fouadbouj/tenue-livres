@@ -971,7 +971,7 @@ async function importAny0(list){
   const last=months[months.length-1];if((C.last||'')<last){C.last=last;saveClient()}
   await pWriting;
   $('pMois').value=months[0];await openPeriod();
-  msg(`${added} transaction(s) ${months.length>1?`réparties sur ${months.length} mois (${moisLbl(months[0])} à ${moisLbl(last)})`:`ajoutée(s) en ${moisLbl(months[0])}`}${dup?`, ${dup} doublon(s) ignoré(s)`:''}.${n?` L'IA a proposé un compte pour ${n} transaction(s).`:''}${iaPanne?' L’IA n’a pas pu proposer de comptes pour l’instant : classez-les, ou relancez « Classer les inconnus avec l’IA » plus tard.':''} Chaque mois est une période : voyez l'onglet Périodes, ou exportez l'exercice d'un coup.`);
+  msg(`${added} transaction(s) ${months.length>1?`réparties sur ${months.length} mois (${moisLbl(months[0])} à ${moisLbl(last)})`:`ajoutée(s) en ${moisLbl(months[0])}`}${dup?`, ${dup} doublon(s) ignoré(s)`:''}.${n?` L'IA a proposé un compte pour ${n} transaction(s).`:''}${iaPanne?' L’IA n’a pas pu proposer de comptes pour l’instant : classez-les, ou relancez « Classer les inconnus avec l’IA » plus tard.':''}`);
 }
 async function addTx(list){
   const {added,dup}=mergeInto(P,list);
@@ -1018,6 +1018,14 @@ async function handle(files){
       const pp=paypalTx(rows,f.name);if(pp){MSTAT={lu:0,added:0,dup:0,cote:0};if(pp.length)await importAny(pp);const m=MSTAT;MSTAT=null;
         if(pp._st){const sx=stmtExercice(pp._st,pp);if(sx)addStmt(sx);saveClient()}audit('Rapport PayPal versé',`${f.name} : ${m.added} ajoutée(s)`);
         msg(`${f.name} (rapport PayPal, en ${pp._dev}) : ${pp.length} ligne(s) — ventes au brut et frais PayPal séparés · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}.${pp._st?' Soldes repris pour la conciliation.':''}${pp._autres.length?` Les lignes en ${pp._autres.join(', ')} servent seulement à décrire les conversions (chaque devise a son propre solde chez PayPal).`:''}`);continue}
+      /* export CSV de la banque (RBC : « Type de compte, Numéro du compte, Date de l'opération… ») : versé directement, comme dans la boîte de dépôt */
+      {const h=(rows[0]||[]).map(norm);if(h.includes('TYPE DE COMPTE')&&h.some(x=>/NUMERO DU COMPTE|ACCOUNT NUMBER/.test(x))){const g=guess(rows);let list=autoMap(g);
+        /* les relevés PDF déjà versés font foi : l'export (dates d'opération, pas d'inscription) ferait double sur leurs périodes */
+        const RS=(C.stmts||[]).filter(x=>x.src===P.src),couv=d=>RS.some(x=>d>=addDays(x.du,-5)&&d<=addDays(x.au,5)),nAv=list.length;list=list.filter(x=>!couv(x.date));const ecart=nAv-list.length;
+        if(!list.length){msg(`${f.name} : ses ${nAv} lignes tombent dans des périodes déjà couvertes par les relevés PDF du compte ${P.src} : rien de versé (l’export ferait double).`);continue}
+        if(list.length){if(/^2/.test(P.src)){const pay=list.filter(x=>/PAYMENT|PAIEMENT|MERCI/.test(norm(x.desc)));if(pay.length&&pay.filter(x=>x.amt<0).length>pay.length/2)list=list.map(x=>({...x,amt:-x.amt}))}
+          MSTAT={lu:0,added:0,dup:0,cote:0};await importAny(list);const m=MSTAT;MSTAT=null;audit('Export bancaire versé',`${f.name} : ${m.added} ajoutée(s), ${m.dup} doublon(s)`);
+          msg(`${f.name} (export ${/^2/.test(P.src)?'de carte':'bancaire'}) : ${list.length} lues · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}. ${ecart?` ${ecart} ligne(s) déjà couvertes par les relevés PDF : écartées.`:''} Sans soldes : la conciliation demande les relevés PDF.`);continue}}}
       queue.push({name:f.name,g:guess(rows)})}
     catch(e){msg(`Lecture impossible de ${f.name} : ${lectureErr(e)}.`,true)}}
   if(queue.length)showMap(queue[0].g,queue.length>1?`${queue[0].name} et ${queue.length-1} autre(s) fichier(s), mêmes colonnes`:queue[0].name);
@@ -1129,7 +1137,7 @@ async function readStatementPdf(f){
   let usdNote='';try{const doc=PDFDOC.get(f);if(doc&&devOf(P.src)!=='USD'){const tc=await(await doc.getPage(1)).getTextContent();const t1=norm(tc.items.map(i=>i.str).join(' '));
     if(/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)|DEVISE : USD/.test(t1)){C.dev={...(C.dev||{}),[P.src]:'USD'};audit('Devise du compte',`${P.src} : USD (relevé en dollars US)`);saveClient();LED=null;usdNote=` Relevé en dollars US : le compte ${P.src} est maintenant en US$ (converti en $ CA au grand livre).`}}}catch(e){}
   const tot=out.reduce((a,x)=>a+x.amt,0),ok=out._st&&tot===out._st.sf-out._st.sd;
-  if(out.length)await importAny(out);else msg(`${f.name} : aucune opération ce mois-ci.`);msg($('msg').textContent+(out._direct?' Relevé lu directement (sans IA) : solde d’ouverture + transactions = solde de clôture, au cent près.':ok?' Lu par l’IA : le total concorde avec les soldes du relevé.':out._st?` Lu par l’IA : ATTENTION, écart de ${fmt(out._st.sf-out._st.sd-tot)} avec les soldes du relevé — une transaction manque ou est mal lue.`:' Lu par l’IA dans le PDF : comparez le total avec le relevé.')+(out._err?.length?` Attention, pages non lues : ${out._err.join(' · ')}.`:''));
+  if(out.length)await importAny(out);else msg(`${f.name} : aucune opération ce mois-ci.`);msg($('msg').textContent+(out._direct?' Relevé lu directement, soldes concordants au cent près.':ok?' Lu par l’IA : le total concorde avec les soldes du relevé.':out._st?` Lu par l’IA : ATTENTION, écart de ${fmt(out._st.sf-out._st.sd-tot)} avec les soldes du relevé — une transaction manque ou est mal lue.`:' Lu par l’IA dans le PDF : comparez le total avec le relevé.')+(out._err?.length?` Attention, pages non lues : ${out._err.join(' · ')}.`:''));
   if(out._st)REPORT.push({nom:f.name,du:out._st.du,au:out._st.au,n:out.length,ok:out._direct||ok,via:out._direct?'lecture directe':'IA'});else REPORT.push({nom:f.name,n:out.length,ok:false,via:'IA'});
   if(out._st){const o=out._st,b=exBornes(),dehors=b&&(o.au<b[0]||o.du>b[1]);if(!(dehors&&(C.stmts||[]).some(x=>x.src===o.src&&x.du===o.du&&x.au===o.au)))C.stmts=(C.stmts||[]).filter(x=>!(x.src===o.src&&x.du===o.du&&x.au===o.au));{const sx=stmtExercice(o,out);if(sx)addStmt(sx)}saveClient();msg($('msg').textContent+' Soldes du relevé repris pour la conciliation.')}
   if(usdNote)msg($('msg').textContent+usdNote);
@@ -1149,7 +1157,7 @@ async function pdfCarte(f){const doc=PDFDOC.get(f);if(!doc)return null;const lig
   const iso=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
   const mt=x=>{const neg=/\(/.test(x)||/-/.test(x);const d=x.replace(/[^\d,.]/g,'');const m=d.match(/^(.*)[,.](\d{2})$/);return m?(neg?-1:1)*+(m[1].replace(/[.,]/g,'')+m[2]):null};
   const solde=re=>{for(const l of lignes){const n=norm(l.t),m=n.match(re);if(m){const a=n.slice(m.index+m[0].length).match(/^[^\d(]{0,30}(\(?-?\d{1,3}(?:[  ]\d{3})*[,.]\d{2}\s?\$?\)?)/);if(a)return mt(a[1])}}return null};
-  const sd=solde(/SOLDE DE COMPTE PRECEDENT|SOLDE PRECEDENT|PREVIOUS (ACCOUNT )?BALANCE/),sf=solde(/SOLDE DE COMPTE TOTAL|NOUVEAU SOLDE|NEW BALANCE/);if(sd==null||sf==null)return null;
+  const sd=solde(/SOLDE DE COMPTE PRECEDENT|SOLDE (DU RELEVE )?PRECEDENT|PREVIOUS (ACCOUNT |STATEMENT )?BALANCE/),sf=solde(/SOLDE DE COMPTE TOTAL|NOUVEAU SOLDE|NEW BALANCE/)??solde(/SOLDE COURANT/);if(sd==null||sf==null)return null;
   const out=[];const RX=/^(\d{2}) ([A-Z]{3,4})\.? (\d{2}) ([A-Z]{3,4})\.? (.+?) (\(?-?[\d  ]{1,12}[,.]\d{2} ?\$?\)?)$/;
   for(const l of lignes){const n=norm(l.g);const m=n.match(RX);if(!m)continue;/* date d'inscription : c'est elle qui place l'opération dans la période du relevé */const mo=moisN(m[4]);if(!mo)continue;const y=mo>mE&&mD>mE?yD:mo>mE?yE-1:yE;const v=mt(m[6]);if(v==null)continue;
     out.push({date:iso(y,mo,+m[3]),desc:m[5].replace(/\s+/g,' ').slice(0,120),amt:-v})}
