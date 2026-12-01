@@ -33,7 +33,6 @@ const DEF_PLAN=`1000 ACTIF
 1205 Provision pour créances douteuses
 1210 Autres comptes à recevoir
 1220 Avances et prêts
-1225 Avances à l'actionnaire
 1250 Impôts sur le revenu à recevoir
 1300 Achats prépayés
 1310 Biens et services non facturés
@@ -88,7 +87,7 @@ const DEF_PLAN=`1000 ACTIF
 2465 Marchandises reçues - non facturées
 2620 Emprunts bancaires
 2630 Hypothèque à payer
-2640 Prêts des propriétaires
+2640 Avances de l'actionnaire
 3000 CAPITAUX PROPRES
 3010 Capital-actions
 3560 Bénéfices non répartis - exercices précédents
@@ -354,7 +353,7 @@ $('clist').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)openClient
 $('newForm').onsubmit=e=>{e.preventDefault();const nom=$('newName').value.trim();if(!nom)return;pdOuvrir(nom)};
 
 /* ---------- plan comptable type : base + modules par secteur, IGRF préassocié ---------- */
-const DEF_GIFI={1020:'1001',1030:'1001',1040:'1007',1050:'1001',1055:'1002',1060:'1002',1065:'1002',1067:'1003',1088:'1007',1100:'1180',1200:'1062',1205:'1063',1210:'1060',1220:'1240',1225:'1301',1250:'1483',1300:'1484',1310:'1480',1320:'1484',1325:'1480',1520:'1121',1530:'1121',1540:'1121',1810:'1918',1820:'1740',1825:'1741',1840:'1742',1845:'1743',1910:'1774',1920:'2012',1930:'2018',2100:'2621',2115:'2624',2120:'2920',2125:'2627',2130:'2680',2133:'2707',2134:'2707',2136:'2701',2140:'2707',2160:'2680',2170:'2624',2180:'2627',2185:'2627',2190:'2627',2200:'2627',2205:'2627',2210:'2627',2212:'2627',2230:'2627',2234:'2620',2235:'2620',2236:'2620',2237:'2620',2238:'2620',2240:'2627',2250:'2627',2260:'2627',2270:'2627',2280:'2627',2310:'2680',2315:'2680',2340:'2680',2345:'2680',2460:'2770',2465:'2620',2620:'3143',2630:'3141',2640:'3261',3010:'3500',3560:'3600',3580:'3700',4200:'8000',4220:'8000',4240:'8000',4420:'8000',4425:'8230',4428:'8230',4440:'8090',4460:'8230',5020:'9131',5030:'8914',5040:'9224',5100:'8450',5120:'8450',5130:'8450',5140:'8450',5190:'8360',5195:'9200',5200:'8320',5220:'8320',5240:'8320',5300:'9275',5410:'9060',5420:'8622',5425:'8622',5430:'8622',5440:'8622',5450:'8622',5455:'8622',5464:'8622',5465:'8622',5466:'8622',5467:'8622',5468:'8622',5470:'8620',5610:'8860',5615:'8520',5620:'8590',5625:'8760',5640:'9275',5645:'8716',5660:'8670',5680:'9990',5685:'8690',5690:'8710',5700:'8811',5705:'8810',5720:'9180',5750:'8231',5760:'8911',5765:'8960',5780:'9225',5784:'8523',5790:'9133',5898:'8716'};
+const DEF_GIFI={1020:'1001',1030:'1001',1040:'1007',1050:'1001',1055:'1002',1060:'1002',1065:'1002',1067:'1003',1088:'1007',1100:'1180',1200:'1062',1205:'1063',1210:'1060',1220:'1240',1250:'1483',1300:'1484',1310:'1480',1320:'1484',1325:'1480',1520:'1121',1530:'1121',1540:'1121',1810:'1918',1820:'1740',1825:'1741',1840:'1742',1845:'1743',1910:'1774',1920:'2012',1930:'2018',2100:'2621',2115:'2624',2120:'2920',2125:'2627',2130:'2680',2133:'2707',2134:'2707',2136:'2701',2140:'2707',2160:'2680',2170:'2624',2180:'2627',2185:'2627',2190:'2627',2200:'2627',2205:'2627',2210:'2627',2212:'2627',2230:'2627',2234:'2620',2235:'2620',2236:'2620',2237:'2620',2238:'2620',2240:'2627',2250:'2627',2260:'2627',2270:'2627',2280:'2627',2310:'2680',2315:'2680',2340:'2680',2345:'2680',2460:'2770',2465:'2620',2620:'3143',2630:'3141',2640:'3261',3010:'3500',3560:'3600',3580:'3700',4200:'8000',4220:'8000',4240:'8000',4420:'8000',4425:'8230',4428:'8230',4440:'8090',4460:'8230',5020:'9131',5030:'8914',5040:'9224',5100:'8450',5120:'8450',5130:'8450',5140:'8450',5190:'8360',5195:'9200',5200:'8320',5220:'8320',5240:'8320',5300:'9275',5410:'9060',5420:'8622',5425:'8622',5430:'8622',5440:'8622',5450:'8622',5455:'8622',5464:'8622',5465:'8622',5466:'8622',5467:'8622',5468:'8622',5470:'8620',5610:'8860',5615:'8520',5620:'8590',5625:'8760',5640:'9275',5645:'8716',5660:'8670',5680:'9990',5685:'8690',5690:'8710',5700:'8811',5705:'8810',5720:'9180',5750:'8231',5760:'8911',5765:'8960',5780:'9225',5784:'8523',5790:'9133',5898:'8716'};
 const SECTEURS={
  general:{nom:'Général (tout type d’entreprise)',c:[]},
  professionnel:{nom:'Professionnels : ingénieurs, architectes, consultants, avocats',c:[['1260','Travaux en cours','1125'],['4035','Débours refacturés aux clients','8000'],['5250','Assurance responsabilité professionnelle','8690'],['5370','Logiciels techniques et licences (CAO, etc.)','9150'],['5612','Cotisations à l’ordre professionnel','8761']]},
@@ -368,17 +367,20 @@ const SECTEURS={
  services:{nom:'Services : entretien, esthétique, coiffure, formation',c:[['4021','Ventes de produits','8000'],['5016','Produits utilisés pour les services','8320'],['5224','Commissions de plateformes de réservation','9273']]},
  autonome:{nom:'Travailleur autonome (entreprise individuelle)',ind:1,c:[['5707','Bureau à domicile','8810']]}};
 function planType(type,{tx,emp,ind},extras=[]){const S=SECTEURS[type]||SECTEURS.general,indiv=ind||S.ind;const L=DEF_PLAN.split('\n').map(l=>{const m=l.match(/^(\S+)\s+(.*)$/);return m?[m[1],m[2]]:null}).filter(Boolean);
-  const out=L.filter(([n])=>!(indiv&&['1225','2160','2640','3010','3560','3580'].includes(n)));
+  const out=L.filter(([n])=>!(indiv&&['2160','2640','3010','3560','3580'].includes(n)));
   const G={};out.forEach(([n])=>{if(DEF_GIFI[n])G[n]=DEF_GIFI[n]});
   if(indiv){out.push(['3110','Mise de fonds du propriétaire'],['3120','Retraits du propriétaire'],['3130','Capital du propriétaire'])}
   [...S.c,...extras].forEach(([n,nm,g])=>{if(out.some(x=>x[0]===n))return;out.push([n,nm]);if(g&&!indiv)G[n]=g});
   if(indiv)Object.keys(G).forEach(k=>delete G[k]);
   out.sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));return{plan:out.map(p=>p.join(' ')).join('\n'),gifi:G}}
 let FICHE=null,PDX=[];
+/* le compte de l'actionnaire au passif : toutes ses entrées et sorties y vont, en plus ou en moins */
+const actPassif=()=>PLAN.find(([n,t])=>/^2/.test(n)&&!isHeader(n,t)&&/AVANCES? (DE|DES|D.UN) (L.)?ACTIONNAIRES?|PRETS? DES PROPRIETAIRES|PRETS? DE L.ACTIONNAIRE|DU A L.ACTIONNAIRE|ACTIONNAIRE/.test(norm(t))&&!/DIVIDENDE/.test(norm(t)))?.[0]||'';
 function iaProfil(){const d=C?.desc||FICHE?.description||'';const f=FICHE||{};const parts=[];if(d)parts.push('Description : '+d);
   if(C?.profil?.type&&SECTEURS[C.profil.type])parts.push('Secteur : '+SECTEURS[C.profil.type].nom);
   const tx=C?.profil?.tx??f.tps_tvq,emp=C?.profil?.emp??f.employeur;if(tx!=null)parts.push('Inscrite TPS/TVQ : '+(tx?'oui':'non'));if(emp!=null)parts.push('Employeur (paie, DAS) : '+(emp?'oui':'non'));if(f.forme)parts.push('Forme : '+f.forme);
   if(C)parts.push('Méthode de comptabilisation : '+METH[methodeEff()]);if(comptesUSD().length)parts.push('Comptes en dollars US : '+comptesUSD().map(a=>a+' '+accName(a)).join(', '));
+  {const a=actPassif();if(a)parts.push(`Actionnaire : toutes ses opérations (argent qu'il dépose ET argent qu'il retire) vont dans ${a} ${accName(a)}, au passif, en plus ou en moins; jamais dans un compte d'actif`)}
   return parts.length?'Profil de l’entreprise — '+parts.join(' · '):''}
 async function chargerFiche(){FICHE=null;chargerFiche.fait=false;try{if(window.tlFiche&&C)FICHE=await window.tlFiche(C.nom)}catch(e){}chargerFiche.fait=true;if(C&&tab==='set')renderSettings();if(C&&tab==='home')renderHome().catch(()=>{})}
 function pdOuvrir(nom){$('pdNom').textContent=nom;$('pdType').innerHTML=Object.entries(SECTEURS).map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join('');$('pdDesc').value='';$('pdOut').innerHTML='';$('pdMsg').textContent='';PDX=[];
@@ -604,6 +606,7 @@ function fillSelects(){
   const SA=srcAccounts();$('pSrc').innerHTML=SA.map(([n,t])=>`<option value="${esc(n)}">${esc(n+' '+t)}</option>`).join('');
   {const pref=SA.find(([n])=>n===C.src)||SA.find(([n,t])=>/COMPTE COURANT|COURANT|CHEQUE/.test(norm(t)))||SA.find(([n,t])=>/BANQUE|ENCAISSE/.test(norm(t)));if(pref)$('pSrc').value=pref[0]}
   $('rA').innerHTML=OPTS;['sTr','sTpsA','sTvqA','sTpsV','sTvqV'].forEach(id=>$(id).innerHTML='<option value="">—</option>'+OPTS);
+  ['fuDe','fuVers'].forEach(id=>{const e=$(id);if(e)e.innerHTML='<option value="">—</option>'+OPTS});
 }
 async function openPeriod(){
   const mois=$('pMois').value,src=$('pSrc').value;if(!mois||!src){P=null;render();return}
@@ -2332,8 +2335,8 @@ function lnkTypeUI(){const d=$('lnkType').value==='dos';$('lnkDosL').hidden=$('l
 $('lnkType').onchange=lnkTypeUI;
 function renderLinks(){const L=C.links||[];$('lnkAcct').innerHTML='<option value="__new">+ Nouveau compte…</option>'+OPTS;
   $('lnkDos').innerHTML=CLIENTS.filter(x=>!x.deleted&&x.id!==C.id).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),'fr')).map(x=>`<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
-  $('lnkPerso').innerHTML='<option value="">— ne pas reconnaître —</option>'+OPTS;{const a=findAcc(/AVANCES? (DE|DES|D.UN) (L.)?ACTIONNAIRE|PRETS? DES PROPRIETAIRES|ACTIONNAIRE/);if(a)$('lnkPerso').value=a}lnkTypeUI();
-  const pick=findAcc(/ACTIONNAIRE|SOCIETE (MERE|APPARENTEE|LIEE)|HOLDING|PORTEFEUILLE/);if(pick)$('lnkAcct').value=pick;
+  $('lnkPerso').innerHTML='<option value="">— ne pas reconnaître —</option>'+OPTS;{const a=actPassif();if(a)$('lnkPerso').value=a}lnkTypeUI();
+  const pick=actPassif()||findAcc(/ACTIONNAIRE|SOCIETE (MERE|APPARENTEE|LIEE)|HOLDING|PORTEFEUILLE/);if(pick)$('lnkAcct').value=pick;
   $('lnkList').innerHTML=L.length?L.map(l=>{const ds=(l.tx||[]).map(x=>x[0]).sort();if(l.dossier){const D=LIENDOS.get(l.dossier);return `<tr><td><strong>${esc(l.nom)}</strong><div class="why">Société liée · autre dossier du cabinet</div></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select>${l.perso?`<div class="why">Comptes personnels : ${esc(l.perso+' '+accName(l.perso))}</div>`:''}</td><td>${D?`${D.tx.length} transaction(s) de ses relevés${lienPer(D.tx)}${D.perso.length?`<br>${D.perso.length} de ses comptes personnels${lienPer(D.perso)}`:'<br><span class="why">aucun compte personnel dans son dossier</span>'}`:'<span class="why">lecture…</span>'}</td><td><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></td></tr>`}
     return `<tr><td><strong>${esc(l.nom)}</strong></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select></td><td>${(l.tx||[]).length?`${(l.tx||[]).length} transactions, ${esc(ds[0])} au ${esc(ds[ds.length-1])}`:'<span class="why">aucun</span>'}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-lf="${esc(l.id)}">Verser des relevés</button><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></div></td></tr>`}).join('')
     :'<tr><td colspan="4" class="empty">Aucun compte lié. Ajoutez la holding ou un compte personnel du propriétaire.</td></tr>'}
@@ -2508,6 +2511,22 @@ $('planBase').onclick=()=>{const cur=parsePlanText($('planTxt').value),have=new 
   const add=parsePlanText(DEF_PLAN).filter(([n,t])=>!have.has(n)&&!names.has(norm(t))&&!isHeader(n,t));const clash=parsePlanText(DEF_PLAN).filter(([n,t])=>have.has(n)&&!names.has(norm(t))&&!isHeader(n,t));
   if(!add.length){$('planMsg').textContent='Rien à ajouter : le plan contient déjà tous les comptes du plan de base.';return}
   $('planTxt').value=$('planTxt').value.replace(/\s*$/,'')+'\n'+add.map(p=>p.join(' ')).join('\n');$('planMsg').textContent=`${add.length} compte(s) ajouté(s) à la liste${clash.length?` (${clash.length} sauté(s) parce que leur numéro est déjà pris)`:''}. Vérifiez, puis cliquez sur Enregistrer le plan.`};
+/* fusionner un compte dans un autre : transactions de tous les mois, écritures, règles, comptes liés; mois des exercices fermés laissés tels quels */
+async function fusionnerCompte(de,vers){if(P&&pTimer)savePerNow();await pWriting;let nT=0,nJ=0,ferm=0;
+  const per=local?Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(C.id+'/')).map(([k,v])=>[k,v]):(await db.collection('clients').doc(C.id).collection('periodes').get()).docs.map(d=>[d.id,d.data()]);
+  for(const[k,doc]of per){const m=doc.mois||String(k).split('/').pop().slice(0,7);let ch=0;(doc.tx||[]).forEach(t=>{if(t.acct===de||t.fraisA===de){if(monthLocked(m)){ferm++;return}if(t.acct===de)t.acct=vers;if(t.fraisA===de)t.fraisA=vers;ch++}});if(!ch)continue;nT+=ch;doc.updated=new Date().toISOString();
+    if(local)LOCAL.periodes[k]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(k).set(doc);
+    if(P&&!P.multi&&P.mois===doc.mois&&P.src===doc.src)P.tx=doc.tx}
+  if(P&&P.multi){P.tx.forEach(t=>{if(t.acct===de&&!monthLocked(t.date.slice(0,7)))t.acct=vers;if(t.fraisA===de&&!monthLocked(t.date.slice(0,7)))t.fraisA=vers})}
+  for(const j of await loadJe()){if(!(j.lines||[]).some(l=>l.a===de))continue;if(monthLocked(j.date.slice(0,7))){ferm++;continue}j.lines.forEach(l=>{if(l.a===de)l.a=vers});const{id,...d}=j;nJ++;
+    if(local)LOCAL.je[C.id+'/'+id]=d;else await(await jeCol()).doc(id).set(d)}
+  (C.rules||[]).forEach(r=>{if(r.a===de)r.a=vers});(C.links||[]).forEach(l=>{if(l.acct===de)l.acct=vers;if(l.perso===de)l.perso=vers});
+  for(const k of['tr','tpsA','tvqA','tpsV','tvqV','src'])if(C[k]===de)C[k]=vers;
+  if(!ferm){C.plan=parsePlanText(C.plan).filter(([n])=>n!==de).map(p=>p.join(' ')).join('\n');if(C.gifi)delete C.gifi[de];setPlan();fillSelects();$('planTxt').value=C.plan}
+  saveClient();LED=null;if(P)render();audit('Comptes fusionnés',`${de} → ${vers} : ${nT} transaction(s), ${nJ} écriture(s)${ferm?`, ${ferm} laissée(s) (exercice fermé)`:''}`);return{nT,nJ,ferm}}
+$('fuGo').onclick=e=>{const de=$('fuDe').value,vers=$('fuVers').value;if(!de||!vers||de===vers){$('fuMsg').textContent='Choisissez deux comptes différents.';return}
+  confirm2(e.currentTarget,'',async()=>{$('fuMsg').textContent='Fusion en cours…';try{const r=await fusionnerCompte(de,vers);
+    $('fuMsg').textContent=`${r.nT} transaction(s) et ${r.nJ} écriture(s) passées de ${de} à ${vers}.`+(r.ferm?` ${r.ferm} dans un exercice fermé laissées telles quelles : le compte ${de} reste au plan.`:` Le compte ${de} est retiré du plan.`)}catch(x){$('fuMsg').textContent='La fusion n’a pas pu se faire : '+(x.message||x)}})};
 $('planSave').onclick=()=>{const before=PLAN.map(p=>p[0]);C.plan=$('planTxt').value;
   if(planFromFile)C.sage=parsePlanText(C.plan).map(p=>p[0]);else if(!Array.isArray(C.sage))C.sage=before;planFromFile=false;const sp=detectSpecial({...C,tr:'',tpsA:'',tvqA:'',tpsV:'',tvqV:''});
   for(const k of Object.keys(sp))if(sp[k])C[k]=sp[k];setPlan();fillSelects();if(!srcAccounts().some(p=>p[0]===C.src)||/CAISSE/.test(norm(accName(C.src))))C.src=banqueDef();$('pSrc').value=C.src;

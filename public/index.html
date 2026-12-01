@@ -539,6 +539,10 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <textarea id="planTxt" spellcheck="false"></textarea>
       <div class="row" style="margin-top:8px"><button class="pri" id="planSave">Enregistrer le plan</button><button id="planBase">Ajouter les comptes manquants du plan de base</button><span class="msg" id="planMsg"></span></div>
     </details>
+    <details class="panel fold"><summary><span><strong>Fusionner deux comptes</strong><small>Tout ce qui est dans un compte passe dans l’autre, puis le premier est retiré du plan</small></span></summary>
+      <div class="row" style="margin-top:12px;align-items:flex-end;gap:8px"><label class="f">Compte à vider<select id="fuDe"></select></label><label class="f">Vers le compte<select id="fuVers"></select></label><button id="fuGo">Fusionner</button></div>
+      <p class="msg" id="fuMsg"></p>
+    </details>
   </section>
 
   <!-- Règles -->
@@ -879,7 +883,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="6539f7cbcc"</script>
+<script>window.APP_VERSION="d2d9254951"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
