@@ -3243,7 +3243,13 @@ let lnkTarget=null;
 $('lnkList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.lf){lnkTarget=b.dataset.lf;$('lnkFile').click();return}
   if(b.dataset.del?.startsWith('lnk-'))confirm2(b,'',()=>{const id=b.dataset.del.slice(4);C.links=C.links.filter(l=>l.id!==id);saveClient();renderLinks()})});
-$('lnkList').addEventListener('change',e=>{const id=e.target.dataset.la;if(!id)return;const l=C.links.find(x=>x.id===id);if(l){l.acct=e.target.value;saveClient()}});
+/* changer le compte d'un lien déplace aussi les virements déjà reconnus par ce lien */
+async function lienDeplacer(l,de,vers){if(P&&pTimer)savePerNow();await pWriting;let n=0;const mien=t=>t.acct===de&&(String(t.why||'').startsWith('Apparié : '+l.nom)||String(t.why||'').includes('('+l.nom+')'))&&!monthLocked(t.date.slice(0,7));
+  const per=local?Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(C.id+'/')):(await db.collection('clients').doc(C.id).collection('periodes').get()).docs.map(d=>[d.id,d.data()]);
+  for(const[k,doc]of per){const T=(P&&!P.multi&&P.mois===doc.mois&&P.src===doc.src)?P.tx:doc.tx||[];let c=0;T.forEach(t=>{if(mien(t)){t.acct=vers;c++}});if(!c)continue;n+=c;doc.tx=T;doc.updated=new Date().toISOString();if(local)LOCAL.periodes[k]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(k).set(doc)}
+  if(P&&P.multi)P.tx.forEach(t=>{if(mien(t))t.acct=vers});LED=null;if(P)render();return n}
+$('lnkList').addEventListener('change',async e=>{const id=e.target.dataset.la;if(!id)return;const l=C.links.find(x=>x.id===id);if(!l)return;const de=l.acct,vers=e.target.value;l.acct=vers;saveClient();
+  if(de&&de!==vers){const n=await lienDeplacer(l,de,vers);if(n){$('lnkMsg').textContent=`${n} virement(s) reconnu(s) par ${l.nom} déplacé(s) de ${de} à ${vers}.`;audit('Compte lié',`${l.nom} : ${de} → ${vers}, ${n} virement(s) déplacé(s)`)}}});
 function autoMap(g){const res=[];for(const r of g.body){const date=toISO(r[g.date]||'',g.order);if(!date)continue;let c;
   if(g.amt>=0)c=toCents(r[g.amt]);else{const o=toCents(r[g.out]),i=toCents(r[g.inn]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
   if(!c)continue;res.push({date,desc:[r[g.desc]].filter(Boolean).join(' '),amt:c})}return res}
