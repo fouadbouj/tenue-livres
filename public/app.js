@@ -1975,6 +1975,8 @@ $('repOut').addEventListener('click',e=>{const g=e.target.closest('[data-gl]');i
     filter='all';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));$('q').value=desc;openPeriod()}});
 function repRows(){return[...$('repOut').querySelectorAll('tr')].map(r=>[...r.cells].map(c=>c.textContent.trim()))}
 const REPN={bs:'Bilan',is:'Etat des resultats',mo:'Resultats par mois',tb:'Balance de verification',gl:'Grand livre',jr:'Journal general',tx:'TPS-TVQ',ap:'Comptes fournisseurs',ar:'Comptes clients',gifi:'IGRF'};
+/* texte d'une cellule pour le PDF : sans le détail déroulant (liste des transactions d'un fournisseur) ni ce qui est caché à l'écran */
+const celTxt=c=>{const k=c.cloneNode(true);k.querySelectorAll('details>:not(summary),[hidden],button,.noprint').forEach(x=>x.remove());return k.textContent};
 async function repPdfBytes(){
   {if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
     const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'pt',format:'letter',orientation:REP==='mo'?'landscape':'portrait'});const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
@@ -1984,7 +1986,7 @@ async function repPdfBytes(){
     $('repOut').querySelectorAll('h2, table.rep, p').forEach(el=>{if(el.tagName!=='TABLE'&&el.closest('table'))return;{const ro=$('repOut'),pa=el.closest('.panel,details');if(pa&&pa!==ro&&ro.contains(pa))return}
       if(el.tagName==='H2'){room(30);doc.setFont('helvetica','bold');doc.setFontSize(12.5);doc.text(cl(el.textContent),40,y);y+=12;return}
       if(el.tagName==='P'){const t=cl(el.textContent);if(!t)return;doc.setFont('helvetica',el.querySelector('.bad-b,.ok-b')||el.className.includes('-b')?'bold':'normal');doc.setFontSize(9);const L=doc.splitTextToSize(t,W-80);room(L.length*11+6);doc.text(L,40,y+8);y+=L.length*11+8;return}
-      const body=[...el.rows].map(r=>{const k=r.className;return[...r.cells].map(c=>({content:cl(c.querySelector('input')?.value||c.textContent),colSpan:c.colSpan,styles:{halign:c.classList.contains('num')?'right':'left',fontStyle:/sec|grp|sub|tot/.test(k)?'bold':'normal',cellPadding:{top:3,bottom:3,left:c.classList.contains('ind')?14:4,right:4},fillColor:/sec/.test(k)?[240,240,240]:false}}))});
+      const body=[...el.rows].map(r=>{const k=r.className;return[...r.cells].map(c=>({content:cl(c.querySelector('input')?.value||celTxt(c)),colSpan:c.colSpan,styles:{halign:c.classList.contains('num')?'right':'left',...(c.classList.contains('num')?{cellWidth:'wrap'}:{}),fontStyle:/sec|grp|sub|tot/.test(k)?'bold':'normal',cellPadding:{top:3,bottom:3,left:c.classList.contains('ind')?14:4,right:4},fillColor:/sec/.test(k)?[240,240,240]:false}}))});
       doc.autoTable({startY:y,body,theme:'plain',margin:{left:40,right:40},styles:{fontSize:REP==='mo'?6.5:8.5,textColor:20},
         didDrawCell:d=>{const k=el.rows[d.row.index]?.className||'';if(/tot/.test(k)){doc.setDrawColor(0);doc.setLineWidth(.8);doc.line(d.cell.x,d.cell.y,d.cell.x+d.cell.width,d.cell.y);doc.line(d.cell.x,d.cell.y+d.cell.height-1,d.cell.x+d.cell.width,d.cell.y+d.cell.height-1);doc.line(d.cell.x,d.cell.y+d.cell.height+1,d.cell.x+d.cell.width,d.cell.y+d.cell.height+1)}else if(/sub/.test(k)){doc.setDrawColor(0);doc.setLineWidth(.5);doc.line(d.cell.x,d.cell.y,d.cell.x+d.cell.width,d.cell.y)}}});
       y=doc.lastAutoTable.finalY+14});
