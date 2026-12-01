@@ -2276,15 +2276,22 @@ async function lienCharger(force){const L=(C?.links||[]).filter(l=>l.dossier);le
       per.forEach(p=>(p.tx||[]).forEach(t=>{if(!t.mirror&&(/^[123]/.test(String(t.acct||''))||t.st==='transit'))tx.push([t.date,t.amt,t.desc])}))}catch(e){}
     (o?.links||[]).filter(x=>!x.dossier).forEach(x=>(x.tx||[]).forEach(([d,a,ds])=>perso.push([d,a,`${x.nom} · ${ds||''}`])));
     LIENDOS.set(l.dossier,{nom:o?.nom||'Dossier lié',tx,perso});n++}return n}
+const lienPer=T=>{const d=T.map(x=>x[0]).sort();return d.length?` (${d[0]} au ${d[d.length-1]})`:''};
+/* mots qui identifient une société liée dans un libellé bancaire (« Virement reçu DR FIROOZI INC. ») */
+const lienMots=nom=>norm(nom||'').split(/[^A-Z0-9]+/).filter(w=>w.length>=4&&!/^(INC|INCORPOREE|LTEE|LIMITEE|CORP|COMPAGNIE|SOCIETE|GROUPE|ENTREPRISES?|SERVICES?|GESTION|HOLDINGS?|INVESTISSEMENTS?)$/.test(w));
 function matchLinks(txs){const pool=[];(C.links||[]).forEach(l=>{if(l.dossier){const D=LIENDOS.get(l.dossier);if(!D)return;D.tx.forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}));
       if(l.perso)D.perso.forEach(([d,a,ds])=>pool.push({l:{...l,nom:ds.split(' · ')[0]+' ('+D.nom+')',acct:l.perso},d,a,ds,used:false}));return}
     (l.tx||[]).forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}))});
-  if(!pool.length)return{n:0,by:{}};
+
   const take=(t,strict)=>{const c=pool.filter(p=>!p.used&&p.a===-t.amt&&dd(p.d,t.date)<=5&&(!strict||p.l.acct===t.acct)).sort((x,y)=>dd(x.d,t.date)-dd(y.d,t.date))[0];if(c)c.used=true;return c};
   txs.filter(t=>t.st==='apparie').forEach(t=>take(t,true));
   let n=0;const by={};
   [...txs].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{if(t.st==='manuel'||t.st==='apparie'||t.st==='suggere')return;if(!(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)))return;
     const c=take(t,false);if(!c||!c.l.acct)return;Object.assign(t,{acct:c.l.acct,tax:false,st:'apparie',unk:false,why:`Apparié : ${c.l.nom}, ${c.ds?c.ds.slice(0,40)+', ':''}${c.d}`});n++;by[c.l.nom]=(by[c.l.nom]||0)+Math.abs(t.amt)});
+  /* sans pendant dans les relevés de l'autre dossier (mois pas encore versé là-bas) : le nom de la société liée dans le libellé suffit */
+  txs.forEach(t=>{if(!(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)))return;const d=norm(t.desc||'');
+    const l=(C.links||[]).find(l=>l.dossier&&l.acct&&(m=>m.length&&m.every(w=>new RegExp('\\b'+w+'\\b').test(d)))(lienMots(l.nom)));if(!l)return;
+    Object.assign(t,{acct:l.acct,tax:false,st:'auto',unk:false,why:`Nom de la société liée (${l.nom}) dans le libellé`});n++;by[l.nom]=(by[l.nom]||0)+Math.abs(t.amt)});
   return{n,by}}
 function autoMatch(){if(!P)return 0;const ni=matchInvoices(P.tx);if(ni)msg(($('msg').textContent+` ${ni} paiement(s) de facture apparié(s).`).trim());if(!(C.links||[]).length)return ni;const r=matchLinks(P.tx);
   if(r.n)msg(($('msg').textContent+` ${r.n} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.').trim());return r.n+ni}
@@ -2294,7 +2301,7 @@ function renderLinks(){const L=C.links||[];$('lnkAcct').innerHTML='<option value
   $('lnkDos').innerHTML=CLIENTS.filter(x=>!x.deleted&&x.id!==C.id).sort((a,b)=>String(a.nom).localeCompare(String(b.nom),'fr')).map(x=>`<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
   $('lnkPerso').innerHTML='<option value="">— ne pas reconnaître —</option>'+OPTS;{const a=findAcc(/AVANCES? (DE|DES|D.UN) (L.)?ACTIONNAIRE|PRETS? DES PROPRIETAIRES|ACTIONNAIRE/);if(a)$('lnkPerso').value=a}lnkTypeUI();
   const pick=findAcc(/ACTIONNAIRE|SOCIETE (MERE|APPARENTEE|LIEE)|HOLDING|PORTEFEUILLE/);if(pick)$('lnkAcct').value=pick;
-  $('lnkList').innerHTML=L.length?L.map(l=>{const ds=(l.tx||[]).map(x=>x[0]).sort();if(l.dossier){const D=LIENDOS.get(l.dossier);return `<tr><td><strong>${esc(l.nom)}</strong><div class="why">Société liée · autre dossier du cabinet</div></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select>${l.perso?`<div class="why">Comptes personnels : ${esc(l.perso+' '+accName(l.perso))}</div>`:''}</td><td>${D?`${D.tx.length} transaction(s) de ses relevés${D.perso.length?`, ${D.perso.length} de ses comptes personnels`:''}`:'<span class="why">lecture…</span>'}</td><td><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></td></tr>`}
+  $('lnkList').innerHTML=L.length?L.map(l=>{const ds=(l.tx||[]).map(x=>x[0]).sort();if(l.dossier){const D=LIENDOS.get(l.dossier);return `<tr><td><strong>${esc(l.nom)}</strong><div class="why">Société liée · autre dossier du cabinet</div></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select>${l.perso?`<div class="why">Comptes personnels : ${esc(l.perso+' '+accName(l.perso))}</div>`:''}</td><td>${D?`${D.tx.length} transaction(s) de ses relevés${lienPer(D.tx)}${D.perso.length?`<br>${D.perso.length} de ses comptes personnels${lienPer(D.perso)}`:'<br><span class="why">aucun compte personnel dans son dossier</span>'}`:'<span class="why">lecture…</span>'}</td><td><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></td></tr>`}
     return `<tr><td><strong>${esc(l.nom)}</strong></td><td><select data-la="${esc(l.id)}" aria-label="Compte">${OPTS.replace(`value="${esc(l.acct)}"`,`value="${esc(l.acct)}" selected`)}</select></td><td>${(l.tx||[]).length?`${(l.tx||[]).length} transactions, ${esc(ds[0])} au ${esc(ds[ds.length-1])}`:'<span class="why">aucun</span>'}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-lf="${esc(l.id)}">Verser des relevés</button><button class="sm danger" data-del="lnk-${esc(l.id)}">Retirer</button></div></td></tr>`}).join('')
     :'<tr><td colspan="4" class="empty">Aucun compte lié. Ajoutez la holding ou un compte personnel du propriétaire.</td></tr>'}
 $('lnkAcct').onchange=()=>{if($('lnkAcct').value==='__new')newAccount(null,no=>{renderLinks();if(no)$('lnkAcct').value=no})};
