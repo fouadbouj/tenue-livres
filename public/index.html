@@ -94,6 +94,8 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 .status{font-size:13px;color:var(--mute)}
 .chk{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
 .chk li>div:last-child:not(:first-child){flex-shrink:0}.chk li>div:last-child:not(:first-child) button{white-space:nowrap}
+.cbx{position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(20,30,50,.16);max-height:300px;overflow:auto;margin-top:4px;padding:4px}
+.cbx button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:9px 10px;font:inherit;color:inherit;cursor:pointer}.cbx button:hover,.cbx button.on{background:#eef3fb}.cbx .nouv{color:#1d4e9e;font-weight:600;border-top:1px solid var(--line);border-radius:0 0 7px 7px}.cbx small{color:#778;margin-left:6px}
 .chk li{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:inset 4px 0 var(--mute)}
 .chk li.haut{box-shadow:inset 4px 0 var(--claret)}.chk li.moyen{box-shadow:inset 4px 0 var(--gold)}.chk li.bas{box-shadow:inset 4px 0 var(--teal)}
 .chk strong{display:block;font-size:15px}.chk span{font-size:14px;color:var(--mute)}
@@ -575,7 +577,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <form id="invForm" hidden class="panel" style="background:var(--bg)">
         <div class="cols">
           <label class="f">Type<select id="ifType"><option value="achat">Achat</option><option value="vente">Vente</option></select></label>
-          <label class="f">Fournisseur / client<input id="ifTiers" list="tiersDL" autocomplete="off" required><datalist id="tiersDL"></datalist></label>
+          <label class="f" style="position:relative">Fournisseur / client<input id="ifTiers" autocomplete="off" required placeholder="" style="padding-right:34px;cursor:pointer"><span aria-hidden="true" style="position:absolute;right:12px;bottom:11px;pointer-events:none;color:#667">▾</span><div id="tiersDL" class="cbx" role="listbox" hidden></div></label>
           <label class="f">Numéro<input id="ifNo"></label>
           <label class="f">Date<input type="date" id="ifDate" required></label>
           <label class="f">Échéance<input type="date" id="ifEch"></label>
@@ -877,7 +879,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="360c31f2ed"</script>
+<script>window.APP_VERSION="4a8f958198"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>

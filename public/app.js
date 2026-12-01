@@ -1491,7 +1491,21 @@ let TIED=null;
 function renderTiers(){const L=[...(C.tiers||[])].sort((a,b)=>a.type.localeCompare(b.type)||a.nom.localeCompare(b.nom,'fr'));$('tiSub').textContent=L.length?`${L.filter(x=>x.type==='achat').length} fournisseur(s), ${L.filter(x=>x.type==='vente').length} client(s)`:'Nom, compte par défaut et taxes : remplis automatiquement dans les factures';
   $('tiList').innerHTML=L.length?`<tr class="grp"><td>Nom</td><td>Type</td><td>Compte par défaut</td><td>Taxes</td><td>Devise</td><td></td></tr>`+L.map(x=>`<tr><td><strong>${esc(x.nom)}</strong>${x.adr?`<div class="why">${esc(x.adr)}</div>`:''}</td><td>${x.type==='achat'?'Fournisseur':'Client'}</td><td>${x.acct?esc(x.acct+' '+accName(x.acct)):'—'}</td><td>${TXL[x.taxe]||''}</td><td>${esc(x.dev||'CAD')}</td>
     <td style="white-space:nowrap;text-align:right"><button class="sm" data-tie="${esc(x.id)}" title="Modifier">✏️</button> <button class="sm" data-tid="${esc(x.id)}" title="Retirer">✕</button></td></tr>`).join(''):'<tr><td class="empty">Aucun fournisseur ni client. Ils s’ajoutent aussi tout seuls quand vous enregistrez une facture.</td></tr>';
-  $('tiersDL').innerHTML=(C.tiers||[]).filter(x=>x.type===$('ifType').value).map(x=>`<option value="${esc(x.nom)}">`).join('')}
+  cbxRender()}
+/* liste déroulante des fournisseurs / clients : s'ouvre au clic n'importe où dans le champ, filtre en tapant, et propose d'ajouter le nom tapé */
+function cbxRender(){const box=$('tiersDL'),q=norm($('ifTiers').value||''),ty=$('ifType').value,mot=ty==='vente'?'client':'fournisseur';
+  const L=(C.tiers||[]).filter(x=>x.type===ty&&(!q||norm(x.nom).includes(q))).sort((a,b)=>a.nom.localeCompare(b.nom,'fr')).slice(0,80),exact=L.some(x=>norm(x.nom)===q);
+  box.innerHTML=L.map(x=>`<button type="button" data-cb="${esc(x.nom)}">${esc(x.nom)}${x.acct?`<small>${esc(x.acct)} ${esc(accName(x.acct)||'')}</small>`:''}</button>`).join('')+
+    ($('ifTiers').value.trim()&&!exact?`<button type="button" class="nouv" data-cbn="1">+ Ajouter « ${esc($('ifTiers').value.trim())} » comme nouveau ${mot}</button>`:(!L.length?`<div class="note" style="padding:8px 10px">Tapez le nom d’un nouveau ${mot}.</div>`:''))}
+{const inp=$('ifTiers'),box=$('tiersDL'),ouvrir=()=>{cbxRender();box.hidden=false},fermer=()=>setTimeout(()=>{box.hidden=true},150);
+  inp.addEventListener('focus',ouvrir);inp.addEventListener('click',ouvrir);inp.addEventListener('input',ouvrir);inp.addEventListener('blur',fermer);
+  inp.addEventListener('keydown',e=>{const B=[...box.querySelectorAll('button')];if(!B.length)return;let k=B.findIndex(b=>b.classList.contains('on'));
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(box.hidden)ouvrir();B[k]?.classList.remove('on');k=e.key==='ArrowDown'?Math.min(B.length-1,k+1):Math.max(0,k-1);B[k].classList.add('on');B[k].scrollIntoView({block:'nearest'})}
+    else if(e.key==='Enter'&&k>=0&&!box.hidden){e.preventDefault();B[k].dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))}else if(e.key==='Escape')box.hidden=true});
+  box.addEventListener('mousedown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();
+    if(b.dataset.cbn){const nom=inp.value.trim().slice(0,100),ty=$('ifType').value;if(nom&&!tiersDe(nom,ty)){C.tiers=[...(C.tiers||[]),{id:'t'+Date.now().toString(36),nom,type:ty,acct:$('ifAcct').value||'',taxe:$('ifTx').value||'incl',mots:nom,adr:'',dev:'CAD'}];saveClient();audit(ty==='vente'?'Client ajouté':'Fournisseur ajouté',nom);renderTiers?.()}
+      $('ifErr').textContent=`✓ ${nom} ajouté à la liste des ${ty==='vente'?'clients':'fournisseurs'}.`}
+    else inp.value=b.dataset.cb;box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}))})}
 function tiForm(x){TIED=x?.id||null;$('tiForm').hidden=false;$('tiAdd').hidden=true;$('tiAcct').innerHTML='<option value="">—</option>'+OPTS;$('tiNom').value=x?.nom||'';$('tiType').value=x?.type||$('invType').value;$('tiAcct').value=x?.acct||'';
   $('tiTx').value=x?.taxe||(C.profil?.tx===false?'exo':'sus');$('tiMots').value=x?.mots||'';$('tiAdr').value=x?.adr||'';$('tiDev').value=x?.dev||'CAD';$('tiNom').focus()}
 const tiFermer=()=>{TIED=null;$('tiForm').hidden=true;$('tiAdd').hidden=false};
