@@ -2292,13 +2292,15 @@ async function lienCharger(force){const L=(C?.links||[]).filter(l=>l.dossier);le
     LIENDOS.set(l.dossier,{nom:o?.nom||'Dossier lié',tx,perso});n++}return n}
 const lienPer=T=>{const d=T.map(x=>x[0]).sort();return d.length?` (${d[0]} au ${d[d.length-1]})`:''};
 /* mots qui identifient une société liée dans un libellé bancaire (« Virement reçu DR FIROOZI INC. ») */
+/* nom complet de la société liée (« DR FIROOZI » pour Dr Firoozi Inc.) : tous ses mots, pour ne pas confondre avec l'actionnaire (« FARAZ FIROOZI ») */
+const lienNom=nom=>norm(nom||'').split(/[^A-Z0-9]+/).filter(w=>w.length>=2&&!/^(INC|LTEE|LIMITEE|CORP|LTD|CIE)$/.test(w));
 const lienMots=nom=>norm(nom||'').split(/[^A-Z0-9]+/).filter(w=>w.length>=4&&!/^(INC|INCORPOREE|LTEE|LIMITEE|CORP|COMPAGNIE|SOCIETE|GROUPE|ENTREPRISES?|SERVICES?|GESTION|HOLDINGS?|INVESTISSEMENTS?)$/.test(w));
 /* toutes les opérations des comptes liés, chacune utilisable une seule fois */
 /* dans un compte personnel, seuls les virements, dépôts et retraits peuvent être le pendant d'un virement de la société
    (pas un paiement de carte ou de facture du même montant), et pas un virement reçu de la société liée elle-même */
 const lienVir=ds=>/VIR|TRANSF|INTERAC|DEPOT|RETRAIT|\bBM\b|CHEQUE|\bCHQ|\bTRF/.test(norm(String(ds).split(' · ').pop()));
 function lienPool(){const pool=[];(C.links||[]).forEach(l=>{if(l.dossier){const D=LIENDOS.get(l.dossier);if(!D)return;D.tx.forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false,hold:1e9}));
-      const autre=lienMots(D.nom),deAutre=ds=>autre.length&&autre.every(w=>new RegExp('\\b'+w+'\\b').test(norm(ds)));
+      const autre=lienNom(D.nom),deAutre=ds=>autre.length&&autre.every(w=>new RegExp('\\b'+w+'\\b').test(norm(ds)));
       if(l.perso)D.perso.forEach(([d,a,ds])=>{if(lienVir(ds)&&!deAutre(ds))pool.push({l:{...l,nom:ds.split(' · ')[0]+' ('+D.nom+')',acct:l.perso},d,a,ds,used:false,hold:1e9})});return}
     (l.tx||[]).forEach(([d,a,ds])=>{if(lienVir(ds))pool.push({l,d,a,ds,used:false,hold:1e9})})});return pool}
 const lienK=p=>p.d+'|'+p.a+'|'+p.ds,lienId=t=>t.date+'|'+t.amt+'|'+t.desc,lienAuto=t=>t.st==='apparie'&&!t.pair&&!t.mirror&&/^Apparié : /.test(t.why||'');
@@ -2324,7 +2326,7 @@ function matchLinks(txs){const pool=lienPool();
   let rendus=0;avant.forEach((v,t)=>{if(t.st==='transit'){Object.assign(t,{why:'Son pendant a été pris par un virement plus proche en date : à classer',unk:false});delete t.lien;rendus++}});
   /* sans pendant dans les relevés de l'autre dossier (mois pas encore versé là-bas) : le nom de la société liée dans le libellé suffit */
   txs.forEach(t=>{if(t.nolien||!(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)))return;const d=norm(t.desc||'');
-    const l=(C.links||[]).find(l=>l.dossier&&l.acct&&(m=>m.length&&m.every(w=>new RegExp('\\b'+w+'\\b').test(d)))(lienMots(l.nom)));if(!l)return;
+    const l=(C.links||[]).find(l=>l.dossier&&l.acct&&(m=>m.length&&m.every(w=>new RegExp('\\b'+w+'\\b').test(d)))(lienNom(l.nom)));if(!l)return;
     Object.assign(t,{acct:l.acct,tax:false,st:'auto',unk:false,why:`Nom de la société liée (${l.nom}) dans le libellé`});n++;by[l.nom]=(by[l.nom]||0)+Math.abs(t.amt)});
   LIENUSE=LIENUSE.filter(u=>!ici.has(u.id)).concat(txs.filter(t=>lienAuto(t)&&t.lien).map(t=>({id:lienId(t),k:t.lien})));
   return{n:n+rendus,by,rendus}}
