@@ -127,7 +127,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);c
 .side .back{background:none;border:0;color:var(--mute);text-align:left;padding:4px 8px;min-height:32px;font-size:14px;font-weight:500;justify-content:flex-start}
 .side .back:hover{color:var(--ink);background:var(--soft)}
 .who{padding:4px 8px}.who strong{display:block;font-size:18px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}.who span{display:block;font-size:12.5px;color:var(--mute);margin-top:3px}
-.side .exsel{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:4px 8px 0;font-size:12px}.side .exsel select{min-height:36px;font-size:14px;width:100%}
+.side .exsel{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:4px 8px 0;font-size:12px}.side .exsel select{min-height:36px;font-size:12px;width:100%;padding-left:6px;padding-right:20px;letter-spacing:-.1px}
 .side #exPill{align-self:flex-start;margin:0 8px}
 .snav{display:flex;flex-direction:column;gap:2px;margin-top:4px}
 .snav .sg{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:14px 10px 4px;font-weight:600}
@@ -233,7 +233,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   </div>
   <details class="panel fold">
     <summary><span><strong>Transférer ou restaurer des dossiers (avancé)</strong><small>Pour la sauvegarde régulière, utilisez Gestion du cabinet › Sauvegarde</small></span></summary>
-    <p class="note"><strong>Votre sauvegarde officielle est dans <a href="centre.html">Gestion du cabinet › Sauvegarde</a></strong> : un seul fichier protégé par mot de passe avec tout le cabinet (clients, comptabilité, pièces jointes), avec un rappel mensuel. Cet outil-ci sert seulement à transférer des dossiers comptables d’un environnement à un autre, ou à restaurer des dossiers à partir du fichier « comptabilite-dossiers.json » de la sauvegarde. L’import ajoute ou remplace les dossiers du fichier.</p>
+    <p class="note">Pour transférer ou restaurer des dossiers comptables. La sauvegarde complète du cabinet est dans <a href="centre.html">Gestion du cabinet › Sauvegarde</a>.</p>
     <div class="row"><button id="bkExp">Exporter les dossiers (JSON)</button><label class="f">Importer ou restaurer des dossiers (JSON)<input type="file" id="bkImp" accept=".json"></label><span class="msg" id="bkMsg"></span></div>
   </details>
 </div>
@@ -277,7 +277,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tHome">
     <p class="note" id="hMeth" style="margin:0 0 10px"></p><div class="kpis" id="hKpi"></div>
     <div class="panel" id="bxPanel"><h2 style="margin-top:0">Boîte de dépôt</h2>
-      <div class="drop" id="bxDrop"><div><strong>Déposez tout le paquet du client</strong><div class="note">Un ZIP ou plusieurs fichiers, en vrac : relevés de banque et de cartes (PDF ou CSV), rapports PayPal, états financiers de l’an dernier, exports de la boutique… Chaque document est reconnu et rattaché à son compte; vous confirmez avant que rien ne soit versé.</div></div>
+      <div class="drop" id="bxDrop"><div><strong>Déposez tout le paquet du client</strong><div class="note">Relevés, PayPal, états financiers de l’an dernier… en vrac ou en ZIP. Vous confirmez avant que rien ne soit versé.</div></div>
         <input type="file" id="bxFile" multiple accept=".zip,.pdf,.csv,.xlsx,.xls,.txt" aria-label="Choisir les documents du client"></div>
       <div id="bxOut"></div></div>
     <div class="hgrid">
@@ -305,7 +305,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <label class="f" id="lFrom" hidden>Du mois<input type="month" id="rFrom"></label>
           <label class="f" id="lTo" hidden>Au mois<input type="month" id="rTo"></label>
           <label class="f">Compte du relevé<select id="pSrc"></select></label>
-          <button id="pOpen">Ouvrir la période</button>
+          <button id="pOpen" hidden>Ouvrir la période</button>
           
         </div>
       </div>
@@ -378,7 +378,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
     <details class="panel fold" id="chatPanel">
       <summary><span><strong>Assistant IA</strong><small>Expliquez ce qu’elle ne peut pas deviner : propriétaire, employés, sous-traitants, virements</small></span></summary>
-      <p class="note">Dites-lui ce qu'elle ne peut pas deviner, par exemple : « Le propriétaire est Faraz, ses virements vont en avance à l'actionnaire. Marie Roy et Luc Bédard sont sous-traitants. » Elle propose des règles, vous les approuvez, et elles servent pour tous les mois de ce client.</p>
+      <p class="note">Ex. : « Marie Roy et Luc Bédard sont sous-traitants. » L’IA propose des règles; vous les approuvez.</p>
       <div class="chatlog" id="chatLog"></div>
       <form id="chatForm" class="row" style="align-items:flex-end">
         <textarea id="chatIn" style="min-height:60px;flex:1" placeholder="Écrivez à l'IA…" aria-label="Message à l'IA"></textarea>
@@ -447,7 +447,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel" id="arcPanel">
       <h2>Archive du dossier en PDF</h2>
-      <p class="note">Un fichier ZIP avec, pour chaque exercice : bilan, état des résultats, balance de vérification, grand livre, journal général, rapports de TPS/TVQ, DAS, comptes clients et fournisseurs, et le dossier de mission (états financiers, lettre, déclaration, feuilles de travail) s’il y a lieu. À faire à la fermeture de chaque exercice, ou pour remettre le dossier au nouveau comptable d’un client qui part.</p>
+      <p class="note">Un ZIP avec tous les rapports de chaque exercice et le dossier de mission. À faire à la fermeture d’un exercice ou quand un client part.</p>
       <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Exercice<select id="arcEx"></select></label>
         <label class="f">Mot de passe (facultatif)<input type="password" id="arcPw" autocomplete="new-password"></label>
@@ -555,7 +555,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel">
       <h2>Règles de base</h2>
-      <p class="note">Fournisseurs connus, associés au compte du plan dont le nom correspond (Carburant, Électricité…). Les virements Interac, dépôts, retraits et chèques sans nom connu vont toujours au compte transitoire.</p>
+      <p class="note">Fournisseurs connus, envoyés au compte du plan qui porte ce nom (Carburant, Électricité…).</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Motif</th><th>Compte trouvé</th><th>Taxes</th></tr></thead><tbody id="baseRules"></tbody></table></div>
     </div>
   </section>
@@ -564,7 +564,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tInv" hidden>
     <div class="panel">
       <div class="row" style="justify-content:space-between;align-items:flex-end">
-        <h2 style="margin:0">Factures (comptabilité d'exercice)</h2>
+        <h2 style="margin:0">Factures</h2>
         <div class="row" style="align-items:flex-end">
           <label class="f">Type<select id="invType"><option value="achat">Achats (fournisseurs)</option><option value="vente">Ventes (clients)</option></select></label>
           <button id="invNew" class="sm">Nouvelle facture</button>
@@ -594,7 +594,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <div class="tabs" role="group" aria-label="Filtre factures"><button data-if="ouv" aria-pressed="true">Ouvertes</button><button data-if="pay" aria-pressed="false">Payées</button><button data-if="all" aria-pressed="false">Toutes</button></div>
         <input id="invQ" type="search" placeholder="Rechercher…" aria-label="Rechercher une facture">
       </div>
-      <details class="fold" id="tiBox" style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
+      <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Date</th><th>Tiers</th><th>No</th><th>Compte</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead><tbody id="invList"></tbody></table></div>
+      <details class="fold" id="tiBox" style="margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
         <summary><span><strong>Fournisseurs et clients</strong><small id="tiSub">Nom, compte par défaut et taxes : remplis automatiquement dans les factures</small></span></summary>
         <div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="sm pri" id="tiAdd">+ Ajouter</button><button class="sm" id="tiAuto" title="Crée les fournisseurs et clients qui reviennent dans les transactions classées, avec leur compte et leurs taxes">Créer la liste à partir des transactions</button><span class="msg" id="tiMsg"></span></div>
         <div id="tiForm" hidden class="mgrid" style="margin-top:8px">
@@ -609,7 +610,6 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         </div>
         <div class="scroll"><table class="rep" style="margin-top:8px"><tbody id="tiList"></tbody></table></div>
       </details>
-      <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Date</th><th>Tiers</th><th>No</th><th>Compte</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead><tbody id="invList"></tbody></table></div>
     </div>
   </section>
 
@@ -626,7 +626,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Période du relevé</th><th class="num">Solde début</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Fin calculée</th><th class="num">Fin au relevé</th><th class="num">Écart</th><th>Statut</th><th></th></tr></thead><tbody id="recList"></tbody></table></div>
       <details style="margin-top:16px"><summary class="note" style="cursor:pointer">Ajouter des soldes de relevés sans réimporter les transactions</summary>
       <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser des relevés pour leurs soldes seulement</strong><div class="note">Les transactions ne sont pas réimportées.</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
-      <form id="recForm" class="row" style="align-items:flex-end;margin-top:10px">
+      <form id="recForm" novalidate class="row" style="align-items:flex-end;margin-top:10px">
         <label class="f">Du<input type="date" id="rcDu" required></label><label class="f">Au<input type="date" id="rcAu" required></label>
         <label class="f">Solde au début<input id="rcSd" inputmode="decimal" required style="width:140px"></label><label class="f">Solde à la fin<input id="rcSf" inputmode="decimal" required style="width:140px"></label>
         <button class="sm">Ajouter à la main</button>
@@ -705,7 +705,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tLinks" hidden>
     <div class="panel">
       <h2>Holding et comptes personnels du propriétaire</h2>
-      <p class="note">Versez les relevés des comptes qui reçoivent ou envoient des virements à ce client : sa holding, ses comptes personnels, ses placements. Ils ne vont pas dans les livres de ce client et ne sont jamais exportés. Ils servent seulement à reconnaître chaque virement : une sortie du compte courant qui correspond à un dépôt du même montant dans la holding, à 5 jours près, va dans le compte que vous choisissez ici.</p>
+      <p class="note">Relevés personnels ou de la holding : ils n’entrent pas dans les livres, ils servent seulement à reconnaître les virements (même montant, 5 jours près) et à les classer dans le compte choisi ici.</p>
       <form id="lnkForm" class="row" style="align-items:flex-end;margin-top:10px;flex-wrap:wrap">
         <label class="f">Type<select id="lnkType"><option value="rel">Relevés versés ici (compte personnel, autre banque)</option><option value="dos">Société liée : un autre dossier du cabinet</option></select></label>
         <label class="f" id="lnkDosL" hidden style="flex:1;min-width:200px">Dossier<select id="lnkDos"></select></label>
@@ -713,7 +713,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f" style="flex:1;min-width:200px">Compte à utiliser dans les livres<select id="lnkAcct"></select></label>
         <button class="pri">Ajouter</button>
       </form>
-      <p class="note" id="lnkDosNote" hidden style="margin:6px 0 0">Les relevés de l’autre dossier sont lus directement, sans les reverser ici, y compris ses comptes liés (par exemple les comptes personnels du propriétaire). Un virement entre les deux sociétés est reconnu par le montant et la date (5 jours près) et classé dans le compte choisi; un virement avec un compte personnel versé dans l’autre dossier va dans le second compte.</p>
+      <p class="note" id="lnkDosNote" hidden style="margin:6px 0 0">Les relevés de l’autre dossier sont lus directement. Virement entre les sociétés → premier compte; avec un compte personnel de l’autre dossier → second compte.</p>
       <label class="f" id="lnkPersoL" hidden style="max-width:420px">Virements avec les comptes personnels de l’autre dossier : compte<select id="lnkPerso"></select></label>
       <div class="scroll"><table class="stack" style="margin-top:12px"><thead><tr><th>Compte lié</th><th>Va dans</th><th>Relevés versés</th><th></th></tr></thead><tbody id="lnkList"></tbody></table></div>
       <input type="file" id="lnkFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple hidden>
@@ -1538,7 +1538,7 @@ async function openRange(){let f=$('rFrom').value,t=$('rTo').value;const src=$('
   msg(`${P.tx.length} transaction(s) de ${moisLbl(months[0])} à ${moisLbl(months[months.length-1])}, sur ${P.parts.filter(p=>p.exists).length} mois avec des données. Les modifications sont enregistrées dans chaque mois.`);render()}
 
 /* ---------- onglets ---------- */
-const CFG=['set','plan','rules','links','per'],PGT={home:['Accueil','Où en est le dossier et ce qu’il reste à faire.'],rev:['Transactions','Déposez un relevé, puis classez les transactions du mois.'],inv:['Factures','Comptes clients et fournisseurs.'],je:['Écritures de journal','Ajustements, amortissement et soldes d’ouverture.'],rec:['Conciliation bancaire','Comparez les livres aux soldes des relevés.'],rep:['Rapports','Bilan, résultats, grand livre et autres rapports.'],mis:['Mission de compilation','Tout le dossier de fin d’exercice, étape par étape.'],pay:['Paie','Salaire de l’actionnaire et des employés : retenues, cotisations et DAS.'],exp:['Archive et export','L’archive PDF du dossier, et l’export vers Sage 50 s’il est activé dans Paramètres.']};
+const CFG=['set','plan','rules','links','per'],PGT={home:['Accueil','Où en est le dossier et ce qu’il reste à faire.'],rev:['Transactions','Déposez un relevé, puis classez les transactions du mois.'],inv:['Factures','Comptes clients et fournisseurs.'],je:['Écritures de journal','Ajustements, amortissement et régularisations.'],rec:['Conciliation bancaire','Comparez les livres aux soldes des relevés.'],rep:['Rapports','Bilan, résultats, grand livre et autres rapports.'],mis:['Mission de compilation','Tout le dossier de fin d’exercice, étape par étape.'],pay:['Paie','Salaire de l’actionnaire et des employés : retenues, cotisations et DAS.'],exp:['Archive et export','L’archive PDF du dossier, et l’export vers Sage 50 s’il est activé dans Réglages.']};
 function setTab(t){tab=t;const g=CFG.includes(t)?'set':t;document.querySelectorAll('#side [data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===g));document.querySelectorAll('#cfgNav [data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   $('cfgNav').hidden=g!=='set';const pt=PGT[g]||['Réglages','Plan comptable, règles, comptes liés, exercices et paramètres du dossier.'];$('pgTitle').textContent=pt[0];$('pgSub').textContent=pt[1];window.scrollTo?.(0,0);
   $('tHome').hidden=t!=='home';if(t==='set'){renderAudit();renderUsers()}if(t==='home')renderHome();
@@ -1583,7 +1583,7 @@ $('plist').onclick=e=>{const b=e.target.closest('button[data-m]');if(!b)return;$
 /* ---------- révision ---------- */
 function visible(){if(!P)return[];if(idFilter)return P.tx.filter(t=>idFilter.ids.has(t.id));const q=norm($('q').value);
   return P.tx.filter(t=>(filter==='all'||(filter==='todo'&&aCl(t))||(filter==='sug'&&t.st==='suggere')||(filter==='done'&&!aCl(t)&&t.st!=='suggere'))&&(!q||norm(t.desc).includes(q)||norm(t.why||'').includes(q)||String(t.acct).includes(q)))}
-function render(){try{revUI()}catch(e){}try{renderGroupes()}catch(e){console.warn(e)}
+function render(){try{revUI()}catch(e){}if($("pClear"))$("pClear").hidden=!(P?.tx?.length);try{renderGroupes()}catch(e){console.warn(e)}
   const tx=P?P.tx:[];const v=visible();
   $('tb').innerHTML=v.length?v.map(t=>`<tr class="${t.st}" data-id="${t.id}">
     <td><input type="checkbox" data-k="sel" aria-label="Sélectionner" ${SEL.has(t.id)?'checked':''}${lk(t.date)?' disabled':''}></td>
@@ -2243,6 +2243,7 @@ function renderGroupes(){const box=$('grpBox');if(!box)return;document.querySele
   $('gvNote').textContent=n?`${n} transaction(s) à classer en ${G.length} groupe(s)`:'';
   const nf=(P.tx||[]).filter(t=>t.st==='facture').length;$('gvNote').innerHTML=esc($('gvNote').textContent)+(nf?` · <a href="#" id="gvFact">${nf} paiement(s) jumelé(s) à des factures</a>`:'');
   if($('gvFact'))$('gvFact').onclick=e=>{e.preventDefault();GV='l';filter='done';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='done'));$('q').value='facture';render();renderGroupes()};
+  if(!n&&!(P.tx||[]).length){box.innerHTML=`<div class="note" style="padding:10px 2px">Aucune transaction pour ${P.multi?`${moisLbl(P.mois)} à ${moisLbl(P.to)}`:moisLbl(P.mois)} · ${esc(P.src+' '+accName(P.src))}.</div>`;return}
   if(!n){box.innerHTML=`<div style="background:#e6f4ef;border:1px solid #9fd3c0;border-radius:10px;padding:12px 16px;margin:6px 0"><strong style="color:#14664a">✓ Tout est classé</strong> pour ${P.multi?`${moisLbl(P.mois)} à ${moisLbl(P.to)}`:moisLbl(P.mois)} · ${esc(P.src+' '+accName(P.src))}. <span class="note">Voyez la « Liste détaillée » pour revoir ou corriger.</span></div>`;return}
   const opt=a=>`<option value="">— Choisir le compte —</option><option value="__new">+ Nouveau compte…</option>`+PLAN.filter(([x,t])=>!isHeader(x,t)).map(([x,t])=>`<option value="${esc(x)}"${x===a?' selected':''}>${esc(x+' '+t)}</option>`).join('');
   box.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px">
@@ -2551,7 +2552,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
       if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let m=0;m<(1<<B.length);m++){let x=0;for(let k=0;k<B.length;k++)if(m>>k&1)x+=B[k].amt;if(x===tgt){T=core.concat(B.filter((_,k)=>m>>k&1));share=`Jour partagé avec le relevé voisin (${[...sh].map(d=>d.slice(5)).join(', ')}).`;break}}}}const inn=T.filter(t=>t.amt>0).reduce((a,t)=>a+t.amt,0),out=T.filter(t=>t.amt<0).reduce((a,t)=>a+t.amt,0);
     RECD.T[i]=T;const npt=T.filter(t=>pt[t.k]).length;
     const calc=s.sd+inn+out,diff=s.sf-calc;const gap=prev&&prev.sf!==s.sd?` Le relevé précédent finit à ${fmtN(prev.sf)}.`:'';const hole=prev&&dd(prev.au,s.du)>1?` Trou du ${prev.au} au ${s.du}.`:'';prev=s;if(!diff&&!gap&&!hole)ok++;
-    return `<tr><td class="d">${esc(s.du)} au ${esc(s.au)}<div class="why" style="white-space:normal;max-width:300px">${esc(s.nom||'')} · ${esc(s.via||'manuel')}${s.info?` <span title="${esc(s.info)}" style="cursor:help;border-bottom:1px dotted">ⓘ solde calculé</span>`:''}</div></td><td class="num">${fmtN(s.sd)||'0,00'}</td><td class="num">${fmtN(inn)}</td><td class="num">${fmtN(-out)}</td><td class="num">${fmtN(calc)||'0,00'}</td><td class="num">${fmtN(s.sf)||'0,00'}</td><td class="num">${diff?`<span class="bad-b">${fmtN(diff)}</span>`:''}</td><td>${diff?`<span class="pill todo">Ne balance pas ✗</span>`:'<span class="pill ok">Balance ✓</span>'}${T.length?`<div class="why">${npt===T.length?'<strong>Pointé au complet</strong>':`Pointé ${npt} / ${T.length}`}</div>`:''}${gap||hole?`<div class="why" style="color:var(--claret)">${esc(gap+hole)}</div>`:''}${share&&!diff?`<div class="why">${esc(share)}</div>`:''}${diff?`<div class="why">${diff>0?'Il manque des entrées ou il y a des sorties en trop':'Il manque des sorties ou il y a des entrées en trop'} de ${fmtN(Math.abs(diff))} $.${T.length?'':' Aucune transaction importée pour cette période.'}</div>`:''}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm${diff?'':' '}" data-recd="${i}">Détail</button>${diff?`<button class="sm pri" data-fx="${i}">Trouver l'écart</button>`:''}<button class="sm danger" data-del="st-${i}">Retirer</button></div></td></tr>`});
+    return `<tr><td class="d">${esc(s.du)} au ${esc(s.au)}<div class="why" style="white-space:normal;max-width:300px">${esc(s.nom||'')} · ${esc(s.via||'manuel')}${s.info?` <span title="${esc(s.info)}" style="cursor:help;border-bottom:1px dotted">ⓘ solde calculé</span>`:''}</div></td><td class="num">${fmtN(s.sd)||'0,00'}</td><td class="num">${fmtN(inn)}</td><td class="num">${fmtN(-out)}</td><td class="num">${fmtN(calc)||'0,00'}</td><td class="num">${fmtN(s.sf)||'0,00'}</td><td class="num">${diff?`<span class="bad-b">${fmtN(diff)}</span>`:''}</td><td>${diff?`<span class="pill todo">Ne balance pas ✗</span>`:'<span class="pill ok">Balance ✓</span>'}${T.length?`<div class="why">${npt===T.length?'<strong>Pointé au complet</strong>':`Pointé ${npt} / ${T.length}`}</div>`:''}${gap||hole?`<div class="why" style="color:var(--claret)">${esc(gap+hole)}</div>`:''}${share&&!diff?`<div class="why">${esc(share)}</div>`:''}${diff?`<div class="why">${diff>0?'Il manque des entrées ou il y a des sorties en trop':'Il manque des sorties ou il y a des entrées en trop'} de ${fmtN(Math.abs(diff))} $.${T.length?'':' Aucune transaction importée pour cette période.'}</div>`:''}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm${diff?'':' '}" data-recd="${i}">Détail</button>${diff?`<button class="sm pri" data-fx="${i}">Trouver l'écart</button>`:''}<button class="sm" data-del="st-${i}" title="Retirer ce relevé" aria-label="Retirer ce relevé" style="color:var(--claret,#b3261e);padding:4px 10px">✕</button></div></td></tr>`});
   $('recList').innerHTML=rows.join('')||'<tr><td colspan="9" class="empty">Aucun relevé avec soldes pour ce compte. Importez un CSV avec la colonne « Solde », un PDF, ou ajoutez-le à la main ci-dessous.</td></tr>';
   const last=S[S.length-1];let book='';
   if(last&&devOf(src)==='USD'){const bv=balances(LED,null,last.au).get(src)||0;book=`<span class="note">Compte en dollars US : les relevés se concilient en US$ (ci-dessus). Au grand livre, le solde est en $ CA : ${fmtN(bv)} $ CA au ${last.au}. La réévaluation au taux de fin d’exercice est proposée dans Écritures › Régularisations de fin d’exercice.</span>`}
@@ -2560,7 +2561,7 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
     if(us){const r=tauxDe(veille(o.date))||tauxDe(o.date);att=r?Math.round(s0.sd*r):null;txt=`${fmtN(s0.sd)} US$${r?` ≈ ${fmtN(att)} $ CA (taux ${r})`:''}`}
     const rd=redr.map(e=>`« ${e.ref||''} ${e.desc||''} »`.replace('«  ','« ')).join(', ');
     if(att!=null&&Math.abs(att-livres)>(us?Math.abs(att)*0.02:0)){ouvOk=false;ouvChk=`<p class="msg err" style="margin:6px 0">Solde d’ouverture au ${o.date} : ${fmtN(livres)||'0,00'} $ CA aux livres, mais le relevé donne ${txt}. Écart de ${fmtN(att-livres)} $ CA, à valider avec les états de l’an dernier (Réglages › Soldes d’ouverture), ou à redresser par une écriture datée du ${o.date}.</p>`}
-    else if(adjOuv)ouvChk=`<p class="note" style="margin:6px 0;color:var(--teal)">✓ Solde d’ouverture au ${o.date} : ${fmtN(livres)||'0,00'} $${us?' CA':''} = relevé${us?` (${txt})`:''} (${fmtN(o.s[src]||0)||'0,00'} $ selon les états de l’an dernier, redressé de ${fmtN(adjOuv)} $ par l’écriture ${esc(rd)}).</p>`}}
+    else if(adjOuv&&!0)ouvChk='';/* le bandeau vert dit déjà « solde d’ouverture qui concorde » */}}
   const out=tx.filter(t=>!S.some(s=>t.date>=s.du&&t.date<=s.au)).length;
   /* ce qui touche ce compte depuis ailleurs (autres relevés, écritures, factures) : explique un écart entre les livres et le relevé */
   let ext='';{const X=LED.filter(e=>!redr.includes(e)&&e.src!==src&&(!last||e.date<=last.au)&&e.lines.some(l=>l[0]===src)).map(e=>({e,c:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0)})).filter(x=>x.c);
@@ -2609,7 +2610,7 @@ $('fxFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
     if($('fxAdd'))$('fxAdd').onclick=async()=>{$('fxAdd').disabled=true;const n=await addToPeriods(miss,src);box.innerHTML=`<p class="ok-b">${n} transaction(s) ajoutée(s) et classée(s) par les règles. Vérifiez-les dans Révision.</p>`;runRec(true)};
     box.querySelectorAll('[data-open]').forEach(a=>a.onclick=()=>{const[m,s2,desc]=a.dataset.open.split('|');setTab('rev');$('pMois').value=m;$('pSrc').value=s2;filter='all';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));$('q').value=desc;openPeriod()});
   }catch(err){box.innerHTML='<p class="msg err">Lecture du relevé impossible.</p>'}};
-$('recForm').onsubmit=e=>{e.preventDefault();const sd=toCents($('rcSd').value.replace(/\s/g,'')),sf=toCents($('rcSf').value.replace(/\s/g,''));if(sd==null||sf==null)return;
+$('recForm').onsubmit=e=>{e.preventDefault();const sd=toCents($('rcSd').value.replace(/\s/g,'')),sf=toCents($('rcSf').value.replace(/\s/g,''));if(sd==null||sf==null||!$('rcDu').value||!$('rcAu').value){$('recMsg')&&($('recMsg').textContent='Entrez les deux dates et les deux soldes.');return}
   addStmt({src:$('recSrc').value,du:$('rcDu').value,au:$('rcAu').value,sd,sf,nom:'',via:'manuel'});saveClient();e.target.reset();runRec()};
 
 /* ---------- grand livre ---------- */
@@ -3743,7 +3744,7 @@ async function renderMis(){const x=curEx();$('misMsg').textContent='';setTimeout
   $('misSub').textContent=`${C.nom} · exercice du ${dLong(x.deb)} au ${dLong(x.fin)}`;
   if(!MIS||MIS.ex!==x.id){$('misHead').innerHTML='<p class="note">Chargement…</p>';try{await loadMis()}catch(e){$('misHead').innerHTML='<p class="msg err">Lecture impossible pour le moment.</p>';return}}
   if(!MIS){$('misBody').innerHTML='';$('misHead').innerHTML=`<div style="margin-top:14px"><button class="pri big" id="misNew">Créer le dossier de mission de compilation pour cet exercice</button>
-    <p class="note" style="margin-top:10px">Prépare tout le dossier d’un coup à partir des livres de l’exercice : acceptation et indépendance, lettre de mission, questionnaire de fin d’exercice, balance de vérification de travail, feuilles de travail par section (A à HH, 10 à 40), écritures d’ajustement, états financiers compilés avec rapport et notes, conciliation fiscale et DPA, déclaration de la direction et liste d’achèvement.${sampleFn?' L’IA analyse ensuite la balance pour proposer les ajustements de fin d’exercice, les questions au client et les explications des variations.':''}</p></div>`;return}
+    <p class="note" style="margin-top:10px">Lettre de mission, feuilles de travail, ajustements, états financiers compilés avec notes, conciliation fiscale et liste d’achèvement, tirés des livres de l’exercice. L’IA propose ensuite les ajustements et les questions au client.</p></div>`;return}
   const done=stepDone();$('misHead').innerHTML=`<div class="row" style="margin-top:10px;justify-content:space-between"><div class="row"><span class="pill ${MIS.statut==='terminée'?'ok':''}">${MIS.statut==='terminée'?'Mission terminée':'En cours'}</span><strong>${Object.values(done).filter(Boolean).length} / ${STEPS.length} étapes</strong></div>
     <div class="row"><button class="sm danger" id="misCancel" title="Supprime ce dossier de mission ; les livres ne sont pas touchés">Annuler la mission</button><button class="sm pri" id="misEfPdf">États financiers (PDF)</button><button class="sm" id="misWpPdf">Dossier de travail (PDF)</button>${sampleFn?'<button class="sm" id="misIa">Analyse IA</button>':''}</div></div>
     <div class="steps">${STEPS.map(([k,l])=>`<button data-ms="${k}" aria-pressed="${k===mStep}" class="${done[k]?'done':''}"><span class="dot"></span>${l}</button>`).join('')}</div>`;
@@ -4632,7 +4633,7 @@ async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').inne
   const now=new Date().toISOString().slice(0,7),by=m=>L.filter(p=>p.mois===m),todo=ms.reduce((s,m)=>s+by(m).reduce((t,p)=>t+(+p.todo||0),0),0);
   $('navTodo').hidden=!todo;$('navTodo').textContent=todo;$('navTodo').title=`${todo} transaction(s) à classer dans l’exercice (tous les mois) : voyez les mois en rouge dans l’Accueil.`;
   $('hMonths').innerHTML=ms.map(m=>{const P_=by(m),n=P_.reduce((s,p)=>s+(+p.n||0),0),t=P_.reduce((s,p)=>s+(+p.todo||0),0),fut=m>now;
-    const sa=(C.sansAct||[]).includes(m),cls=!P_.length?(fut?'fut':sa?'o':''):t?'r':'o',st=!P_.length?(fut?'À venir':sa?'Aucune activité':'Aucun relevé'):t?`${t} à classer`:P_.every(p=>p.revise)?'Révisé ✓':P_.every(p=>p.statut==='importée')&&C.sage50?'Importé dans Sage':'Classé';
+    const sa=(C.sansAct||[]).includes(m),cls=!P_.length?(fut?'fut':sa?'o':''):t?'r':'o',st=!P_.length?(fut?'À venir':sa?'Aucune activité':'Aucun relevé'):t?`${t} à classer`:P_.every(p=>p.revise)?'Révisé ✓':P_.every(p=>p.statut==='importée')&&C.sage50?'Importé dans Sage':(()=>{const r=P_.reduce((a,p)=>a+(+p.trn||0),0);return r?`Classé · ${r} au transitoire`:'Classé'})();
     return `<button class="mo ${cls}" data-mo="${m}" data-src="${esc(P_[0]?.src||'')}"><b>${esc(moisLbl(m))}</b><span>${st}</span>${n?`<small>${n} transaction${n>1?'s':''}</small>`:''}</button>`}).join('');
   const T=[];const add=(c,t,s,go,lbl)=>T.push(`<li><i class="${c}"></i><div>${t}${s?`<small>${s}</small>`:''}</div>${go?`<button class="sm${c==='r'?' pri':''}" data-go="${go}">${lbl}</button>`:''}</li>`);
   {const nc=L.reduce((a,p)=>a+(p.tx||[]).filter(t=>t.aConf).length,0);if(nc)T.push(`<li><i class="r"></i><div>À confirmer : ${nc} virement(s) entre vos comptes appariés automatiquement (devises différentes ou dates différentes)<small>Vérifiez-les dans la Conciliation (liste des opérations d’autres comptes) : Confirmer ou Défaire.</small></div><button class="sm pri" data-go="rec">Vérifier</button></li>`)}
@@ -4671,7 +4672,9 @@ async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').inne
   $('hTodo').innerHTML=T2.join('');
   try{if(!LED)LED=await loadLedger();if(C?.id!==cid)return;const m=tbFor(LED,x);let rv=0,ch=0,cash=0;m.forEach((c,a)=>{const d=String(a)[0];if(d==='4')rv-=c;else if(d>='5')ch+=c;else if(secOf(a)==='A'&&a!==C.tr)cash+=c});
     const k=(l,v,c='')=>`<div class="kpi"><span>${l}</span><b class="${c}">${v?fmtP(v):'0,00'} $</b></div>`;
-    {const n=LED.filter(e=>e.todo&&e.date>=x.deb&&e.date<=x.fin).length;if(n&&!$('hTodo').querySelector('[data-askcli]'))$('hTodo').insertAdjacentHTML('afterbegin',`<li><i class="r"></i><div>${n} transaction${n>1?'s':''} au compte transitoire<small>${(()=>{const d=(C.demandes||[]).at(-1);return d?`Demande envoyée le ${new Date(d.date).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})} à ${esc(d.to)} · en attente des réponses du client`:'Demandez les détails au client par courriel'})()}</small></div><button class="sm${(C.demandes||[]).length?'':' pri'}" data-askcli>${(C.demandes||[]).length?'Renvoyer':'Envoyer'}</button>${(C.demandes||[]).length?'<button class="sm pri" data-ansimp>Importer les réponses</button>':''}</li>`)}
+    {const n=LED.filter(e=>e.todo&&e.date>=x.deb&&e.date<=x.fin).length;if(n&&!$('hTodo').querySelector('[data-askcli]'))$('hTodo').insertAdjacentHTML('afterbegin',`<li><i class="r"></i><div>${n} transaction${n>1?'s':''} au compte transitoire<small>${(()=>{const d=(C.demandes||[]).at(-1);return d?`Demande envoyée le ${new Date(d.date).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})} à ${esc(d.to)} · en attente des réponses du client`:'Demandez les détails au client par courriel'})()}</small></div><button class="sm${(C.demandes||[]).length?'':' pri'}" data-askcli>${(C.demandes||[]).length?'Renvoyer':'Envoyer'}</button>${(C.demandes||[]).length?'<button class="sm pri" data-ansimp>Importer les réponses</button>':''}</li>`)
+      /* une seule ligne pour le transitoire : celle-ci (avec Envoyer) remplace « Compte transitoire … à régulariser » */
+      if(n)[...$('hTodo').querySelectorAll('li')].filter(li=>!li.querySelector('[data-askcli]')&&li.textContent.includes('Compte transitoire '+C.tr+' :')).forEach(li=>li.remove())}
     $('hKpi').innerHTML=k('Produits de l’exercice',rv)+k('Charges',ch)+k(rv-ch<0?'Perte':'Bénéfice',rv-ch,rv-ch<0?'neg':'')+k('Encaisse',cash)}catch(e){}}
 $('expChg').onclick=()=>setTab('rev');
 $('tHome').addEventListener('click',e=>{const z=e.target.closest('[data-ign],[data-unign],[data-sansact]');if(!z)return;e.preventDefault();const x=curEx();if(!x)return;C.ign=C.ign||{};

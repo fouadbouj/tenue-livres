@@ -128,7 +128,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);c
 .side .back{background:none;border:0;color:var(--mute);text-align:left;padding:4px 8px;min-height:32px;font-size:14px;font-weight:500;justify-content:flex-start}
 .side .back:hover{color:var(--ink);background:var(--soft)}
 .who{padding:4px 8px}.who strong{display:block;font-size:18px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}.who span{display:block;font-size:12.5px;color:var(--mute);margin-top:3px}
-.side .exsel{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:4px 8px 0;font-size:12px}.side .exsel select{min-height:36px;font-size:14px;width:100%}
+.side .exsel{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:4px 8px 0;font-size:12px}.side .exsel select{min-height:36px;font-size:12px;width:100%;padding-left:6px;padding-right:20px;letter-spacing:-.1px}
 .side #exPill{align-self:flex-start;margin:0 8px}
 .snav{display:flex;flex-direction:column;gap:2px;margin-top:4px}
 .snav .sg{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:14px 10px 4px;font-weight:600}
@@ -234,7 +234,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   </div>
   <details class="panel fold">
     <summary><span><strong>Transférer ou restaurer des dossiers (avancé)</strong><small>Pour la sauvegarde régulière, utilisez Gestion du cabinet › Sauvegarde</small></span></summary>
-    <p class="note"><strong>Votre sauvegarde officielle est dans <a href="centre.html">Gestion du cabinet › Sauvegarde</a></strong> : un seul fichier protégé par mot de passe avec tout le cabinet (clients, comptabilité, pièces jointes), avec un rappel mensuel. Cet outil-ci sert seulement à transférer des dossiers comptables d’un environnement à un autre, ou à restaurer des dossiers à partir du fichier « comptabilite-dossiers.json » de la sauvegarde. L’import ajoute ou remplace les dossiers du fichier.</p>
+    <p class="note">Pour transférer ou restaurer des dossiers comptables. La sauvegarde complète du cabinet est dans <a href="centre.html">Gestion du cabinet › Sauvegarde</a>.</p>
     <div class="row"><button id="bkExp">Exporter les dossiers (JSON)</button><label class="f">Importer ou restaurer des dossiers (JSON)<input type="file" id="bkImp" accept=".json"></label><span class="msg" id="bkMsg"></span></div>
   </details>
 </div>
@@ -278,7 +278,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tHome">
     <p class="note" id="hMeth" style="margin:0 0 10px"></p><div class="kpis" id="hKpi"></div>
     <div class="panel" id="bxPanel"><h2 style="margin-top:0">Boîte de dépôt</h2>
-      <div class="drop" id="bxDrop"><div><strong>Déposez tout le paquet du client</strong><div class="note">Un ZIP ou plusieurs fichiers, en vrac : relevés de banque et de cartes (PDF ou CSV), rapports PayPal, états financiers de l’an dernier, exports de la boutique… Chaque document est reconnu et rattaché à son compte; vous confirmez avant que rien ne soit versé.</div></div>
+      <div class="drop" id="bxDrop"><div><strong>Déposez tout le paquet du client</strong><div class="note">Relevés, PayPal, états financiers de l’an dernier… en vrac ou en ZIP. Vous confirmez avant que rien ne soit versé.</div></div>
         <input type="file" id="bxFile" multiple accept=".zip,.pdf,.csv,.xlsx,.xls,.txt" aria-label="Choisir les documents du client"></div>
       <div id="bxOut"></div></div>
     <div class="hgrid">
@@ -306,7 +306,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
           <label class="f" id="lFrom" hidden>Du mois<input type="month" id="rFrom"></label>
           <label class="f" id="lTo" hidden>Au mois<input type="month" id="rTo"></label>
           <label class="f">Compte du relevé<select id="pSrc"></select></label>
-          <button id="pOpen">Ouvrir la période</button>
+          <button id="pOpen" hidden>Ouvrir la période</button>
           
         </div>
       </div>
@@ -379,7 +379,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
     <details class="panel fold" id="chatPanel">
       <summary><span><strong>Assistant IA</strong><small>Expliquez ce qu’elle ne peut pas deviner : propriétaire, employés, sous-traitants, virements</small></span></summary>
-      <p class="note">Dites-lui ce qu'elle ne peut pas deviner, par exemple : « Le propriétaire est Faraz, ses virements vont en avance à l'actionnaire. Marie Roy et Luc Bédard sont sous-traitants. » Elle propose des règles, vous les approuvez, et elles servent pour tous les mois de ce client.</p>
+      <p class="note">Ex. : « Marie Roy et Luc Bédard sont sous-traitants. » L’IA propose des règles; vous les approuvez.</p>
       <div class="chatlog" id="chatLog"></div>
       <form id="chatForm" class="row" style="align-items:flex-end">
         <textarea id="chatIn" style="min-height:60px;flex:1" placeholder="Écrivez à l'IA…" aria-label="Message à l'IA"></textarea>
@@ -448,7 +448,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel" id="arcPanel">
       <h2>Archive du dossier en PDF</h2>
-      <p class="note">Un fichier ZIP avec, pour chaque exercice : bilan, état des résultats, balance de vérification, grand livre, journal général, rapports de TPS/TVQ, DAS, comptes clients et fournisseurs, et le dossier de mission (états financiers, lettre, déclaration, feuilles de travail) s’il y a lieu. À faire à la fermeture de chaque exercice, ou pour remettre le dossier au nouveau comptable d’un client qui part.</p>
+      <p class="note">Un ZIP avec tous les rapports de chaque exercice et le dossier de mission. À faire à la fermeture d’un exercice ou quand un client part.</p>
       <div class="row" style="align-items:flex-end;margin-top:8px">
         <label class="f">Exercice<select id="arcEx"></select></label>
         <label class="f">Mot de passe (facultatif)<input type="password" id="arcPw" autocomplete="new-password"></label>
@@ -556,7 +556,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     </div>
     <div class="panel">
       <h2>Règles de base</h2>
-      <p class="note">Fournisseurs connus, associés au compte du plan dont le nom correspond (Carburant, Électricité…). Les virements Interac, dépôts, retraits et chèques sans nom connu vont toujours au compte transitoire.</p>
+      <p class="note">Fournisseurs connus, envoyés au compte du plan qui porte ce nom (Carburant, Électricité…).</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Motif</th><th>Compte trouvé</th><th>Taxes</th></tr></thead><tbody id="baseRules"></tbody></table></div>
     </div>
   </section>
@@ -565,7 +565,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tInv" hidden>
     <div class="panel">
       <div class="row" style="justify-content:space-between;align-items:flex-end">
-        <h2 style="margin:0">Factures (comptabilité d'exercice)</h2>
+        <h2 style="margin:0">Factures</h2>
         <div class="row" style="align-items:flex-end">
           <label class="f">Type<select id="invType"><option value="achat">Achats (fournisseurs)</option><option value="vente">Ventes (clients)</option></select></label>
           <button id="invNew" class="sm">Nouvelle facture</button>
@@ -595,7 +595,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <div class="tabs" role="group" aria-label="Filtre factures"><button data-if="ouv" aria-pressed="true">Ouvertes</button><button data-if="pay" aria-pressed="false">Payées</button><button data-if="all" aria-pressed="false">Toutes</button></div>
         <input id="invQ" type="search" placeholder="Rechercher…" aria-label="Rechercher une facture">
       </div>
-      <details class="fold" id="tiBox" style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
+      <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Date</th><th>Tiers</th><th>No</th><th>Compte</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead><tbody id="invList"></tbody></table></div>
+      <details class="fold" id="tiBox" style="margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:8px 12px">
         <summary><span><strong>Fournisseurs et clients</strong><small id="tiSub">Nom, compte par défaut et taxes : remplis automatiquement dans les factures</small></span></summary>
         <div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="sm pri" id="tiAdd">+ Ajouter</button><button class="sm" id="tiAuto" title="Crée les fournisseurs et clients qui reviennent dans les transactions classées, avec leur compte et leurs taxes">Créer la liste à partir des transactions</button><span class="msg" id="tiMsg"></span></div>
         <div id="tiForm" hidden class="mgrid" style="margin-top:8px">
@@ -610,7 +611,6 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         </div>
         <div class="scroll"><table class="rep" style="margin-top:8px"><tbody id="tiList"></tbody></table></div>
       </details>
-      <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Date</th><th>Tiers</th><th>No</th><th>Compte</th><th class="num">Total</th><th>Statut</th><th></th></tr></thead><tbody id="invList"></tbody></table></div>
     </div>
   </section>
 
@@ -627,7 +627,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Période du relevé</th><th class="num">Solde début</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Fin calculée</th><th class="num">Fin au relevé</th><th class="num">Écart</th><th>Statut</th><th></th></tr></thead><tbody id="recList"></tbody></table></div>
       <details style="margin-top:16px"><summary class="note" style="cursor:pointer">Ajouter des soldes de relevés sans réimporter les transactions</summary>
       <div class="drop" id="recDrop" style="margin-top:10px"><div><strong>Verser des relevés pour leurs soldes seulement</strong><div class="note">Les transactions ne sont pas réimportées.</div></div><input type="file" id="recFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple aria-label="Choisir des relevés"></div>
-      <form id="recForm" class="row" style="align-items:flex-end;margin-top:10px">
+      <form id="recForm" novalidate class="row" style="align-items:flex-end;margin-top:10px">
         <label class="f">Du<input type="date" id="rcDu" required></label><label class="f">Au<input type="date" id="rcAu" required></label>
         <label class="f">Solde au début<input id="rcSd" inputmode="decimal" required style="width:140px"></label><label class="f">Solde à la fin<input id="rcSf" inputmode="decimal" required style="width:140px"></label>
         <button class="sm">Ajouter à la main</button>
@@ -706,7 +706,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <section id="tLinks" hidden>
     <div class="panel">
       <h2>Holding et comptes personnels du propriétaire</h2>
-      <p class="note">Versez les relevés des comptes qui reçoivent ou envoient des virements à ce client : sa holding, ses comptes personnels, ses placements. Ils ne vont pas dans les livres de ce client et ne sont jamais exportés. Ils servent seulement à reconnaître chaque virement : une sortie du compte courant qui correspond à un dépôt du même montant dans la holding, à 5 jours près, va dans le compte que vous choisissez ici.</p>
+      <p class="note">Relevés personnels ou de la holding : ils n’entrent pas dans les livres, ils servent seulement à reconnaître les virements (même montant, 5 jours près) et à les classer dans le compte choisi ici.</p>
       <form id="lnkForm" class="row" style="align-items:flex-end;margin-top:10px;flex-wrap:wrap">
         <label class="f">Type<select id="lnkType"><option value="rel">Relevés versés ici (compte personnel, autre banque)</option><option value="dos">Société liée : un autre dossier du cabinet</option></select></label>
         <label class="f" id="lnkDosL" hidden style="flex:1;min-width:200px">Dossier<select id="lnkDos"></select></label>
@@ -714,7 +714,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f" style="flex:1;min-width:200px">Compte à utiliser dans les livres<select id="lnkAcct"></select></label>
         <button class="pri">Ajouter</button>
       </form>
-      <p class="note" id="lnkDosNote" hidden style="margin:6px 0 0">Les relevés de l’autre dossier sont lus directement, sans les reverser ici, y compris ses comptes liés (par exemple les comptes personnels du propriétaire). Un virement entre les deux sociétés est reconnu par le montant et la date (5 jours près) et classé dans le compte choisi; un virement avec un compte personnel versé dans l’autre dossier va dans le second compte.</p>
+      <p class="note" id="lnkDosNote" hidden style="margin:6px 0 0">Les relevés de l’autre dossier sont lus directement. Virement entre les sociétés → premier compte; avec un compte personnel de l’autre dossier → second compte.</p>
       <label class="f" id="lnkPersoL" hidden style="max-width:420px">Virements avec les comptes personnels de l’autre dossier : compte<select id="lnkPerso"></select></label>
       <div class="scroll"><table class="stack" style="margin-top:12px"><thead><tr><th>Compte lié</th><th>Va dans</th><th>Relevés versés</th><th></th></tr></thead><tbody id="lnkList"></tbody></table></div>
       <input type="file" id="lnkFile" accept=".csv,.txt,.xlsx,.xls,.pdf" multiple hidden>
@@ -879,7 +879,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="4a8f958198"</script>
+<script>window.APP_VERSION="fed02d17d9"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
