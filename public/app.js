@@ -927,7 +927,9 @@ function relAttente(src,mois){const b=exBornes();if(!b||!C)return[];const[xd,xf]
   if(pris.length)C.attente=C.attente.filter(x=>!pris.includes(x));
   if(st.length){C.attenteSt=C.attenteSt.filter(x=>!st.includes(x));st.forEach(addStmt)}
   if(pris.length||st.length)saveClient();return pris.map(({date,desc,amt,rel})=>({date,desc,amt,...(rel?{rel}:{})}))}
-async function importAny(list){const b=exBornes();let hors=[];if(MSTAT)MSTAT.lu+=list.length;
+/* certains PDF (Desjardins) livrent les lettres accentuées en minuscules dans un libellé en majuscules : « DéPÔT », « CRéDIT » */
+const majAcc=d=>String(d||'').replace(/[A-Za-zÀ-ÿ]+/g,w=>/[A-Z].*[A-Z]/.test(w)&&!/[a-z]/.test(w)&&/[à-ÿ]/.test(w)?w.toUpperCase():w);
+async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.desc)});const b=exBornes();let hors=[];if(MSTAT)MSTAT.lu+=list.length;
   if(b){const[xd,xf]=b;hors=list.filter(x=>x.date<xd||x.date>xf);
     if(hors.length){list=list.filter(x=>x.date>=xd&&x.date<=xf);
       /* déjà dans les livres de l'autre exercice (ex. relevé reversé l'année suivante) : doublons, pas « mis de côté » */
@@ -2016,7 +2018,9 @@ async function repPdfBytes(){
     $('repOut').querySelectorAll('h2, table.rep, p').forEach(el=>{if(el.tagName!=='TABLE'&&el.closest('table'))return;{const ro=$('repOut'),pa=el.closest('.panel,details');if(pa&&pa!==ro&&ro.contains(pa))return}
       if(el.tagName==='H2'){room(30);doc.setFont('helvetica','bold');doc.setFontSize(12.5);doc.text(cl(el.textContent),40,y);y+=12;return}
       if(el.tagName==='P'){const t=cl(el.textContent);if(!t)return;doc.setFont('helvetica',el.querySelector('.bad-b,.ok-b')||el.className.includes('-b')?'bold':'normal');doc.setFontSize(9);const L=doc.splitTextToSize(t,W-80);room(L.length*11+6);doc.text(L,40,y+8);y+=L.length*11+8;return}
-      const body=[...el.rows].map(r=>{const k=r.className;return[...r.cells].map(c=>({content:cl(c.querySelector('input')?.value||celTxt(c)),colSpan:c.colSpan,styles:{halign:c.classList.contains('num')?'right':'left',...(c.classList.contains('num')?{cellWidth:'wrap'}:{}),fontStyle:/sec|grp|sub|tot/.test(k)?'bold':'normal',cellPadding:{top:3,bottom:3,left:c.classList.contains('ind')?14:4,right:4},fillColor:/sec/.test(k)?[240,240,240]:false}}))});
+      /* dates et références courtes sur une seule ligne (« 2026-02-19 », « REL0219 ») */
+      const court=(c,t)=>c.classList.contains('num')||c.classList.contains('d')||/^\d{4}-\d\d-\d\d$/.test(t)||/^[A-Z]{1,6}-?\d{1,8}[A-Z]?$/.test(t);
+      const body=[...el.rows].map(r=>{const k=r.className;return[...r.cells].map(c=>{const t=cl(c.querySelector('input')?.value||celTxt(c));return{content:t,colSpan:c.colSpan,styles:{halign:c.classList.contains('num')?'right':'left',...(court(c,t.trim())&&c.colSpan<2?{cellWidth:'wrap'}:{}),fontStyle:/sec|grp|sub|tot/.test(k)?'bold':'normal',cellPadding:{top:3,bottom:3,left:c.classList.contains('ind')?14:4,right:4},fillColor:/sec/.test(k)?[240,240,240]:false}}})});
       doc.autoTable({startY:y,body,theme:'plain',margin:{left:40,right:40},styles:{fontSize:REP==='mo'?6.5:8.5,textColor:20},
         didDrawCell:d=>{const k=el.rows[d.row.index]?.className||'';if(/tot/.test(k)){doc.setDrawColor(0);doc.setLineWidth(.8);doc.line(d.cell.x,d.cell.y,d.cell.x+d.cell.width,d.cell.y);doc.line(d.cell.x,d.cell.y+d.cell.height-1,d.cell.x+d.cell.width,d.cell.y+d.cell.height-1);doc.line(d.cell.x,d.cell.y+d.cell.height+1,d.cell.x+d.cell.width,d.cell.y+d.cell.height+1)}else if(/sub/.test(k)){doc.setDrawColor(0);doc.setLineWidth(.5);doc.line(d.cell.x,d.cell.y,d.cell.x+d.cell.width,d.cell.y)}}});
       y=doc.lastAutoTable.finalY+14});
@@ -3569,7 +3573,12 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
   try{try{const h=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());r.hash=[...new Uint8Array(h)].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){}if(/\.pdf$/i.test(nm)){const pages=await pdfPages(f);const t1=norm(pages[0]||''),t5=norm(pages.slice(0,6).join('\n'));r.pages=pages.length;r.banque=banqueDe(t1);
       const usd=/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)/.test(t1);if(usd)r.dev='USD';
       let carte=t1.match(/\d{4} ?\d{2}[*X#]{2} ?[*X#]{4} ?(\d{4})|[*X#]{4} ?(\d{4})/);const cpt=t1.match(/(?:NUMERO DE COMPTE|NO\.? DE COMPTE|N° DE COMPTE|COMPTE N[O°]\.?|ACCOUNT (?:NUMBER|NO\.?)|FOLIO|NUMERO DE FOLIO)\s*:?\s*([\d][\d -]{4,})/)||t1.match(/\b(\d{5})[ -](\d{3})[ -](\d{5,12})\b/)||t1.match(/\b(\d{3})[ -](\d{5})[ -](\d{1})\b/);
-      const mots=motsNom(),entreprise=!mots.length||mots.some(w=>t1.includes(w))||/CARTE (D.)?AFFAIRES|AFFAIRES|BUSINESS|ENTREPRISE|CORPORATI|COMMERCIAL|\bINC\b|\bLTEE\b/.test(t1);r.perso=!entreprise||/COMPTE PERSONNEL|PARTICULIERS|PERSONAL (CHEQUING|ACCOUNT|BANKING)/.test(t1);
+      /* le titulaire est dans l'en-tête : les opérations (« Virement reçu DR FIROOZI INC. ») ne comptent pas */
+      const iOp=t1.search(/DETAILS? DES (OPERATIONS|TRANSACTIONS)|ACCOUNT ACTIVITY|TRANSACTION DETAILS/),tete=iOp>200?t1.slice(0,iOp):t1;
+      const mots=motsNom(),notre=!mots.length||mots.some(w=>tete.includes(w)),
+        /* relevé d'entreprise au nom d'une autre société (la holding, une société sœur) : à régler, pas versé d'office */
+        autre=!notre&&iOp>200&&/[A-Z0-9] (INC|LTEE|LIMITEE|CORPORATION)\b/.test(tete),
+        entreprise=notre||!autre&&/CARTE (D.)?AFFAIRES|AFFAIRES|BUSINESS|ENTREPRISE|CORPORATI|COMMERCIAL|\bINC\b|\bLTEE\b/.test(t1);r.perso=!entreprise||/COMPTE PERSONNEL|PARTICULIERS|PERSONAL (CHEQUING|ACCOUNT|BANKING)/.test(t1);
       if(/CARTE AFFAIRES|VISA DESJARDINS|MARGE DE CREDIT|DESJARDINS|SOLUTIONS LIBRE.AFFAIRES/.test(t5)&&/NUMERO DE (COMPTE|CARTE)/.test(t5)&&!/FOLIO/.test(t5)){const d=await pdfDesjCarte(f).catch(()=>null);const n=d?._der||(t5.match(/(?:\d{4}|[X#*]{4}) ?(?:\d{2}[*X#]{2}|[X#*]{4}) ?[*X#]{4} ?(\d{4})/)||[])[1];r.cartes=d?._cartes||[];r.au=d?._st?.au||d?._sansSolde?.au||'';
         if(n){Object.assign(r,{type:'carte',der:n,action:'verser',banque:'Desjardins',marge:/MARGE DE CREDIT/.test(t1),reseau:/VISA/.test(t1)?'VISA':'',note:d?`${/MARGE DE CREDIT/.test(t1)?'Marge':'Carte'} ${n} : ${d.length} opération(s)${d._st?` du ${d._st.du} au ${d._st.au}, soldes concordent`:`, relevé de courtoisie (total ${fmtN(-d._sansSolde.tot)} $ vérifié; solde repris du relevé précédent)`}.`:''});if(!d){r.doute=true;r.note=`Compte ${n} reconnu, mais les soldes ne concordent pas à la lecture : l’IA lira ce relevé.`}carte=null}}
       if(r.type==='carte'){}
@@ -3579,7 +3588,7 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
           const mk=(x,g)=>({...r,au:D.au,f:g,hash:r.hash?r.hash+x.code:'',type:'banque',banque:'Desjardins',der:`${x.code} ${D.folio}`,desj:x.code,desjNom:titre(x),action:'verser',note:`Desjardins folio ${D.folio} · ${x.code} ${titre(x)} : ${x.tx.length} opération(s) du ${D.du} au ${D.au}${x.ok?', soldes concordent':' — soldes à vérifier'}.`,doute:!x.ok});
           if(K.length){f._desj=K[0].code;return K.map((x,i)=>{if(!i)return mk(x,f);const g=new File([f],f.name,{type:f.type});g._chemin=f._chemin;g._desj=x.code;return mk(x,g)})}}}
       if(r.type!=='autre'){}
-      else if(/SOLDE D'OUVERTURE|OPENING BALANCE|RELEVE DE COMPTE|DETAILS DES OPERATIONS|ACCOUNT STATEMENT/.test(t1)&&!/PAYPAL/.test(t1)){Object.assign(r,{type:'banque',der:cpt?(cpt[3]||cpt[1]||cpt[2]).replace(/\D/g,'').slice(-4):'',action:'verser'});if(!r.der){r.doute=true;r.note='Numéro de compte introuvable : choisissez le compte.'}}
+      else if(/SOLDE D'OUVERTURE|OPENING BALANCE|RELEVE DE COMPTE|DETAILS DES OPERATIONS|ACCOUNT STATEMENT/.test(t1)&&!/PAYPAL/.test(t1)){Object.assign(r,{type:'banque',der:cpt?(cpt[3]||cpt[1]||cpt[2]).replace(/\D/g,'').slice(-4):'',action:'verser'});r.soldes=relSoldes(t1);if(!r.der){r.doute=true;r.note='Numéro de compte introuvable : choisissez le compte.'}}
       else if(/PAYPAL/.test(t1)){Object.assign(r,{type:'paypal-pdf',note:'Rapport PayPal en PDF : le CSV du même rapport est versé à sa place (il donne chaque ligne).'})}
       else if(/BALANCE DE VERIFICATION|TRIAL BALANCE|ETATS FINANCIERS|AVIS AU LECTEUR|MISSION DE COMPILATION|FINANCIAL STATEMENTS|DOCUMENTS DE FIN D.ANNEE|EXERCICE CLOS/.test(t5)||pages.some(p=>/BALANCE DE VERIFICATION|TRIAL BALANCE/.test(norm(p)))){
         const tbp=pages.map((p,i)=>/BALANCE DE VERIFICATION|TRIAL BALANCE/.test(norm(p))?i:-1).filter(i=>i>=0);
@@ -3610,8 +3619,15 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
   catch(e){r.type='erreur';r.note='Lecture impossible : '+(e instanceof Event?'outil de lecture non chargé (connexion)':e.message||e);r.doute=true}
   return r}
 /* compte du plan pour un document : par les 4 derniers chiffres, sinon un nouveau compte proposé (numéro libre, devise dans le nom) */
+/* soldes d'ouverture et de clôture lus sur la 1re page (« Solde d'ouverture le 8 septembre 2026 83 857,20 $ ») : servent à reconnaître le compte déjà suivi au dossier */
+function relSoldes(t){const MO={JANVIER:1,FEVRIER:2,MARS:3,AVRIL:4,MAI:5,JUIN:6,JUILLET:7,AOUT:8,SEPTEMBRE:9,OCTOBRE:10,NOVEMBRE:11,DECEMBRE:12},M='(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE)';
+  const lire=re=>{const m=t.match(re);if(!m)return null;const v=toCents(m[4].replace(/\s/g,''));return v==null?null:{date:`${m[3]}-${String(MO[m[2]]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`,v}};
+  return{o:lire(new RegExp(`SOLDE D.OUVERTURE (?:LE |AU )?(\\d{1,2}) ${M} (20\\d\\d)[^0-9-]*(-?\\d[\\d ]*,\\d\\d)`)),c:lire(new RegExp(`SOLDE DE (?:CLOTURE|FERMETURE) (?:LE |AU )?(\\d{1,2}) ${M} (20\\d\\d)[^0-9-]*(-?\\d[\\d ]*,\\d\\d)`))}}
+/* compte du dossier dont un relevé déjà versé s'enchaîne avec celui-ci (même solde, dates qui se suivent) */
+function relSuite(R){const S=(C.stmts||[]).filter(x=>/^1/.test(String(x.src)));for(const r of R){const o=r.soldes?.o,c=r.soldes?.c;
+    const a=o&&S.find(x=>x.sf===o.v&&Math.abs(dd(x.au,o.date))<=3)||c&&S.find(x=>x.sd===c.v&&Math.abs(dd(x.du,c.date))<=3);if(a&&PLAN.some(p=>p[0]===a.src))return a.src}return''}
 const relCle=r=>r.der?`${norm(r.banque||'')}|${/carte/.test(r.type)?'C':'B'}|${r.der}`:'';
-function boiteCompte(r,crees){const carte=/carte/.test(r.type);{const k=relCle(r),a=k&&(C.relmap||{})[k];if(a&&PLAN.some(p=>p[0]===a))return{acct:a,neuf:false}}if(r.type==='paypal'){const nm=`PayPal ${r.dev}`;const a=PLAN.find(([n,t])=>norm(t)===norm(nm))||PLAN.find(([n,t])=>/PAYPAL/.test(norm(t))&&devOf(n)===r.dev);return a?{acct:a[0],neuf:false}:{acct:'',neuf:true,nom:nm}}
+function boiteCompte(r,crees){const carte=/carte/.test(r.type);if(r.suite&&PLAN.some(p=>p[0]===r.suite))return{acct:r.suite,neuf:false};{const k=relCle(r),a=k&&(C.relmap||{})[k];if(a&&PLAN.some(p=>p[0]===a))return{acct:a,neuf:false}}if(r.type==='paypal'){const nm=`PayPal ${r.dev}`;const a=PLAN.find(([n,t])=>norm(t)===norm(nm))||PLAN.find(([n,t])=>/PAYPAL/.test(norm(t))&&devOf(n)===r.dev);return a?{acct:a[0],neuf:false}:{acct:'',neuf:true,nom:nm}}
   if(r.der){const a=PLAN.find(([n,t])=>t.includes(r.der)&&(carte?/^2/.test(n):/^1/.test(n)));if(a)return{acct:a[0],neuf:false};const k=crees.find(c=>c.der===r.der&&c.carte===carte);if(k)return{acct:k.acct,neuf:true,nom:k.nom}}
   if(carte&&r.der){/* marge ou carte : reprendre le compte existant du plan (Marge de crédit, Carte de crédit Visa…) plutôt qu'en créer un */
     const X=crees._desj=crees._desj||[];const x0=X.find(c=>c.der===r.der);if(x0)return{acct:x0.acct,neuf:false};const pris=new Set([...crees,...X].map(c=>c.acct));
@@ -3637,12 +3653,15 @@ async function boiteAnalyser(files){const box=$('bxOut');box.innerHTML='<p class
   const pris=new Set(PLAN.map(p=>p[0])),crees=[];
   /* compte générique existant à reprendre (et renommer) plutôt que d'en créer un : même nature, même devise, sans numéro de compte dans le nom; d'abord celui qui a un solde d'ouverture */
   const reprendre=(r,nom)=>{const carte=/carte/.test(r.type),pp=r.type==='paypal',ouv=C.ouv?.s||{},pris2=new Set([...crees,...(crees._desj||[]),...(C.stmts||[]).map(x=>({acct:x.src})),...Object.values(C.relmap||{}).map(a=>({acct:a}))].map(c=>c.acct));if(r.desj&&/^(CS|PS)$/.test(r.desj))return null;
-    const cands=srcAccounts().filter(([n,t])=>!isHeader(n,t)&&!pris2.has(n)&&!/\d{4}/.test(t)&&(carte?/^2/.test(n):/^1/.test(n))&&devOf(n)===r.dev&&(pp?/PAYPAL/.test(norm(t)):!/PAYPAL|CAISSE|EPARGNE|PLACEMENT/.test(norm(t)))&&(!carte||!r.banque||true));
+    const cands=srcAccounts().filter(([n,t])=>!isHeader(n,t)&&!pris2.has(n)&&!/\d{4}/.test(t)&&(carte?/^2/.test(n):/^1/.test(n))&&devOf(n)===r.dev&&(pp?/PAYPAL/.test(norm(t)):!/PAYPAL|CAISSE|EPARGNE|PLACEMENT|RECEVOIR|DEBITEUR|CLIENT|AVANCE|PRET|DEPOT|TOTAL|PETITE/.test(norm(t)))&&(carte||pp||/BANQUE|COMPTE|COURANT|CHEQUE|ENCAISSE|OPERATION/.test(norm(t)))&&(r.dev==='USD'||!/DEVISE|USD|\bUS\b|AMERICAIN/.test(norm(t)))&&(!carte||!r.banque||true));
     const marque=([n,t])=>carte?(/VISA/.test(norm(t))&&/VISA/.test(norm(r.chemin+' '+r.nom))?2:/MASTERCARD/.test(norm(t))&&/MASTER/.test(norm(r.chemin+' '+r.nom))?2:0):0;
     const c=cands.sort((a,b)=>(ouv[b[0]]?1:0)-(ouv[a[0]]?1:0)||marque(b)-marque(a)||a[0].localeCompare(b[0]))[0];return c?{acct:c[0],ancien:c[1],nom}:null};
   /* carte de remplacement (ex. 9010 sur le compte 9002) : rattachée au compte qui la mentionne */
   {const princ=new Set(L.filter(r=>r.type==='carte').map(r=>r.der));L.filter(r=>r.type==='carte').forEach(r=>{const o=L.find(x=>x!==r&&x.type==='carte'&&(x.cartes||[]).includes(r.der)&&x.der!==r.der);
     const m=Object.entries(C.relalias||{}).find(([a])=>a===r.der);if(o||m){r.alias=r.der;r.der=o?o.der:m[1];r.note=(r.note?r.note+' ':'')+`Carte ${r.alias} du compte ${r.der}.`}})}
+  /* relevés d'un compte déjà suivi (le solde d'ouverture suit un relevé déjà versé) : même compte, même s'il n'a pas son numéro dans le nom */
+  {const G=new Map();L.filter(r=>r.action==='verser'&&r.type==='banque'&&r.der&&!r.desj).forEach(r=>{const k=relCle(r);G.set(k,[...(G.get(k)||[]),r])});
+    G.forEach(R=>{const a=relSuite(R);if(a)R.forEach(r=>{r.suite=a})})}
   const AV=L.filter(r=>r.action==='verser'),CC=new Map(AV.map(r=>[r,boiteCompte(r,crees)]));/* d'abord les comptes reconnus (existants), ensuite seulement on reprend ou crée les autres */
   for(const r of [...AV].sort((a,b)=>(CC.get(b).acct?1:0)-(CC.get(a).acct?1:0))){const c=CC.get(r).acct?CC.get(r):boiteCompte(r,crees);if(c.acct){r.acct=c.acct;r.neuf=c.neuf}else if(c.neuf&&!c.acct&&(()=>{const k=reprendre(r,c.nom);if(!k)return false;crees.push({acct:k.acct,nom:k.nom,dev:r.dev,der:r.der,carte:/carte/.test(r.type),ancien:k.ancien});r.acct=k.acct;r.neuf=true;return true})()){}else{const carte=/carte/.test(r.type);const n=r.type==='paypal'?(()=>{for(let x=1068;x<1099;x++)if(!pris.has(String(x)))return String(x)})():boiteNumero(carte,pris);pris.add(n);crees.push({acct:n,nom:c.nom,dev:r.dev,der:r.der,carte});r.acct=n;r.neuf=true}}
   /* un même compte en PDF et en CSV : les relevés PDF (avec leurs soldes) passent avant l'export */
