@@ -993,14 +993,19 @@ function paypalTx(rows,name){const h=(rows[0]||[]).map(x=>norm(x));const ix=k=>h
     if(b!=null){const net=toCents(r[I.n])??g+f;if(!first)first={date,sd:b-net};last={date,sf:b}}});
   const fm=String(name).match(/(20\d{6})\d{6}-(20\d{6})\d{6}/),d8=x=>`${x.slice(0,4)}-${x.slice(4,6)}-${x.slice(6,8)}`;
   out._st=first&&last?{src:P.src,du:fm?d8(fm[1]):first.date,au:fm?d8(fm[2]):last.date,sd:first.sd,sf:last.sf,nom:name,via:'Rapport PayPal'}:null;out._dev=dev;out._autres=curs.filter(c=>c!==dev);return out}
+/* fichier glissé directement d'un ZIP ouvert dans l'explorateur : il n'existe plus au moment de le lire */
+const lectureErr=e=>e?.name==='NotFoundError'||/could not be found|introuvable/i.test(e?.message||'')?'le fichier n’est plus accessible. S’il a été glissé directement depuis un ZIP ouvert, déposez plutôt le ZIP lui-même, ou extrayez-le d’abord':(e?.message||String(e));
 async function handle(files){
+  /* un ZIP de relevés est déplié ici aussi, comme dans la boîte de dépôt */
+  if(files.some(f=>/\.zip$/i.test(f.name))){try{files=await boiteDeplier(files)}catch(e){msg(`ZIP illisible : ${lectureErr(e)}.`,true);return}
+    files=files.filter(f=>/\.(pdf|csv|txt|xlsx?|ofx|qfx)$/i.test(f.name));if(!files.length){msg('Le ZIP ne contient aucun relevé (PDF, CSV ou Excel).',true);return}}
   if(!P||(!P.multi&&P.src!==$('pSrc').value)){if(!$('pSrc').value){msg('Choisissez d’abord le compte du relevé (banque ou carte).',true);return}if(!$('pMois').value)$('pMois').value=new Date().toISOString().slice(0,7);await openPeriod();if(!P){msg('Impossible d’ouvrir la période.',true);return}}
   const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a._au&&b._au?a._au.localeCompare(b._au)||a.name.localeCompare(b.name):a.name.localeCompare(b.name));const lignes=[];let err=false;
   for(const f of pdfs){REPORT=[];MSTAT={lu:0,added:0,dup:0,cote:0};
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
       if(r)lignes.push(`${f.name}${r.du?` (du ${r.du} au ${r.au})`:''} : ${r.n} lues${r.ok?' ✓ soldes concordants':' ⚠ soldes non vérifiés'} · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}${m.verr?` · ${m.verr} refusée(s) : dates protégées`:''}`)}
-    catch(e){console.error(e);err=true;lignes.push(`${f.name} : lecture impossible (${e.message||e}). Réessayez, ou exportez le relevé en CSV.`)}
+    catch(e){console.error(e);err=true;lignes.push(`${f.name} : lecture impossible (${lectureErr(e)}). Réessayez, ou exportez le relevé en CSV.`)}
     MSTAT=null}
   if(pdfs.length>1||lignes.length&&pdfs.length){$('msg').style.whiteSpace='pre-line';msg((pdfs.length>1?'Relevés versés :\n':'')+lignes.join('\n')+(pdfs.length===1&&!err?'\n'+$('msg').textContent:''),err)}
   queue=[];
@@ -1010,7 +1015,7 @@ async function handle(files){
         if(pp._st){const sx=stmtExercice(pp._st,pp);if(sx)addStmt(sx);saveClient()}audit('Rapport PayPal versé',`${f.name} : ${m.added} ajoutée(s)`);
         msg(`${f.name} (rapport PayPal, en ${pp._dev}) : ${pp.length} ligne(s) — ventes au brut et frais PayPal séparés · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}.${pp._st?' Soldes repris pour la conciliation.':''}${pp._autres.length?` Les lignes en ${pp._autres.join(', ')} servent seulement à décrire les conversions (chaque devise a son propre solde chez PayPal).`:''}`);continue}
       queue.push({name:f.name,g:guess(rows)})}
-    catch(e){msg(`Lecture impossible de ${f.name} : ${e.message||e}.`,true)}}
+    catch(e){msg(`Lecture impossible de ${f.name} : ${lectureErr(e)}.`,true)}}
   if(queue.length)showMap(queue[0].g,queue.length>1?`${queue[0].name} et ${queue.length-1} autre(s) fichier(s), mêmes colonnes`:queue[0].name);
 }
 let queue=[];
@@ -1153,6 +1158,11 @@ async function pdfTx(f,say){
   try{const d=await pdfDesjCarte(f);if(d)return d}catch(e){console.warn('lecture Desjardins carte',e)}
   try{const d=await pdfTable(f);if(d)return d}catch(e){console.warn('lecture directe',e)}
   try{const d=await pdfCarte(f);if(d)return d}catch(e){console.warn('lecture directe (carte)',e)}
+  /* relevé sans aucune opération (« Aucune activité pour la période ») : on garde seulement ses soldes, sans IA */
+  {const t=norm(pages.join(' ')),MO={JANVIER:1,FEVRIER:2,MARS:3,AVRIL:4,MAI:5,JUIN:6,JUILLET:7,AOUT:8,SEPTEMBRE:9,OCTOBRE:10,NOVEMBRE:11,DECEMBRE:12},dt=(j,m,a)=>`${a}-${String(MO[m]).padStart(2,'0')}-${String(j).padStart(2,'0')}`;
+    if(/AUCUNE (ACTIVITE|OPERATION|TRANSACTION)/.test(t)){const p=t.match(/DU (\d{1,2}) (JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE) (20\d\d) AU (\d{1,2}) (JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE) (20\d\d)/),
+        so=t.match(/SOLDE D.OUVERTURE(?: (?:LE |AU )?\d{1,2} [A-Z]+ 20\d\d)?[^0-9-]*(-?\d[\d ]*,\d\d)/),sc=t.match(/SOLDE DE (?:CLOTURE|FERMETURE)(?: (?:LE |AU )?\d{1,2} [A-Z]+ 20\d\d)?[^0-9-]*(-?\d[\d ]*,\d\d)/);
+      if(p&&so&&sc){const sd=toCents(so[1].replace(/\s/g,'')),sf=toCents(sc[1].replace(/\s/g,''));if(sd!=null&&sd===sf){const o=[];o._st={src:P?.src||'',du:dt(p[1],p[2],p[3]),au:dt(p[4],p[5],p[6]),sd,sf,nom:f.name,via:'lecture directe'};o._direct=true;return o}}}}
   if(!sampleFn)throw new Error('ce relevé demande l’IA, qui n’est pas disponible ici');
   const INSTR=`Extrais CHAQUE transaction de ces pages seulement. Ignore soldes, totaux, sommaires et reports. Réponds uniquement avec un tableau JSON : [{"date":"AAAA-MM-JJ","description":"texte tel quel","montant":-12.34}]. montant négatif = sortie d'argent (retrait, achat, frais), positif = entrée (dépôt, remboursement, paiement reçu sur la carte). Déduis l'année de la période du relevé. [] s'il n'y a aucune transaction.`;
   const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c});n++}});return n};
@@ -1804,7 +1814,7 @@ let REP='bs',LED=null;
 function repUI(){$('repCmpL').hidden=!['bs','is'].includes(REP);$('repUsdL').hidden=REP!=='bs'||!comptesUSD().length;$('repFromL').hidden=REP==='bs'||REP==='ap'||REP==='ar'}
 function initRep(){const[d,f]=exRange();['repFrom','repTo'].forEach(id=>{const el=$(id);el.min=d||'';el.max=f||'';if(el.value&&d&&f&&(el.value<d||el.value>f))el.value=''});if(d&&f&&!$('repFrom').value&&!$('repTo').value){$('repFrom').value=d;$('repTo').value=f}repUI();
   $('repHint').textContent=d?`Exercice du ${d} au ${f}. Changez les dates au besoin, puis cliquez sur Afficher.`:'';
-  $('repAcc').innerHTML='<option value="">Tous les comptes</option>'+OPTS;if(!d)$('repMsg').textContent='Indiquez le début et la fin de l’exercice dans Paramètres (ou les soldes d’ouverture dans Réglages).';runRep()}
+  $('repAcc').innerHTML='<option value="">Tous les comptes</option>'+OPTS;if(!d)$('repMsg').textContent='Indiquez le début et la fin de l’exercice dans Réglages (ou les soldes d’ouverture dans Réglages).';runRep()}
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{REP=b.dataset.r;document.querySelectorAll('[data-r]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('repAccL').hidden=REP!=='gl';repUI();runRep();navPush()});
 $('repGo').onclick=()=>{runRep(true);navPush()};$('compBtn').onclick=()=>{if(C)compUI()};$('repCmp').onchange=()=>runRep();$('repUsd').onchange=()=>{try{localStorage.tlRepUsd=$('repUsd').value}catch(e){}runRep()};try{if(localStorage.tlRepUsd)$('repUsd').value=localStorage.tlRepUsd}catch(e){}
 $('repEx').onclick=()=>{const[d,f]=exRange();$('repFrom').value=d;$('repTo').value=f;runRep();navReplace()};['repFrom','repTo'].forEach(id=>$(id).addEventListener('change',navReplace));
@@ -2158,7 +2168,7 @@ function jeBal(){jeSoldes();let D=0,K=0;$('jeLines').querySelectorAll('tr').forE
   $('jeBal').textContent=`Débits ${fmtN(D)||'0,00'} · Crédits ${fmtN(K)||'0,00'}${D===K?' ✓':` · écart ${fmtN(D-K)}`}`;$('jeBal').className=D===K&&D?'ok-b':'bad-b';return D===K&&D>0}
 /* ---------- régularisations de fin d'exercice proposées par l'IA ---------- */
 let AJEP=null;
-async function ajeDossier(){const x=curEx();const[d,f]=x?[x.deb,x.fin]:exRange();if(!d||!f)throw new Error('Indiquez d’abord les dates de l’exercice dans Paramètres.');
+async function ajeDossier(){const x=curEx();const[d,f]=x?[x.deb,x.fin]:exRange();if(!d||!f)throw new Error('Indiquez d’abord les dates de l’exercice dans Réglages.');
   LED=null;LED=await loadLedger();const B=balances(LED,null,f),I=balances(LED,d,f);
   const det=PLAN.filter(([n,t])=>!isHeader(n,t));const sol=det.map(([a,t])=>{const c=+String(a)[0]>=4?(I.get(a)||0):(B.get(a)||0);return c?`${a} ${t} : ${iaMt(c)}`:''}).filter(Boolean);
   const tx=LED.filter(e=>e.kind==='rel');const dans=tx.filter(e=>e.date>=d&&e.date<=f);
@@ -2409,7 +2419,7 @@ function openFinish(){if(!P||!P.tx.length)return;P.chk=P.chk||{};const K=P.chk;
   $('finT').textContent=`Terminer ${P.multi&&P.to!==P.mois?moisLbl(P.mois)+' – '+moisLbl(P.to):moisLbl(P.mois)} · ${C.nom}`;
   const I=[];const it=(sec,id,auto,html)=>I.push({sec,id,auto,html});
   it('Dans l’application','plan',Array.isArray(C.sage)&&C.sage.length?true:null,`Plan comptable versé à partir du dossier Sage de ce client${Array.isArray(C.sage)&&C.sage.length?'':' <span class="why">(onglet Plan comptable)</span>'}`);
-  it('Dans l’application','ex',null,exD?`Exercice <strong>${esc(exD)} au ${esc(exF)}</strong>, le même que dans Sage`:`Exercice entré dans Paramètres <span class="bad-b">(manquant)</span>`);
+  it('Dans l’application','ex',null,exD?`Exercice <strong>${esc(exD)} au ${esc(exF)}</strong>, le même que dans Sage`:`Exercice entré dans Réglages <span class="bad-b">(manquant)</span>`);
   it('Dans l’application','fmt',C.dfmt==='yy'||C.dfmt==='yyyy',C.dfmt==='yy'||C.dfmt==='yyyy'?'Format de date de l’import : <strong>mm-jj-aa</strong>':'Format de date : <span class="bad-b">doit être mm-jj-aa</span> <button type="button" class="sm" id="finFmt">Corriger</button>');
   it('Dans l’application','rev',!todo&&!sug?true:null,!todo&&!sug?'Révision terminée : rien au transitoire':`Il reste ${todo} transaction(s) au transitoire${sug?` et ${sug} suggestion(s) de l'IA`:''}. Cochez si c'est voulu (elles iront au ${esc(C.tr)}).`);
   it('Dans l’application','iss',!iss.length,!iss.length?'Aucune écriture que Sage refuserait':`<span class="bad-b">Sage refusera ${iss.length} écriture(s)</span> : ${iss.slice(0,4).map(esc).join(' ; ')}${iss.length>4?' …':''}`);
@@ -2515,7 +2525,7 @@ function useEx(id,quiet){const e=(C.ex||[]).find(x=>x.id===id);if(e){C.exCur=e.i
   const m=$('pMois').value;if(e&&(m<e.deb.slice(0,7)||m>e.fin.slice(0,7)))$('pMois').value=(C.last&&C.last<=e.fin.slice(0,7)&&C.last>=e.deb.slice(0,7))?C.last:e.fin.slice(0,7);
   setTab(tab);if(tab==='rev'&&mode==='m')openPeriod()}
 function fillExSel(){const L=C.ex||[];
-  $('exSel').innerHTML=L.length?L.map(x=>`<option value="${esc(x.id)}">${esc(exLbl(x))}${x.statut==='ferme'?' · fermé':''}</option>`).join(''):'<option value="">À définir dans Paramètres</option>';$('exSel').value=C.exCur||'';
+  $('exSel').innerHTML=L.length?L.map(x=>`<option value="${esc(x.id)}">${esc(exLbl(x))}${x.statut==='ferme'?' · fermé':''}</option>`).join(''):'<option value="">À définir dans Réglages</option>';$('exSel').value=C.exCur||'';
   const e=curEx();$('exPill').hidden=!e;$('exPill').textContent=e?(e.statut==='ferme'?'Fermé : lecture seule':'Ouvert'):'';$('exPill').className='pill'+(e&&e.statut!=='ferme'?' ok':'');renderExList()}
 function renderExList(){const L=C.ex||[];
   $('exList').innerHTML=L.length?L.map(x=>`<tr${x.id===C.exCur?' class="sel"':''}><td><strong>${esc(exLbl(x))}</strong></td><td>${x.statut==='ferme'?`<span class="pill">Fermé le ${esc((x.fermeLe||'').slice(0,10))}</span>`:x.deverr?'<span class="pill todo">Déverrouillé temporairement</span>':lkRegle(x)?'<span class="pill">Protégé</span>':'<span class="pill ok">Ouvert</span>'}</td><td>${x.ouv?`${Object.keys(x.ouv.s||{}).length} comptes au ${esc(x.ouv.date)}`:'—'}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap">${x.id===C.exCur?'<span class="note">Affiché</span>':`<button class="sm" data-exgo="${esc(x.id)}">Afficher</button>`}${x.statut==='ferme'?`<button class="sm" data-exopen="${esc(x.id)}">Rouvrir…</button>`:x.deverr?`<button class="sm" data-exrelock="${esc(x.id)}">Reverrouiller</button>`:lkRegle(x)?`<button class="sm" data-exunlock="${esc(x.id)}">Déverrouiller…</button>`:''}</div></td></tr>`).join('')
@@ -2862,7 +2872,7 @@ function lockMis(){if(estCPA())return;const box=document.getElementById('tMis');
   box.querySelectorAll('#misBody input,#misBody textarea,#misBody select,#misBody button,#misHead button').forEach(x=>{if(!/^(misEfPdf|misWpPdf)$/.test(x.id)&&!x.dataset.ms&&!/PDF|Télécharger|Imprimer/i.test(x.textContent))x.disabled=true});
   if(!document.getElementById('misRO'))document.getElementById('misHead')?.insertAdjacentHTML('afterbegin','<p class="msg err" id="misRO" style="margin:10px 0 0">Mission de compilation réservée au CPA : vous pouvez la consulter et télécharger les PDF, mais pas la créer ni la modifier.</p>')}
 async function renderMis(){const x=curEx();$('misMsg').textContent='';setTimeout(lockMis,0);
-  if(!x){$('misSub').textContent='';$('misHead').innerHTML='<p class="note" style="margin-top:10px">Définissez d’abord l’exercice (début et fin) dans Paramètres.</p>';$('misBody').innerHTML='';return}
+  if(!x){$('misSub').textContent='';$('misHead').innerHTML='<p class="note" style="margin-top:10px">Définissez d’abord l’exercice (début et fin) dans Réglages.</p>';$('misBody').innerHTML='';return}
   $('misSub').textContent=`${C.nom} · exercice du ${dLong(x.deb)} au ${dLong(x.fin)}`;
   if(!MIS||MIS.ex!==x.id){$('misHead').innerHTML='<p class="note">Chargement…</p>';try{await loadMis()}catch(e){$('misHead').innerHTML='<p class="msg err">Lecture impossible pour le moment.</p>';return}}
   if(!MIS){$('misBody').innerHTML='';$('misHead').innerHTML=`<div style="margin-top:14px"><button class="pri big" id="misNew">Créer le dossier de mission de compilation pour cet exercice</button>
@@ -3449,7 +3459,7 @@ async function arcBuild(exIds,withData,say){const orig=C.exCur,files=[],REPS=[['
     files.push(['LISEZMOI.txt',`ARCHIVE DU DOSSIER — ${C.nom}\nProduite le ${new Date().toLocaleDateString('fr-CA')} par Boujrad CPA Inc.\n\nUn dossier par exercice, avec les rapports en PDF (prêts à imprimer) et, s'il y a lieu, le dossier de la mission de compilation.\n${withData?`\nDonnees/grand-livre-complet.csv : toutes les écritures comptables (s'ouvre dans Excel; s'importe dans tout logiciel comptable).\nDonnees/plan-comptable.csv : le plan comptable.\nDonnees/dossier-importable.json : le dossier complet dans un format ouvert, pour le reprendre dans le logiciel de Boujrad CPA Inc. ou le convertir pour un autre logiciel.\n`:''}`])}
   finally{useEx(orig,true);REP=keepREP;$('repFrom').value=keepF;$('repTo').value=keepT;$('repAcc').value=keepAcc;LED=null}
   return files}
-$('arcGo').onclick=async()=>{const b=$('arcGo'),say=t=>$('arcMsg').textContent=t,v=$('arcEx').value;if(!v){say('Définissez d’abord un exercice dans Paramètres.');return}
+$('arcGo').onclick=async()=>{const b=$('arcGo'),say=t=>$('arcMsg').textContent=t,v=$('arcEx').value;if(!v){say('Définissez d’abord un exercice dans Réglages.');return}
   const ids=v==='*'?(C.ex||[]).slice().sort((a,c)=>a.deb.localeCompare(c.deb)).map(x=>x.id):[v];b.disabled=true;
   try{const files=await arcBuild(ids,$('arcData').checked,say);say('Compression…');await loadScript('https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.52/dist/zip.min.js');zip.configure({useWebWorkers:false});
     const pw=$('arcPw').value;const w=new zip.ZipWriter(new zip.Uint8ArrayWriter(),pw?{password:pw,encryptionStrength:3}:{});

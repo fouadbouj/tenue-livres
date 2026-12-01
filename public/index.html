@@ -311,9 +311,9 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         </div>
       </div>
       <div class="drop" id="drop" style="margin-top:12px">
-        <div><strong>Déposez n’importe quel relevé (CSV, Excel ou PDF)</strong>
+        <div><strong>Déposez n’importe quel relevé (PDF, CSV, Excel ou ZIP)</strong>
           <div class="note">Choisissez le compte; chaque transaction va dans son mois selon sa date. Doublons ignorés. Relevé personnel ou de la holding : <a href="#" id="goLinks">Comptes liés</a>.</div></div>
-        <input type="file" id="file" accept=".csv,.txt,.pdf,.xlsx,.xls" multiple aria-label="Choisir un relevé">
+        <input type="file" id="file" accept=".csv,.txt,.pdf,.xlsx,.xls,.zip" multiple aria-label="Choisir un relevé">
       </div>
       <div id="mapBox" hidden>
         <h2 style="margin-top:14px">Colonnes du fichier <span class="note" id="mapFile"></span></h2>
@@ -879,7 +879,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="80d6eae198"</script>
+<script>window.APP_VERSION="dd6eb50096"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
