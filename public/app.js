@@ -19,141 +19,136 @@ const todoNow=p=>{if(!Array.isArray(p.tx))return +p.todo||0;const L=p.tx.map(t=>
 const CAT={carb:/CARBURANT|ESSENCE|\bGAZ\b|FUEL|COMBUSTIBLE|VEHICULE/,elec:/ELECTRICITE|HYDRO|ENERGIE|CHAUFFAGE|SERVICES PUBLICS/,tel:/TELECOM|TELEPHON|INTERNET|CELLULAIRE|COMMUNICATION/,fb:/FRAIS BANC|FRAIS DE BANQUE|FRAIS DE SERVICE|BANK/,int:/INTERET|FRAIS FINANCIERS/,rep:/REPAS|REPRESENTATION|DIVERTISSEMENT/,log:/LOGICIEL|ABONNEMENT|INFORMATIQUE/,four:/FOURNITURE|PAPETERIE|FRAIS DE BUREAU/,ass:/ASSURANCE(?!S?[- ]?EMPLOI)(?!.*A PAYER)/,imm:/IMMATRICUL|PERMIS|LICENCE/,veh:/ENTRETIEN.*VEHICULE|VEHICULE|DEPENSES? (DE |D')?(VEHICULE|AUTOMOBILE)|FRAIS DE VEHICULE|AUTOMOBILE/,pub:/PUBLICITE|MARKETING|PROMOTION/};
 const BASE=[["PETRO-CANADA","carb",1],["PETRO CANADA","carb",1],["ESSO","carb",1],["SHELL","carb",1],["ULTRAMAR","carb",1],["COUCHE-TARD","carb",1],["CREVIER","carb",1],["IRVING","carb",1],["HYDRO-QUEBEC","elec",1],["HYDRO QUEBEC","elec",1],["ENERGIR","elec",1],["VIDEOTRON","tel",1],["BELL CANADA","tel",1],["BELL MOBILITE","tel",1],["ROGERS","tel",1],["FIDO","tel",1],["TELUS","tel",1],["KOODO","tel",1],["FRAIS MENSUELS","fb",0],["FRAIS DE SERVICE","fb",0],["FRAIS BANCAIRES","fb",0],["FRAIS D'UTILISATION","fb",0],["INTERETS","int",0],["TIM HORTONS","rep",1],["MCDONALD","rep",1],["STARBUCKS","rep",1],["UBER EATS","rep",1],["ADOBE","log",1],["MICROSOFT","log",1],["GOOGLE","log",1],["INTUIT","log",1],["ZOOM","log",1],["BUREAU EN GROS","four",1],["STAPLES","four",1],["INTACT","ass",0],["DESJARDINS ASSURANCES","ass",0],["LA CAPITALE","ass",0],["BELAIR","ass",0],["SAAQ","imm",0],["CANADIAN TIRE","veh",1],["FACEBK","pub",1],["META ADS","pub",1]].map(([p,c,t])=>({p:norm(p),c,t:!!t}));
 const DEF_PLAN=`1000 ACTIF
-1010 Petite caisse
+1020 Trans. au comptant à déposer
+1030 Retraits d'encaisse
 1040 Compte transitoire
+1050 Petite caisse
 1055 Compte d'épargne
 1060 Compte courant
 1065 Compte courant (2e compte)
 1067 Compte bancaire en devises US
-1100 Placements temporaires
+1088 Paiements clients en ligne
+1100 Investissements
 1200 Comptes clients
 1205 Provision pour créances douteuses
-1210 Autres débiteurs
-1215 Subventions et crédits d'impôt à recevoir
-1220 Avances à des sociétés liées
+1210 Autres comptes à recevoir
+1220 Avances et prêts
 1225 Avances à l'actionnaire
-1230 Prêts consentis
 1250 Impôts sur le revenu à recevoir
-1300 Stocks
-1320 Frais payés d'avance
-1325 Dépôts et garanties
-1500 Placements à long terme
-1510 Placements dans des sociétés liées
-1700 Matériel et équipement
-1705 Amortissement cumulé - matériel et équipement
-1710 Mobilier et agencements
-1715 Amortissement cumulé - mobilier et agencements
-1720 Matériel informatique
-1725 Amortissement cumulé - matériel informatique
-1730 Matériel roulant
-1735 Amortissement cumulé - matériel roulant
-1740 Améliorations locatives
-1745 Amortissement cumulé - améliorations locatives
-1750 Bâtiment
-1755 Amortissement cumulé - bâtiment
-1760 Terrain
-1800 Logiciels
-1805 Amortissement cumulé - logiciels
-1850 Achalandage
-1860 Frais de constitution
+1300 Achats prépayés
+1310 Biens et services non facturés
+1320 Charges prépayées
+1325 Taxes TPS/TVQ à recevoir
+1520 Stock A
+1530 Stock B
+1540 Stock C
+1810 Améliorations locatives
+1820 Équipement et matériel
+1825 Amortissement cumulé - équipement et matériel
+1840 Matériel roulant
+1845 Amortissement cumulé - matériel roulant
+1910 Logiciel ordinateur
+1920 Achalandage
+1930 Frais de constitution
 2000 PASSIF
-2050 Marge de crédit
 2100 Comptes fournisseurs
-2110 Charges à payer
-2120 Salaires à payer
-2125 Vacances à payer
-2130 DAS à payer (retenues à la source)
-2131 RRQ à payer
-2132 RQAP à payer
-2133 Assurance-emploi à payer
-2134 Impôt fédéral à payer
-2135 Impôt du Québec à payer
-2136 FSS à payer
-2137 CNESST à payer
-2140 Carte de crédit Visa
-2145 Carte de crédit Mastercard
-2150 Carte de crédit American Express
-2160 Impôts sur le revenu à payer
-2170 Dividendes à payer
-2180 Revenus reportés et acomptes de clients
-2190 Intérêts courus
-2310 TPS perçue
-2315 TPS payée (CTI)
-2320 TVQ perçue
-2325 TVQ payée (RTI)
-2330 TPS à remettre (solde net)
-2335 TVQ à remettre (solde net)
-2400 Tranche de la dette échéant à moins d'un an
-2600 Emprunt bancaire à long terme
-2610 Emprunt hypothécaire
-2620 Obligations locatives
-2640 Avances de l'actionnaire
-2650 Avances de sociétés liées
+2115 Salaires à payer
+2120 Emprunt bancaire - portion courante
+2125 DAS à payer
+2130 Taxes TPS/TVQ à payer
+2133 Visa à payer
+2134 MasterCard à payer
+2136 Marge de crédit
+2140 Autres cartes de crédit à payer
+2160 Impôts sur les sociétés à payer
+2170 Vacances à payer
+2180 Assurance-emploi à payer
+2185 RPC à payer
+2190 Impôt fédéral à payer
+2200 RRQ à payer
+2205 Impôt du Québec à payer
+2210 FSSQ à payer
+2212 RQAP à payer
+2230 CNESST à payer
+2234 Chg 1 à payer définie par usager
+2235 Chg 2 à payer définie par usager
+2236 Chg 3 à payer définie par usager
+2237 Chg 4 à payer définie par usager
+2238 Chg 5 à payer définie par usager
+2240 Retenue A à payer
+2250 Retenue B à payer
+2260 Retenue C à payer
+2270 Retenue D à payer
+2280 Retenue E à payer
+2310 TPS/TVH perçue sur les ventes
+2315 TPS/TVH payée sur les achats
+2340 TVQ perçue sur les ventes
+2345 TVQ payée sur les achats
+2460 Ventes prépayées/Acomptes
+2465 Marchandises reçues - non facturées
+2620 Emprunts bancaires
+2630 Hypothèque à payer
+2640 Prêts des propriétaires
 3000 CAPITAUX PROPRES
-3100 Capital-actions
-3200 Surplus d'apport
-3500 Bénéfices non répartis
-3600 Dividendes
+3010 Capital-actions
+3560 Bénéfices non répartis - exercices précédents
+3580 Dividendes
 4000 PRODUITS
-4010 Ventes
-4020 Revenus de services
-4030 Revenus d'honoraires
-4050 Revenus de location
-4080 Escomptes et retours sur ventes
-4400 Revenus d'intérêts
-4410 Revenus de dividendes
-4420 Subventions
-4450 Gain (perte) sur disposition d'actifs
-4460 Revenus divers
+4200 Ventes
+4220 Retours sur ventes
+4240 Paiement anticipé et remise sur ventes
+4420 Produit de transport
+4425 Gains/pertes si facturés : BL
+4428 Gains/pertes si facturés : BR
+4440 Revenus d'intérêts
+4460 Produits divers
 5000 CHARGES
-5010 Achats de marchandises
-5020 Variation des stocks
-5030 Sous-traitance
-5040 Fret et transport sur achats
-5050 Matériaux et fournitures directes
-5100 Salaires et traitements
-5110 Charges sociales de l'employeur
-5111 Charge RRQ
-5112 Charge RQAP
-5113 Charge assurance-emploi
-5114 Charge FSS
-5115 Charge CNESST
-5116 Charge normes du travail
-5120 Avantages sociaux
-5220 Publicité et promotion
-5240 Assurances
-5260 Frais bancaires
-5280 Intérêts et frais financiers
-5300 Intérêts sur la dette à long terme
-5320 Honoraires comptables et juridiques
-5330 Honoraires de consultants
-5340 Frais de bureau
-5350 Fournitures de bureau
-5360 Logiciels et abonnements
-5380 Télécommunications
-5400 Électricité et chauffage
-5420 Loyer
-5440 Entretien et réparations
-5460 Carburant
-5480 Entretien de véhicule
-5500 Immatriculation et permis
-5520 Location de véhicule
-5540 Repas et représentation
-5560 Déplacements et voyages
-5580 Formation et congrès
-5600 Cotisations professionnelles
-5620 Taxes et permis d'affaires
-5640 Taxes foncières
-5660 Créances irrécouvrables
-5680 Dons
-5700 Frais de poste et de livraison
-5720 Fournitures d'exploitation
-5740 Frais de carte de crédit et de paiement
-5760 Pertes de change
-5800 Amortissement des immobilisations
-5820 Amendes et pénalités
-5840 Frais divers
-5910 Impôts sur le revenu`;
+5020 Petits équipements
+5030 Location d'équipements
+5040 Frais de carburant
+5100 Écart des prix de stock
+5120 Coûts de l'assemblage des articles
+5130 Radiation d'ajustement
+5140 Coûts de transfert
+5190 Sous-contrats
+5195 Frais de voyage
+5200 Achats
+5220 Retours sur achats
+5240 Paiement anticipé et remise sur achats
+5300 Frais de transport
+5410 Salaires et traitements
+5420 Charge de A-E
+5425 Charge du RQAP
+5430 Charge du RRC
+5440 Charge CNESST
+5450 Charge du RRQ
+5455 Charge du FSSQ
+5464 Chg 1 à débiter déf. par usager
+5465 Chg 2 à débiter déf. par usager
+5466 Chg 3 à débiter déf. par usager
+5467 Chg 4 à débiter déf. par usager
+5468 Chg 5 à débiter déf. par usager
+5470 Avantages sociaux
+5610 Frais comptables et juridiques
+5615 Publicité et promotions
+5620 Créances irrécouvrables
+5625 Frais et licences d'affaires
+5640 Courrier et frais postaux
+5645 Frais de carte de crédit
+5660 Amortissement de l'exercice
+5680 Impôts sur le revenu
+5685 Assurance
+5690 Intérêts et frais bancaires
+5700 Fournitures de bureau
+5705 Frais de bureau
+5720 Impôts fonciers
+5750 Gains/pertes de change réalisés
+5760 Loyer
+5765 Réparations et entretien
+5780 Téléphone
+5784 Frais de représentation
+5790 Uniformes
+5898 Frais de paiement en ligne`;
 
 let db=null,sampleFn=null,downloads=null,local=false;
 let SEL=new Set(),idFilter=null,PREV=[],AIITEMS=[];let CLIENTS=[],C=null,PLAN=[],OPTS='',P=null,filter='todo',tab='home',parsed=null,toastT=null,seq=0;
@@ -170,9 +165,13 @@ const isHeader=(n,t)=>/^(TOTAL|NET\b|SOUS-TOTAL)/.test(norm(t))||(/^\d{4}$/.test
 const bnrAcc=()=>findAcc(/NON REPARTIS|NON DISTRIBUES/)||findAcc(/BENEFICES REPORTES/)||findAcc(/^SURPLUS(?!.*APPORT)/)||'3560';
 const findAcc=(re,exp)=>{const L=PLAN.filter(([n,t])=>re.test(norm(t))&&!isHeader(n,t));return (exp?L.find(([n])=>/^[5-9]/.test(n)):L[0])?.[0]||''};
 function detectSpecial(c){const pl=parsePlanText(c.plan),f=re=>pl.find(([,t])=>re.test(norm(t)))?.[0]||'';
-  return {tr:f(/TRANSITOIRE|D'ATTENTE|EN SUSPENS|SUSPENSE|A CLASSER/)||c.tr||'',tpsA:f(/\bCTI\b/)||f(/TPS.*(\bPAYEES?\b|RECUP|A RECEVOIR)/)||c.tpsA||'',tvqA:f(/\bRTI\b/)||f(/TVQ.*(\bPAYEES?\b|RECUP|A RECEVOIR)/)||c.tvqA||'',tpsV:f(/TPS.*(PERCUE|A PAYER|FACTUREE)/)||c.tpsV||'',tvqV:f(/TVQ.*(PERCUE|A PAYER|FACTUREE)/)||c.tvqV||''}}
+  /* le compte de la taxe seule (« TPS payée », « TVQ perçue ») passe avant le compte net « Taxes TPS/TVQ à recevoir / à payer » */
+  const seul=(re,x)=>pl.find(([,t])=>re.test(norm(t))&&!(new RegExp(x)).test(norm(t)))?.[0]||'';
+  return {tr:f(/TRANSITOIRE|D'ATTENTE|EN SUSPENS|SUSPENSE|A CLASSER/)||c.tr||'',tpsA:f(/\bCTI\b/)||seul(/TPS.*\bPAYEES?\b/,'TVQ')||f(/TPS.*\bPAYEES?\b/)||seul(/TPS.*(RECUP|A RECEVOIR)/,'TVQ')||f(/TPS.*(RECUP|A RECEVOIR)/)||c.tpsA||'',
+    tvqA:f(/\bRTI\b/)||seul(/TVQ.*\bPAYEES?\b/,'TPS')||f(/TVQ.*\bPAYEES?\b/)||seul(/TVQ.*(RECUP|A RECEVOIR)/,'TPS')||f(/TVQ.*(RECUP|A RECEVOIR)/)||c.tvqA||'',
+    tpsV:seul(/TPS.*(PERCUE|FACTUREE)/,'TVQ')||f(/TPS.*(PERCUE|FACTUREE)/)||seul(/TPS.*A PAYER/,'TVQ')||f(/TPS.*A PAYER/)||c.tpsV||'',tvqV:seul(/TVQ.*(PERCUE|FACTUREE)/,'TPS')||f(/TVQ.*(PERCUE|FACTUREE)/)||seul(/TVQ.*A PAYER/,'TPS')||f(/TVQ.*A PAYER/)||c.tvqV||''}}
 const banqueDef=()=>{const SA=srcAccounts();return(SA.find(([n,t])=>/COMPTE COURANT|COURANT|CHEQUE/.test(norm(t)))||SA.find(([n,t])=>/BANQUE|ENCAISSE/.test(norm(t)))||SA[0]||[''])[0]};
-const srcAccounts=()=>{const O=C?.conc||{};const s=PLAN.filter(([n,t])=>O[n]===true||O[n]!==false&&/^[12]/.test(n)&&/BANQUE|BANCAIRE|ENCAISSE|COURANT|CHEQUE|CAISSE|EPARGNE|CARTE|VISA|MASTERCARD|AMEX|MARGE|PAYPAL|STRIPE|SQUARE|WISE/.test(norm(t)));return s.length?s:(PLAN.filter(([n])=>/^[12]/.test(n)).length?PLAN.filter(([n])=>/^[12]/.test(n)):PLAN)};
+const srcAccounts=()=>{const O=C?.conc||{};const s=PLAN.filter(([n,t])=>O[n]===true||O[n]!==false&&/^[12]/.test(n)&&/BANQUE|BANCAIRE|ENCAISSE|COURANT|CHEQUE|CAISSE|EPARGNE|CARTE|VISA|MASTERCARD|AMEX|MARGE|PAYPAL|STRIPE|SQUARE|WISE/.test(norm(t))&&!/EMPRUNT|\bPRETS?\b|HYPOTH|RETRAITS D.ENCAISSE|A DEPOSER|PORTION COURANTE/.test(norm(t)));return s.length?s:(PLAN.filter(([n])=>/^[12]/.test(n)).length?PLAN.filter(([n])=>/^[12]/.test(n)):PLAN)};
 /* ---------- devises : comptes en dollars US ----------
    Les transactions d'un compte en USD gardent leur montant d'origine (conciliation, doublons et relevés restent en US$);
    le grand livre les convertit en $ CA au taux quotidien de la Banque du Canada, ou au montant réel d'un virement apparié (t.cad). */
@@ -355,24 +354,21 @@ $('clist').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)openClient
 $('newForm').onsubmit=e=>{e.preventDefault();const nom=$('newName').value.trim();if(!nom)return;pdOuvrir(nom)};
 
 /* ---------- plan comptable type : base + modules par secteur, IGRF préassocié ---------- */
-const DEF_GIFI={1010:'1001',1040:'1007',1055:'1002',1060:'1002',1065:'1002',1067:'1003',1100:'1180',1200:'1062',1205:'1063',1210:'1060',1215:'1483',1220:'1400',1225:'1301',1230:'1240',1250:'1483',1300:'1121',1320:'1484',1325:'1480',1500:'2300',1510:'2240',1700:'1740',1705:'1741',1710:'1787',1715:'1788',1720:'1774',1725:'1775',1730:'1742',1735:'1743',1740:'1918',1745:'1919',1750:'1680',1755:'1681',1760:'1600',1800:'1774',1805:'1775',1850:'2012',1860:'2018',
- 2050:'2701',2100:'2621',2110:'2620',2120:'2624',2125:'2624',2130:'2627',2140:'2707',2145:'2707',2150:'2707',2160:'2680',2170:'2962',2180:'2770',2190:'2629',2310:'2680',2315:'2680',2320:'2680',2325:'2680',2330:'2680',2335:'2680',2400:'2920',2600:'3143',2610:'3141',2620:'3321',2640:'3261',2650:'3300',3100:'3500',3200:'3541',3500:'3600',3600:'3700',
- 4010:'8000',4020:'8000',4030:'8000',4050:'8141',4080:'8000',4400:'8090',4410:'8096',4420:'8242',4450:'8210',4460:'8230',5010:'8320',5030:'8360',5040:'8457',5050:'8320',5100:'9060',5110:'8622',5120:'8620',
- 5220:'8521',5240:'8690',5260:'8715',5280:'8710',5300:'8714',5320:'8860',5330:'8863',5340:'8810',5350:'8811',5360:'9150',5380:'9225',5400:'9220',5420:'8911',5440:'8960',5460:'9224',5480:'8962',5500:'9281',5520:'8915',5540:'8523',5560:'9200',5580:'8876',5600:'8761',5620:'8760',5640:'9180',5660:'8590',5680:'8522',5700:'9275',5720:'9130',5740:'8716',5760:'8231',5800:'8670',5820:'9270',5840:'9270',5910:'9990'};
+const DEF_GIFI={1020:'1001',1030:'1001',1040:'1007',1050:'1001',1055:'1002',1060:'1002',1065:'1002',1067:'1003',1088:'1007',1100:'1180',1200:'1062',1205:'1063',1210:'1060',1220:'1240',1225:'1301',1250:'1483',1300:'1484',1310:'1480',1320:'1484',1325:'1480',1520:'1121',1530:'1121',1540:'1121',1810:'1918',1820:'1740',1825:'1741',1840:'1742',1845:'1743',1910:'1774',1920:'2012',1930:'2018',2100:'2621',2115:'2624',2120:'2920',2125:'2627',2130:'2680',2133:'2707',2134:'2707',2136:'2701',2140:'2707',2160:'2680',2170:'2624',2180:'2627',2185:'2627',2190:'2627',2200:'2627',2205:'2627',2210:'2627',2212:'2627',2230:'2627',2234:'2620',2235:'2620',2236:'2620',2237:'2620',2238:'2620',2240:'2627',2250:'2627',2260:'2627',2270:'2627',2280:'2627',2310:'2680',2315:'2680',2340:'2680',2345:'2680',2460:'2770',2465:'2620',2620:'3143',2630:'3141',2640:'3261',3010:'3500',3560:'3600',3580:'3700',4200:'8000',4220:'8000',4240:'8000',4420:'8000',4425:'8230',4428:'8230',4440:'8090',4460:'8230',5020:'9131',5030:'8914',5040:'9224',5100:'8450',5120:'8450',5130:'8450',5140:'8450',5190:'8360',5195:'9200',5200:'8320',5220:'8320',5240:'8320',5300:'9275',5410:'9060',5420:'8622',5425:'8622',5430:'8622',5440:'8622',5450:'8622',5455:'8622',5464:'8622',5465:'8622',5466:'8622',5467:'8622',5468:'8622',5470:'8620',5610:'8860',5615:'8520',5620:'8590',5625:'8760',5640:'9275',5645:'8716',5660:'8670',5680:'9990',5685:'8690',5690:'8710',5700:'8811',5705:'8810',5720:'9180',5750:'8231',5760:'8911',5765:'8960',5780:'9225',5784:'8523',5790:'9133',5898:'8716'};
 const SECTEURS={
  general:{nom:'Général (tout type d’entreprise)',c:[]},
- professionnel:{nom:'Professionnels : ingénieurs, architectes, consultants, avocats',c:[['1260','Travaux en cours','1125'],['4035','Débours refacturés aux clients','8000'],['5250','Assurance responsabilité professionnelle','8690'],['5370','Logiciels techniques et licences (CAO, etc.)','9150'],['5610','Cotisations à l’ordre professionnel','8761']]},
- sante:{nom:'Santé : clinique, dentiste, physiothérapie',c:[['4031','Honoraires de soins','8000'],['4032','Ventes de produits','8000'],['5051','Fournitures médicales et cliniques','8320'],['5250','Assurance responsabilité professionnelle','8690'],['5372','Logiciel de gestion de clinique','9150'],['5610','Cotisations à l’ordre professionnel','8761']]},
- construction:{nom:'Construction et rénovation',c:[['1265','Retenues de garantie à recevoir','1068'],['1268','Travaux en cours','1125'],['1765','Équipement lourd','1746'],['1766','Amortissement cumulé - équipement lourd','1747'],['2115','Retenues de garantie à payer','2623'],['2185','Facturation progressive excédentaire','2770'],['4060','Revenus de contrats','8000'],['5055','Location d’équipement de chantier','8451'],['5060','Petits outils','9131'],['5115','Cotisations CCQ et avantages','8622'],['5252','Assurance chantier et cautionnement','8690'],['5630','Licence RBQ et permis','8764']]},
- restaurant:{nom:'Restauration et bar',c:[['2122','Pourboires à remettre','2624'],['4011','Ventes de nourriture','8000'],['4012','Ventes de boissons alcoolisées','8000'],['4013','Ventes par plateformes de livraison','8000'],['5011','Coût des aliments','8320'],['5012','Coût des boissons','8320'],['5013','Emballages et contenants','8320'],['5442','Entretien de l’équipement de cuisine','8964'],['5632','Permis d’alcool et permis du MAPAQ','8764'],['5722','Uniformes et buanderie','9134'],['5750','Commissions des plateformes de livraison','9273']]},
+ professionnel:{nom:'Professionnels : ingénieurs, architectes, consultants, avocats',c:[['1260','Travaux en cours','1125'],['4035','Débours refacturés aux clients','8000'],['5250','Assurance responsabilité professionnelle','8690'],['5370','Logiciels techniques et licences (CAO, etc.)','9150'],['5612','Cotisations à l’ordre professionnel','8761']]},
+ sante:{nom:'Santé : clinique, dentiste, physiothérapie',c:[['4031','Honoraires de soins','8000'],['4032','Ventes de produits','8000'],['5051','Fournitures médicales et cliniques','8320'],['5250','Assurance responsabilité professionnelle','8690'],['5372','Logiciel de gestion de clinique','9150'],['5612','Cotisations à l’ordre professionnel','8761']]},
+ construction:{nom:'Construction et rénovation',c:[['1265','Retenues de garantie à recevoir','1068'],['1268','Travaux en cours','1125'],['1765','Équipement lourd','1746'],['1766','Amortissement cumulé - équipement lourd','1747'],['2117','Retenues de garantie à payer','2623'],['2187','Facturation progressive excédentaire','2770'],['4060','Revenus de contrats','8000'],['5055','Location d’équipement de chantier','8451'],['5060','Petits outils','9131'],['5115','Cotisations CCQ et avantages','8622'],['5252','Assurance chantier et cautionnement','8690'],['5630','Licence RBQ et permis','8764']]},
+ restaurant:{nom:'Restauration et bar',c:[['2122','Pourboires à remettre','2624'],['4011','Ventes de nourriture','8000'],['4012','Ventes de boissons alcoolisées','8000'],['4013','Ventes par plateformes de livraison','8000'],['5011','Coût des aliments','8320'],['5012','Coût des boissons','8320'],['5013','Emballages et contenants','8320'],['5442','Entretien de l’équipement de cuisine','8964'],['5632','Permis d’alcool et permis du MAPAQ','8764'],['5722','Uniformes et buanderie','9134'],['5752','Commissions des plateformes de livraison','9273']]},
  immeubles:{nom:'Immeubles locatifs',c:[['2186','Dépôts des locataires','2961'],['4051','Loyers résidentiels','8141'],['4052','Loyers commerciaux','8141'],['4053','Stationnement et buanderie','8141'],['5302','Intérêts hypothécaires','8713'],['5444','Déneigement et entretien du terrain','9010'],['5446','Conciergerie','9010'],['5642','Taxes municipales','9180'],['5644','Taxes scolaires','9180'],['5650','Frais de gestion immobilière','8871']]},
  detail:{nom:'Commerce de détail et commerce en ligne',c:[['4015','Ventes en ligne','8000'],['5015','Droits de douane et courtage','8457'],['5025','Pertes et vols de stock','8458'],['5222','Publicité en ligne','8521'],['5742','Frais de plateforme de commerce électronique','9273']]},
  transport:{nom:'Transport et camionnage',c:[['1731','Camions et remorques','1742'],['1736','Amortissement cumulé - camions et remorques','1743'],['4040','Revenus de transport','8000'],['5061','Carburant des camions','9224'],['5062','Péages et pesées','9274'],['5254','Assurance camions et cargaison','8690'],['5482','Pneus et réparations des camions','8962'],['5502','Permis IFTA, IRP et immatriculation','9281']]},
  holding:{nom:'Société de portefeuille (holding)',c:[['1221','Avances aux filiales','2243'],['1511','Actions de filiales','2242'],['4411','Dividendes de filiales','8096'],['4412','Frais de gestion facturés aux filiales','8239'],['4451','Gains en capital','8211'],['5332','Frais de gestion de placements','8869']]},
  services:{nom:'Services : entretien, esthétique, coiffure, formation',c:[['4021','Ventes de produits','8000'],['5016','Produits utilisés pour les services','8320'],['5224','Commissions de plateformes de réservation','9273']]},
- autonome:{nom:'Travailleur autonome (entreprise individuelle)',ind:1,c:[['5410','Bureau à domicile','8810']]}};
+ autonome:{nom:'Travailleur autonome (entreprise individuelle)',ind:1,c:[['5707','Bureau à domicile','8810']]}};
 function planType(type,{tx,emp,ind},extras=[]){const S=SECTEURS[type]||SECTEURS.general,indiv=ind||S.ind;const L=DEF_PLAN.split('\n').map(l=>{const m=l.match(/^(\S+)\s+(.*)$/);return m?[m[1],m[2]]:null}).filter(Boolean);
-  const out=L.filter(([n])=>!(indiv&&['1225','2160','2170','2640','3100','3200','3500','3600','9000','9010'].includes(n)));
+  const out=L.filter(([n])=>!(indiv&&['1225','2160','2640','3010','3560','3580'].includes(n)));
   const G={};out.forEach(([n])=>{if(DEF_GIFI[n])G[n]=DEF_GIFI[n]});
   if(indiv){out.push(['3110','Mise de fonds du propriétaire'],['3120','Retraits du propriétaire'],['3130','Capital du propriétaire'])}
   [...S.c,...extras].forEach(([n,nm,g])=>{if(out.some(x=>x[0]===n))return;out.push([n,nm]);if(g&&!indiv)G[n]=g});
@@ -402,12 +398,12 @@ Plan actuel (avec le secteur choisi) :
 ${base}
 
 1) Choisis le secteur le plus approprié (id).
-2) Propose au plus 10 comptes supplémentaires vraiment utiles pour CETTE entreprise et absents du plan, avec un numéro libre qui respecte les plages (1xxx actif, 2xxx passif, 3xxx avoir, 4xxx revenus, 5xxx coût des ventes, 6xxx dépenses) et le code IGRF de l'ARC le plus précis (liste officielle ci-dessous; jamais un code de total).
+2) Propose au plus 10 comptes supplémentaires vraiment utiles pour CETTE entreprise et absents du plan, avec un numéro libre qui respecte les plages (plan Sage 50 : 1xxx actif, 2xxx passif, 3xxx avoir, 4xxx revenus, 5xxx charges) et le code IGRF de l'ARC le plus précis (liste officielle ci-dessous; jamais un code de total).
 3) Indique aussi si l'entreprise semble avoir des employés et être inscrite à la TPS/TVQ (true, false ou null si on ne sait pas).
 Codes IGRF :
 ${igrfListe()}
 
-Réponds uniquement en JSON : {"secteur":"professionnel","employes":true,"tpstvq":true,"comptes":[{"numero":"6087","nom":"...","igrf":"9150","pourquoi":"..."}]}`,{modelTier:'default'});
+Réponds uniquement en JSON : {"secteur":"professionnel","employes":true,"tpstvq":true,"comptes":[{"numero":"5712","nom":"...","igrf":"9150","pourquoi":"..."}]}`,{modelTier:'default'});
     if(r?.secteur&&SECTEURS[r.secteur])$('pdType').value=r.secteur;if(typeof r?.employes==='boolean')$('pdEmp').checked=r.employes;if(typeof r?.tpstvq==='boolean')$('pdTx').checked=r.tpstvq;
     const cur=planType($('pdType').value,{tx:$('pdTx').checked,emp:$('pdEmp').checked,ind:$('pdInd').checked}).plan.split('\n').map(l=>l.split(' ')[0]);
     PDX=(Array.isArray(r?.comptes)?r.comptes:[]).filter(c=>/^[1-6]\d{3}$/.test(String(c.numero))&&!cur.includes(String(c.numero))&&c.nom).slice(0,10).map(c=>({n:String(c.numero),nm:String(c.nom).slice(0,60),g:igrfOk(String(c.igrf||''))?String(c.igrf):'',pq:String(c.pourquoi||'').slice(0,100),on:true}));
@@ -1802,8 +1798,8 @@ function groupsIS(acctSet,first){const A=[...acctSet].filter(a=>first.includes(S
   /* par le NOM du compte (marche avec tous les plans, Sage 50 ou non) */
   const N=a=>norm(accName(a)),ST=a=>/SOUS-?(CONTRAT|TRAIT)/.test(N(a));
   const G=first.includes('4')?[['Ventes et honoraires',a=>!/INTERET|DIVIDENDE|SUBVENTION|GAIN|PERTE|DIVERS|AUTRES? (PRODUIT|REVENU)/.test(N(a))],['Autres revenus',()=>true]]
-    :[['Coût des ventes'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|PEINTURES?\b|MATIERES? PREMIERES|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))],
-      ['Salaires et charges salariales',a=>(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|ASSURANCE-?EMPLOI|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
+    :[['Coût des ventes'+(A.some(ST)?' et sous-traitance':''),a=>ST(a)||/ACHAT|COUT (DES|DU)|VARIATION DES STOCKS|\bSTOCKS?\b|FRET|MATERIAUX|MARCHANDISES|ASSEMBLAGE|COUTS DE TRANSFERT|PEINTURES?\b|MATIERES? PREMIERES|RADIATION D.AJUSTEMENT|ECART DES PRIX/.test(N(a))],
+      ['Salaires et charges salariales',a=>(/SALAIRE|REMUNERATION|CHARGES? SOCIALES|AVANTAGES SOCIAUX|CHARGE (DU |DE |DE L.)?(RRQ|RQAP|A-?E|FSSQ?|CNESST|RRC)\b|CHG \d A DEBITER|ASSURANCE-?EMPLOI|\bDAS\b/.test(N(a))&&!/FRAIS DE TRAITEMENT/.test(N(a)))],
       ['Impôts sur le revenu',a=>/IMPOTS? SUR LE REVENU|IMPOTS? DES SOCIETES/.test(N(a))],['Frais d’administration',()=>true]];
   const used=new Set(),R=G.map(([title,f])=>{const items=A.filter(a=>!used.has(a)&&f(a));items.forEach(a=>used.add(a));return{title,items}}).filter(g=>g.items.length);
   /* impôts sur le revenu en dernier */const k=R.findIndex(g=>g.title==='Impôts sur le revenu');if(k>=0)R.push(R.splice(k,1)[0]);if(R.length===1)R[0].title='';return R}
@@ -3852,7 +3848,7 @@ async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').inne
     if(prof.tx===false){let n=0,tot=0;L.forEach(p=>(p.tx||[]).forEach(t0=>{const t={...t0};classify(t,p.src);if(t.tax&&dans(t.date)){n++;tot+=Math.abs(t.amt)}}));
       if(!LED)LED=await loadLedger();const ta=[C.tpsA,C.tvqA,C.tpsV,C.tvqV].filter(Boolean),je=LED.filter(e=>e.kind!=='rel'&&dans(e.date)&&e.lines.some(l=>ta.includes(l[0]))).length;
       if(n||je)T.unshift(`<li><i class="r"></i><div>Taxes calculées alors que le client n’est pas inscrit à la TPS/TVQ<small>${n?`${n} transaction(s) bancaire(s) traitée(s) comme taxables (${fmtN(tot)} $)`:''}${n&&je?' · ':''}${je?`${je} écriture(s) ou facture(s) touchent les comptes de taxes`:''}. Correction proposée : traiter ces transactions sans taxes.</small></div><div class="row" style="gap:6px;justify-content:flex-end">${n?`<button class="sm pri" data-fixtax>Retirer les taxes</button>`:''}<button class="sm" data-iaask="Le client n’est pas inscrit à la TPS/TVQ, mais des transactions ou des écritures utilisent les comptes de TPS/TVQ. Cherche-les et propose les corrections.">Voir avec l’assistant</button></div></li>`)}
-    if(prof.emp===false){if(!LED)LED=await loadLedger();const pay=PLAN.filter(([n,t])=>!isHeader(n,t)&&(['2120','2125','2130','5100','5110','5120'].includes(n)||/SALAIRE|DAS\b|RETENUES? A LA SOURCE|CHARGES SOCIALES|VACANCES A PAYER/.test(norm(t)))).map(p=>p[0]);
+    if(prof.emp===false){if(!LED)LED=await loadLedger();const pay=PLAN.filter(([n,t])=>!isHeader(n,t)&&(/SALAIRE|DAS\b|RETENUES? A LA SOURCE|CHARGES SOCIALES|VACANCES A PAYER|CHARGE (DU |DE )?(A-?E|RQAP|RRC|RRQ|FSSQ)|CNESST/.test(norm(t)))).map(p=>p[0]);
       const E=LED.filter(e=>dans(e.date)&&e.lines.some(l=>pay.includes(l[0])));
       if(E.length)T.unshift(`<li><i class="r"></i><div>Salaires ou DAS inscrits alors que le client n’a pas d’employés<small>${E.length} transaction(s) dans ${[...new Set(E.flatMap(e=>e.lines.map(l=>l[0]).filter(a=>pay.includes(a))))].map(a=>a+' '+accName(a)).join(', ')}. S’il s’agit de paiements à l’actionnaire ou à des sous-traitants, il faut les reclasser.</small></div><div class="row" style="justify-content:flex-end"><button class="sm pri" data-iaask="Le client n’a pas d’employés, mais il y a des transactions dans les comptes de salaires et de DAS cette année. Cherche-les, explique ce qu’elles semblent être et propose une correction (par exemple avances à l’actionnaire, dividendes ou sous-traitance).">Corriger avec l’assistant</button></div></li>`)}
   }catch(e){}
