@@ -16,7 +16,7 @@ const isTr=t=>t.st==='transit'||(!!C&&!!C.tr&&t.acct===C.tr);
 const aCl=t=>t.st==='transit'||t.st==='suggere';
 const enTr=t=>t.st!=='transit'&&!!C&&!!C.tr&&t.acct===C.tr;
 const todoNow=p=>{if(!Array.isArray(p.tx))return +p.todo||0;const L=p.tx.map(t=>{const c={...t};try{classify(c,p.src)}catch(e){}return c});p.trn=L.filter(enTr).length;return p.todo=L.filter(aCl).length};
-const CAT={carb:/CARBURANT|ESSENCE|\bGAZ\b|FUEL|COMBUSTIBLE|VEHICULE/,elec:/ELECTRICITE|HYDRO|ENERGIE|CHAUFFAGE|SERVICES PUBLICS/,tel:/TELECOM|TELEPHON|INTERNET|CELLULAIRE|COMMUNICATION/,fb:/FRAIS BANC|FRAIS DE BANQUE|FRAIS DE SERVICE|BANK/,int:/INTERET|FRAIS FINANCIERS/,rep:/REPAS|REPRESENTATION|DIVERTISSEMENT/,log:/LOGICIEL|ABONNEMENT|INFORMATIQUE/,four:/FOURNITURE|PAPETERIE|FRAIS DE BUREAU/,ass:/ASSURANCE/,imm:/IMMATRICUL|PERMIS|LICENCE/,veh:/ENTRETIEN.*VEHICULE|VEHICULE|DEPENSES? (DE |D')?(VEHICULE|AUTOMOBILE)|FRAIS DE VEHICULE|AUTOMOBILE/,pub:/PUBLICITE|MARKETING|PROMOTION/};
+const CAT={carb:/CARBURANT|ESSENCE|\bGAZ\b|FUEL|COMBUSTIBLE|VEHICULE/,elec:/ELECTRICITE|HYDRO|ENERGIE|CHAUFFAGE|SERVICES PUBLICS/,tel:/TELECOM|TELEPHON|INTERNET|CELLULAIRE|COMMUNICATION/,fb:/FRAIS BANC|FRAIS DE BANQUE|FRAIS DE SERVICE|BANK/,int:/INTERET|FRAIS FINANCIERS/,rep:/REPAS|REPRESENTATION|DIVERTISSEMENT/,log:/LOGICIEL|ABONNEMENT|INFORMATIQUE/,four:/FOURNITURE|PAPETERIE|FRAIS DE BUREAU/,ass:/ASSURANCE(?!S?[- ]?EMPLOI)(?!.*A PAYER)/,imm:/IMMATRICUL|PERMIS|LICENCE/,veh:/ENTRETIEN.*VEHICULE|VEHICULE|DEPENSES? (DE |D')?(VEHICULE|AUTOMOBILE)|FRAIS DE VEHICULE|AUTOMOBILE/,pub:/PUBLICITE|MARKETING|PROMOTION/};
 const BASE=[["PETRO-CANADA","carb",1],["PETRO CANADA","carb",1],["ESSO","carb",1],["SHELL","carb",1],["ULTRAMAR","carb",1],["COUCHE-TARD","carb",1],["CREVIER","carb",1],["IRVING","carb",1],["HYDRO-QUEBEC","elec",1],["HYDRO QUEBEC","elec",1],["ENERGIR","elec",1],["VIDEOTRON","tel",1],["BELL CANADA","tel",1],["BELL MOBILITE","tel",1],["ROGERS","tel",1],["FIDO","tel",1],["TELUS","tel",1],["KOODO","tel",1],["FRAIS MENSUELS","fb",0],["FRAIS DE SERVICE","fb",0],["FRAIS BANCAIRES","fb",0],["FRAIS D'UTILISATION","fb",0],["INTERETS","int",0],["TIM HORTONS","rep",1],["MCDONALD","rep",1],["STARBUCKS","rep",1],["UBER EATS","rep",1],["ADOBE","log",1],["MICROSOFT","log",1],["GOOGLE","log",1],["INTUIT","log",1],["ZOOM","log",1],["BUREAU EN GROS","four",1],["STAPLES","four",1],["INTACT","ass",0],["DESJARDINS ASSURANCES","ass",0],["LA CAPITALE","ass",0],["BELAIR","ass",0],["SAAQ","imm",0],["CANADIAN TIRE","veh",1],["FACEBK","pub",1],["META ADS","pub",1]].map(([p,c,t])=>({p:norm(p),c,t:!!t}));
 const DEF_PLAN=`1000 ACTIF
 1010 Petite caisse
@@ -497,7 +497,7 @@ async function iaReclasser(a){if(P&&pTimer)savePerNow();await pWriting;const ref
   const why=('Reclassé : '+(a.raison||'demande à l’assistant')).slice(0,140);let n=0,ferme=0;const per=new Map(),byJe=new Map();
   refs.forEach(r=>{const[k,x,y]=r.split(':');if(k==='R')(per.get(x)||per.set(x,[]).get(x)).push(+y);else if(k==='J')(byJe.get(x)||byJe.set(x,[]).get(x)).push(+y)});
   for(const[pid,Is]of per){const set=t=>{if(lk(t.date)){ferme++;return}const cpt=garde?t.acct:String(a.compte);audit(garde?'Taxes modifiées':'Transaction reclassée',`${txTxt(t)} : ${garde?'':`${t.acct} → ${cpt} ${accName(cpt)}`}${typeof a.taxable==='boolean'&&a.taxable!==!!t.tax?`${garde?'':', '}taxes ${a.taxable?'cochées':'décochées'}`:''} (${a.raison||'assistant'})`);Object.assign(t,{acct:cpt,st:t.st==='transit'&&garde?t.st:'manuel',why:garde?t.why:why,unk:garde?t.unk:false});if(typeof a.taxable==='boolean')t.tax=a.taxable;n++};
-    if(P&&!P.multi&&P.mois+'_'+P.src===pid){Is.forEach(i=>P.tx[i]&&set(P.tx[i]));if(P.revise){audit('Mois révisé modifié',`${moisLbl(P.mois)} · ${P.src} : révision retirée`);P.revise=null}savePerNow();continue}
+    if(P&&!P.multi&&P.mois+'_'+P.src===pid){Is.forEach(i=>P.tx[i]&&set(P.tx[i]));if(P.revise){audit('Mois révisé modifié',`${moisLbl(P.mois)} · ${P.src} : révision retirée`);P.revise=null}savePer();savePerNow();continue}
     let doc;if(local)doc=LOCAL.periodes[C.id+'/'+pid];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(pid).get();doc=q.exists?q.data():null}
     if(!doc)continue;Is.forEach(i=>doc.tx[i]&&set(doc.tx[i]));if(doc.revise){audit('Mois révisé modifié',`${pid} : révision retirée`);delete doc.revise}doc.todo=doc.tx.filter(aCl).length;doc.updated=new Date().toISOString();
     if(local)LOCAL.periodes[C.id+'/'+pid]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(pid).set(doc)}
@@ -649,7 +649,9 @@ async function openRange(){let f=$('rFrom').value,t=$('rTo').value;const src=$('
   P={multi:true,mois:months[0],to:months[months.length-1],src,tx:[],parts:[],statut:'en cours'};idFilter=null;AIITEMS=[];PREV=[];msg('Chargement des mois…');render();
   for(const mo of months){let d=null;try{d=await readPeriod(mo,src)}catch(e){}if(tok!==rangeTok)return;
     P.parts.push({mois:mo,src,statut:d?.statut||'en cours',exported:d?.exported||'',exists:!!d});(d?.tx||[]).forEach(x=>P.tx.push({...x,id:++seq,_m:mo}))}
-  snapLock();P.tx.forEach(classify);P.tx.sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);if(autoMatch())savePer();
+  snapLock();P.tx.forEach(classify);{const avant=P.tx.slice();P.tx.sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);
+  /* l'ordre enregistré doit être celui affiché : les rapports et la fiche d'une transaction la désignent par sa position dans le mois */
+  if(P.tx.some((t,k)=>t!==avant[k])){LED=null;savePer()}}if(autoMatch())savePer();
   P.statut=P.parts.some(p=>p.exists)&&P.parts.filter(p=>p.exists).every(p=>p.statut==='importée')?'importée':'en cours';
   if(C.src!==src){C.src=src;saveClient()}
   msg(`${P.tx.length} transaction(s) de ${moisLbl(months[0])} à ${moisLbl(months[months.length-1])}, sur ${P.parts.filter(p=>p.exists).length} mois avec des données. Les modifications sont enregistrées dans chaque mois.`);render()}
@@ -1583,7 +1585,7 @@ function addStmt(st){if(!st)return;C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.
 /* virement apparié : confirmer (touche humaine) ou défaire (les deux côtés redeviennent à classer) */
 async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();for(const p of L){const T=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P.tx:p.tx;let ch=false;
     (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;delete t.frais;delete t.fraisA;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
-    if(!ch)continue;if(T!==p.tx){savePerNow();continue}p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;
+    if(!ch)continue;if(T!==p.tx){savePer();savePerNow();continue}p.updated=new Date().toISOString();p.todo=(p.tx||[]).filter(t=>isTr(t)&&!t.mirror).length;
     if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
   audit(defaire?'Appariement défait':'Appariement confirmé',id);LED=null;RECEXT=true;const y=window.scrollY;await runRec(true);window.scrollTo(0,y)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pconf],[data-pdef]');if(!b)return;e.preventDefault();b.disabled=true;pairAgir(b.dataset.pconf||b.dataset.pdef,!!b.dataset.pdef)});
@@ -1729,6 +1731,8 @@ async function loadLedger(){
   if(P&&pTimer)savePerNow();await pWriting;
   let L=[];try{if(local)L=Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(C.id+'/')).map(([,v])=>v);
     else{const s=await db.collection('clients').doc(C.id).collection('periodes').get();L=s.docs.map(d=>d.data())}}catch(e){throw e}
+  /* le mois ouvert à l'écran fait foi (même ordre que la fiche et les corrections) */
+  if(P&&!P.multi)L=L.map(p=>P.mois===p.mois&&P.src===p.src?{...p,tx:P.tx}:p);
   const E=[];
   const U=new Set(L.map(p=>p.src).filter(s=>devOf(s)==='USD'));
   if(U.size){const ds=L.filter(p=>U.has(p.src)).flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(ds.length)await tauxAssurer(ds[0],ds[ds.length-1])}
@@ -3463,7 +3467,7 @@ async function ansAi(){const L=ANS.map((a,i)=>({i,a})).filter(({a})=>a.m&&a.expl
 async function ansApply(){const L=ANS.filter(a=>a.m&&a.acct);if(!L.length){$('ansMsg').textContent='Choisissez au moins un compte.';return}
   const b=$('ansApply');b.disabled=true;$('ansMsg').textContent='Reclassement…';const why=a=>('Précision du client : '+a.expl.trim()).slice(0,140);
   try{if(P&&pTimer)savePerNow();await pWriting;const per=new Map();L.filter(a=>a.m.kind==='rel').forEach(a=>{(per.get(a.m.pid)||per.set(a.m.pid,[]).get(a.m.pid)).push(a)});
-    for(const[pid,As]of per){if(P&&!P.multi&&P.mois+'_'+P.src===pid){As.forEach(a=>Object.assign(P.tx[a.m.i],{acct:a.acct,tax:!!a.tax,st:'manuel',why:why(a),unk:false}));savePerNow();continue}
+    for(const[pid,As]of per){if(P&&!P.multi&&P.mois+'_'+P.src===pid){As.forEach(a=>Object.assign(P.tx[a.m.i],{acct:a.acct,tax:!!a.tax,st:'manuel',why:why(a),unk:false}));savePer();savePerNow();continue}
       let doc;if(local)doc=LOCAL.periodes[C.id+'/'+pid];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(pid).get();doc=q.exists?q.data():null}
       if(!doc)continue;As.forEach(a=>Object.assign(doc.tx[a.m.i],{acct:a.acct,tax:!!a.tax,st:'manuel',why:why(a),unk:false}));doc.todo=doc.tx.filter(aCl).length;doc.updated=new Date().toISOString();
       if(local)LOCAL.periodes[C.id+'/'+pid]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(pid).set(doc)}
@@ -3782,7 +3786,7 @@ $('tHome').addEventListener('click',async e=>{const z=e.target.closest('[data-ou
   if(z.hasAttribute('data-fixtax')){if(!confirm('Le client n’est pas inscrit : les transactions bancaires de cet exercice seront traitées sans TPS/TVQ, et ses règles de classement aussi. Continuer?'))return;
     if(P&&pTimer)savePerNow();await pWriting;const x=curEx();let n=0;C.rules=(C.rules||[]).map(r=>({...r,t:false}));const L=await iaPeriodes();
     for(const p of L){const src=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P:p;let ch=0;(src.tx||[]).forEach(t=>{const c={...t};classify(c,p.src);if(c.tax&&t.date>=x.deb&&t.date<=x.fin&&!lk(t.date)){Object.assign(t,{acct:c.acct,st:'manuel',tax:false,why:'Sans taxes : client non inscrit à la TPS/TVQ',unk:false});n++;ch++}});
-      if(!ch)continue;if(src===P){savePerNow();continue}p.updated=new Date().toISOString();if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
+      if(!ch)continue;if(src===P){savePer();savePerNow();continue}p.updated=new Date().toISOString();if(local)LOCAL.periodes[C.id+'/'+p.mois+'_'+p.src]=p;else await db.collection('clients').doc(C.id).collection('periodes').doc(p.mois+'_'+p.src).set(p)}
     saveClient();LED=null;if(P?.multi)await openRange();notify(`${n} transaction(s) corrigée(s) : sans TPS/TVQ`);renderHome();return}});
 $('tHome').addEventListener('click',e=>{const q=e.target.closest('[data-aregler]');if(q){const x=(C.aRegler||[])[+q.dataset.aregler];C.aRegler=(C.aRegler||[]).filter((_,k)=>k!==+q.dataset.aregler);if(x)audit('Point réglé',`${x.fichier} : ${x.quoi}`);saveClient();renderHome().catch(()=>{});return}});
 $('tHome').addEventListener('click',e=>{const b=e.target.closest('[data-mo],[data-go]');if(!b)return;
