@@ -2309,6 +2309,11 @@ async function lienUsage(){let L=[];try{if(local)L=Object.entries(LOCAL.periodes
   const pool=lienPool(),U=[];L.forEach(p=>(p.tx||[]).forEach(t=>{if(!lienAuto(t))return;let k=t.lien;
     if(!k){const c=pool.filter(x=>!x.used&&x.a===-t.amt&&x.l.acct===t.acct&&dd(x.d,t.date)<=7).sort((x,y)=>dd(x.d,t.date)-dd(y.d,t.date))[0];if(!c)return;c.used=true;k=lienK(c)}
     U.push({id:lienId(t),k})}));LIENUSE=U}
+/* virement nommé (« Virement envoyé SYLVIE », « Virement reçu X ») : seulement si le nom est celui de l'actionnaire, d'une société liée ou du dossier */
+function lienTiersOk(desc){const d=norm(desc||''),m=d.match(/VIREMENT (?:INTERAC )?(?:ENVOYE|RECU|EMIS)(?: A| DE| PAR)?\s+([A-Z][A-Z .'&-]{2,})/);if(!m)return true;
+  const nom=m[1].replace(/\b[A-Z]*\d[A-Z0-9]*\b/g,' ').split(/[^A-Z]+/).filter(w=>w.length>=3&&!/^(INTERAC|VIREMENT|COMPTE|BANQUE|DIRECT|AUTO|DEPOT|EN|LIGNE|PAR|MOBILE|EXPIRE|ANNULE)$/.test(w));if(!nom.length)return true;
+  const connus=new Set([...motsNom(),...(C.links||[]).flatMap(l=>[...lienNom(l.nom),...String(l.alias||'').split(/[,;]/).flatMap(x=>norm(x).split(/[^A-Z0-9]+/))])].filter(w=>w&&w.length>=3));
+  return nom.some(w=>connus.has(w))}
 function matchLinks(txs){const pool=lienPool();
   /* pris par un autre mois : on ne le reprend que si on est plus proche en date (l'autre mois le rendra à sa prochaine ouverture) */
   const ici=new Set(txs.map(lienId)),ailleurs=new Map();LIENUSE.filter(u=>!ici.has(u.id)).forEach(u=>{const d0=u.id.split('|')[0],dk=u.k.split('|')[0],e=dd(d0,dk);if(!ailleurs.has(u.k)||e<ailleurs.get(u.k))ailleurs.set(u.k,e)});
@@ -2320,11 +2325,17 @@ function matchLinks(txs){const pool=lienPool();
   /* « à classer », ou laissé au compte transitoire (même classé là par groupe) */
   const auTr=t=>!t.nolien&&!t.pair&&!t.mirror&&(t.st==='transit'||t.acct===C.tr);
   const libre=txs.filter(auTr);
-  const cand=[];libre.forEach(t=>pool.forEach(p=>{if(!p.used&&p.l.acct&&p.a===-t.amt&&dd(p.d,t.date)<=7&&dd(p.d,t.date)<p.hold)cand.push([dd(p.d,t.date),t,p])}));
+  /* seulement quand c'est sûr : même montant, au plus 1 jour d'écart, un seul candidat de chaque côté (rien d'autre du même montant à 3 jours près),
+     et pas un virement nommé à quelqu'un d'autre (« Virement envoyé Sylvie ») */
+  const ok=t=>lienTiersOk(t.desc),proche=(p,t)=>p.l.acct&&p.a===-t.amt&&dd(p.d,t.date)<p.hold;
+  const cand=[];libre.filter(ok).forEach(t=>{const C3=pool.filter(p=>!p.used&&proche(p,t)&&dd(p.d,t.date)<=3);if(C3.length!==1)return;const p=C3[0];if(dd(p.d,t.date)>1)return;
+    if(libre.filter(x=>x!==t&&x.amt===t.amt&&dd(p.d,x.date)<=3).length)return;cand.push([dd(p.d,t.date),t,p])});
   cand.sort((x,y)=>x[0]-y[0]||x[1].date.localeCompare(y[1].date));const pris=new Set();
   cand.forEach(([,t,c])=>{if(c.used||pris.has(t))return;c.used=true;pris.add(t);Object.assign(t,{acct:c.l.acct,tax:false,st:'apparie',unk:false,lien:lienK(c),why:`Apparié : ${c.l.nom}, ${c.ds?c.ds.slice(0,40)+', ':''}${c.d}`});
     if(avant.get(t)!==t.acct+'|'+t.why){n++;by[c.l.nom]=(by[c.l.nom]||0)+Math.abs(t.amt)}});
-  let rendus=0;avant.forEach((v,t)=>{if(t.st==='transit'){Object.assign(t,{why:'Son pendant a été pris par un virement plus proche en date : à classer',unk:false});delete t.lien;rendus++}});
+  let rendus=0;avant.forEach((v,t)=>{if(t.st==='transit'){Object.assign(t,{why:'Appariement pas certain (écart de dates, autre montant pareil ou autre personne) : à classer',unk:false});delete t.lien;rendus++}});
+  /* pendant possible mais pas sûr (2 à 7 jours d'écart, seul candidat) : indiqué, pas classé */
+  libre.filter(t=>t.st==='transit'&&ok(t)).forEach(t=>{const C7=pool.filter(p=>!p.used&&proche(p,t)&&dd(p.d,t.date)<=7);if(C7.length===1&&!t.why)t.why=`Pendant possible : ${C7[0].l.nom}, ${C7[0].d} (${dd(C7[0].d,t.date)} jours d’écart) — à confirmer`});
   /* sans pendant dans les relevés de l'autre dossier (mois pas encore versé là-bas) : le nom de la société liée dans le libellé suffit */
   txs.forEach(t=>{if(!auTr(t))return;const d=norm(t.desc||'');
     const l=(C.links||[]).find(l=>l.dossier&&l.acct&&(m=>m.length&&m.every(w=>new RegExp('\\b'+w+'\\b').test(d)))(lienNom(l.nom)));if(!l)return;
@@ -2389,15 +2400,15 @@ function diag(){const L=C.links||[],ds=P.tx.map(t=>t.date).sort(),from=ds[0],to=
   const lt=lienPool().map(x=>({l:x.l,d:x.d,a:x.a}));
   const inR=lt.filter(x=>x.d>=from&&dd(x.d,from)>=-6&&x.d<=to||dd(x.d,to)<=5);
   const near=lt.filter(x=>x.d>=from&&x.d<=to);
-  const sameSign=cand.filter(t=>lt.some(x=>x.a===t.amt&&dd(x.d,t.date)<=7)).length;
-  const farDate=cand.filter(t=>lt.some(x=>x.a===-t.amt&&dd(x.d,t.date)>7&&dd(x.d,t.date)<=31)).length;
+  const sameSign=cand.filter(t=>lt.some(x=>x.a===t.amt&&dd(x.d,t.date)<=1)).length;
+  const farDate=cand.filter(t=>lt.some(x=>x.a===-t.amt&&dd(x.d,t.date)>1&&dd(x.d,t.date)<=31)).length;
   const p=[`Aucun nouveau virement apparié dans ${per}.`];
   if(done)p.push(`${done} virement(s) étaient déjà appariés.`);
   if(!lt.length)p.push('Les comptes liés n’ont encore aucun relevé : versez-en, ou vérifiez que le dossier lié a ses relevés.');
   else if(!near.length)p.push(`Les relevés des comptes liés ne couvrent pas cette période (ils vont du ${lt.map(x=>x.d).sort()[0]} au ${lt.map(x=>x.d).sort().pop()}). Ouvrez la bonne période, ou « Plusieurs mois » dans Révision.`);
   else p.push(`${near.length} transaction(s) des comptes liés tombent dans cette période, et ${cand.length} virement(s) du client restent à identifier.`);
   if(sameSign)p.push(`${sameSign} montant(s) correspondent mais avec le même signe : le relevé lié a peut-être ses retraits et dépôts inversés. Retirez-le et reversez-le, ou envoyez-moi une capture.`);
-  if(farDate)p.push(`${farDate} montant(s) correspondent à plus de 7 jours d’écart : vérifiez-les à la main.`);
+  if(farDate)p.push(`${farDate} montant(s) correspondent à plus d’un jour d’écart : pas appariés d’office, vérifiez-les à la main.`);
   if(cand.length&&lt.length&&!sameSign&&!farDate&&near.length)p.push('Aucun montant identique : les virements ont peut-être été faits en plusieurs fois, ou vers un compte qui n’est pas encore lié.');
   return p.join(' ')}
 
