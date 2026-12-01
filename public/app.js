@@ -332,7 +332,7 @@ function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
 /* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
    Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
-const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.nolien?{nolien:1}:{}),...(t.frais?{frais:t.frais,fraisA:t.fraisA||''}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.nolien?{nolien:1}:{}),...(t.lien?{lien:t.lien}:{}),...(t.frais?{frais:t.frais,fraisA:t.fraisA||''}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
   const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
@@ -438,7 +438,7 @@ async function openClient(id,isNew){
   setTab(isNew?'plan':'home');
   if(isNew)$('planMsg').textContent='Nouveau dossier : versez le plan comptable du client pour commencer.';
   mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true;$('pClear').hidden=false;$('pOpen').textContent='Ouvrir la période';$('rFrom').value=$('rTo').value='';
-  LIENDOS.clear();lienCharger().then(n=>{if(n&&P&&autoMatch()){savePer();render()}if(tab==='links')renderLinks()}).catch(()=>{});
+  LIENDOS.clear();LIENUSE=[];lienCharger().then(async n=>{if((C.links||[]).length)await lienUsage();if(n&&P&&autoMatch()){savePer();render()}if(tab==='links')renderLinks()}).catch(()=>{});
   await openPeriod();
 }
 $('back').onclick=()=>{if(P)savePerNow();C=null;P=null;$('vClient').hidden=true;$('vList').hidden=false;renderList();navPush()};
@@ -2281,25 +2281,43 @@ async function lienCharger(force){const L=(C?.links||[]).filter(l=>l.dossier);le
 const lienPer=T=>{const d=T.map(x=>x[0]).sort();return d.length?` (${d[0]} au ${d[d.length-1]})`:''};
 /* mots qui identifient une société liée dans un libellé bancaire (« Virement reçu DR FIROOZI INC. ») */
 const lienMots=nom=>norm(nom||'').split(/[^A-Z0-9]+/).filter(w=>w.length>=4&&!/^(INC|INCORPOREE|LTEE|LIMITEE|CORP|COMPAGNIE|SOCIETE|GROUPE|ENTREPRISES?|SERVICES?|GESTION|HOLDINGS?|INVESTISSEMENTS?)$/.test(w));
-function matchLinks(txs){const pool=[];(C.links||[]).forEach(l=>{if(l.dossier){const D=LIENDOS.get(l.dossier);if(!D)return;D.tx.forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}));
-      if(l.perso)D.perso.forEach(([d,a,ds])=>pool.push({l:{...l,nom:ds.split(' · ')[0]+' ('+D.nom+')',acct:l.perso},d,a,ds,used:false}));return}
-    (l.tx||[]).forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false}))});
-
-  const take=(t,strict)=>{const c=pool.filter(p=>!p.used&&p.a===-t.amt&&dd(p.d,t.date)<=5&&(!strict||p.l.acct===t.acct)).sort((x,y)=>dd(x.d,t.date)-dd(y.d,t.date))[0];if(c)c.used=true;return c};
-  txs.filter(t=>t.st==='apparie').forEach(t=>take(t,true));
+/* toutes les opérations des comptes liés, chacune utilisable une seule fois */
+/* dans un compte personnel, seuls les virements, dépôts et retraits peuvent être le pendant d'un virement de la société
+   (pas un paiement de carte ou de facture du même montant), et pas un virement reçu de la société liée elle-même */
+const lienVir=ds=>/VIR|TRANSF|INTERAC|DEPOT|RETRAIT|\bBM\b|CHEQUE|\bCHQ|\bTRF/.test(norm(String(ds).split(' · ').pop()));
+function lienPool(){const pool=[];(C.links||[]).forEach(l=>{if(l.dossier){const D=LIENDOS.get(l.dossier);if(!D)return;D.tx.forEach(([d,a,ds])=>pool.push({l,d,a,ds,used:false,hold:1e9}));
+      const autre=lienMots(D.nom),deAutre=ds=>autre.length&&autre.every(w=>new RegExp('\\b'+w+'\\b').test(norm(ds)));
+      if(l.perso)D.perso.forEach(([d,a,ds])=>{if(lienVir(ds)&&!deAutre(ds))pool.push({l:{...l,nom:ds.split(' · ')[0]+' ('+D.nom+')',acct:l.perso},d,a,ds,used:false,hold:1e9})});return}
+    (l.tx||[]).forEach(([d,a,ds])=>{if(lienVir(ds))pool.push({l,d,a,ds,used:false,hold:1e9})})});return pool}
+const lienK=p=>p.d+'|'+p.a+'|'+p.ds,lienId=t=>t.date+'|'+t.amt+'|'+t.desc,lienAuto=t=>t.st==='apparie'&&!t.pair&&!t.mirror&&/^Apparié : /.test(t.why||'');
+/* opérations des comptes liés déjà prises par les autres mois du dossier (un dépôt ne sert qu'à un seul virement) */
+let LIENUSE=[];
+async function lienUsage(){let L=[];try{if(local)L=Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(C.id+'/')).map(([,v])=>v);else{const q=await db.collection('clients').doc(C.id).collection('periodes').get();L=q.docs.map(d=>d.data())}}catch(e){return}
+  const pool=lienPool(),U=[];L.forEach(p=>(p.tx||[]).forEach(t=>{if(!lienAuto(t))return;let k=t.lien;
+    if(!k){const c=pool.filter(x=>!x.used&&x.a===-t.amt&&x.l.acct===t.acct&&dd(x.d,t.date)<=7).sort((x,y)=>dd(x.d,t.date)-dd(y.d,t.date))[0];if(!c)return;c.used=true;k=lienK(c)}
+    U.push({id:lienId(t),k})}));LIENUSE=U}
+function matchLinks(txs){const pool=lienPool();
+  /* pris par un autre mois : on ne le reprend que si on est plus proche en date (l'autre mois le rendra à sa prochaine ouverture) */
+  const ici=new Set(txs.map(lienId)),ailleurs=new Map();LIENUSE.filter(u=>!ici.has(u.id)).forEach(u=>{const d0=u.id.split('|')[0],dk=u.k.split('|')[0],e=dd(d0,dk);if(!ailleurs.has(u.k)||e<ailleurs.get(u.k))ailleurs.set(u.k,e)});
+  pool.forEach(p=>{const h=ailleurs.get(lienK(p));if(h!=null)p.hold=h});
+  /* les appariements automatiques de ces mois-ci sont refaits : un virement plus proche en date peut reprendre son dépôt */
+  const avant=new Map();txs.forEach(t=>{if(lienAuto(t)){avant.set(t,t.acct+'|'+t.why);Object.assign(t,{st:'transit',acct:C.tr})}});
   let n=0;const by={};
   /* appariement au plus près : toutes les paires possibles, la plus proche en date d'abord (un virement du 1er avril prend le dépôt du 1er avril, pas celui d'un envoi du 27 mars) */
-  const libre=txs.filter(t=>!t.nolien&&!['manuel','apparie','suggere'].includes(t.st)&&(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)));
-  const cand=[];libre.forEach(t=>pool.forEach(p=>{if(!p.used&&p.l.acct&&p.a===-t.amt&&dd(p.d,t.date)<=5)cand.push([dd(p.d,t.date),t,p])}));
+  const libre=txs.filter(t=>!t.nolien&&(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)));
+  const cand=[];libre.forEach(t=>pool.forEach(p=>{if(!p.used&&p.l.acct&&p.a===-t.amt&&dd(p.d,t.date)<=7&&dd(p.d,t.date)<p.hold)cand.push([dd(p.d,t.date),t,p])}));
   cand.sort((x,y)=>x[0]-y[0]||x[1].date.localeCompare(y[1].date));const pris=new Set();
-  cand.forEach(([,t,c])=>{if(c.used||pris.has(t))return;c.used=true;pris.add(t);Object.assign(t,{acct:c.l.acct,tax:false,st:'apparie',unk:false,why:`Apparié : ${c.l.nom}, ${c.ds?c.ds.slice(0,40)+', ':''}${c.d}`});n++;by[c.l.nom]=(by[c.l.nom]||0)+Math.abs(t.amt)});
+  cand.forEach(([,t,c])=>{if(c.used||pris.has(t))return;c.used=true;pris.add(t);Object.assign(t,{acct:c.l.acct,tax:false,st:'apparie',unk:false,lien:lienK(c),why:`Apparié : ${c.l.nom}, ${c.ds?c.ds.slice(0,40)+', ':''}${c.d}`});
+    if(avant.get(t)!==t.acct+'|'+t.why){n++;by[c.l.nom]=(by[c.l.nom]||0)+Math.abs(t.amt)}});
+  let rendus=0;avant.forEach((v,t)=>{if(t.st==='transit'){Object.assign(t,{why:'Son pendant a été pris par un virement plus proche en date : à classer',unk:false});delete t.lien;rendus++}});
   /* sans pendant dans les relevés de l'autre dossier (mois pas encore versé là-bas) : le nom de la société liée dans le libellé suffit */
   txs.forEach(t=>{if(t.nolien||!(t.st==='transit'||(t.st==='auto'&&t.acct===C.tr)))return;const d=norm(t.desc||'');
     const l=(C.links||[]).find(l=>l.dossier&&l.acct&&(m=>m.length&&m.every(w=>new RegExp('\\b'+w+'\\b').test(d)))(lienMots(l.nom)));if(!l)return;
     Object.assign(t,{acct:l.acct,tax:false,st:'auto',unk:false,why:`Nom de la société liée (${l.nom}) dans le libellé`});n++;by[l.nom]=(by[l.nom]||0)+Math.abs(t.amt)});
-  return{n,by}}
+  LIENUSE=LIENUSE.filter(u=>!ici.has(u.id)).concat(txs.filter(t=>lienAuto(t)&&t.lien).map(t=>({id:lienId(t),k:t.lien})));
+  return{n:n+rendus,by,rendus}}
 function autoMatch(){if(!P)return 0;const ni=matchInvoices(P.tx);if(ni)msg(($('msg').textContent+` ${ni} paiement(s) de facture apparié(s).`).trim());if(!(C.links||[]).length)return ni;const r=matchLinks(P.tx);
-  if(r.n)msg(($('msg').textContent+` ${r.n} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.').trim());return r.n+ni}
+  const nb=r.n-r.rendus;if(nb)msg(($('msg').textContent+` ${nb} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.').trim());if(r.rendus)msg(($('msg').textContent+` ${r.rendus} virement(s) remis à classer : leur pendant a été pris par un virement plus proche en date.`).trim());return r.n+ni}
 function lnkTypeUI(){const d=$('lnkType').value==='dos';$('lnkDosL').hidden=$('lnkPersoL').hidden=$('lnkDosNote').hidden=!d;$('lnkNomL').hidden=d}
 $('lnkType').onchange=lnkTypeUI;
 function renderLinks(){const L=C.links||[];$('lnkAcct').innerHTML='<option value="__new">+ Nouveau compte…</option>'+OPTS;
@@ -2312,7 +2330,7 @@ function renderLinks(){const L=C.links||[];$('lnkAcct').innerHTML='<option value
 $('lnkAcct').onchange=()=>{if($('lnkAcct').value==='__new')newAccount(null,no=>{renderLinks();if(no)$('lnkAcct').value=no})};
 $('lnkForm').onsubmit=async e=>{e.preventDefault();const acct=$('lnkAcct').value;if(acct==='__new')return;
   if($('lnkType').value==='dos'){const id=$('lnkDos').value,o=CLIENTS.find(x=>x.id===id);if(!o)return;if((C.links||[]).some(l=>l.dossier===id)){$('lnkMsg').textContent='Ce dossier est déjà lié.';return}
-    C.links=[...(C.links||[]),{id:'l'+Date.now().toString(36),nom:o.nom,acct,dossier:id,perso:$('lnkPerso').value||'',tx:[]}];saveClient();renderLinks();await lienCharger();renderLinks();
+    C.links=[...(C.links||[]),{id:'l'+Date.now().toString(36),nom:o.nom,acct,dossier:id,perso:$('lnkPerso').value||'',tx:[]}];saveClient();renderLinks();await lienCharger();await lienUsage();renderLinks();
     const D=LIENDOS.get(id);$('lnkMsg').textContent=`✓ ${o.nom} lié : ${D?.tx.length||0} transaction(s) lue(s)${D?.perso.length?` et ${D.perso.length} de ses comptes personnels`:''}. Les virements seront reconnus à l’ouverture des mois.`;audit('Société liée ajoutée',o.nom);return}
   const nom=$('lnkNom').value.trim();if(!nom){$('lnkMsg').textContent='Nom requis.';return}
   C.links=[...(C.links||[]),{id:'l'+Date.now().toString(36),nom,acct,tx:[]}];$('lnkNom').value='';saveClient();renderLinks();$('lnkMsg').textContent=`« ${nom} » ajouté. Versez maintenant ses relevés.`};
@@ -2336,24 +2354,24 @@ $('lnkFile').onchange=async e=>{const files=[...e.target.files];e.target.value='
   say(`${n} transaction(s) ajoutée(s) pour « ${l.nom} ».${m?` ${m} virement(s) de la période ouverte apparié(s).`:''}`)};
 $('lnkRun').onclick=()=>{if(!P||!P.tx.length){$('lnkMsg').textContent='Ouvrez d’abord une période dans Révision.';return}
   const r=matchLinks(P.tx);if(r.n){render();savePer()}
-  if(r.n){$('lnkMsg').textContent=`${r.n} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.';return}
+  if(r.n){$('lnkMsg').textContent=(r.rendus?`${r.rendus} remis à classer (pendant pris par un virement plus proche). `:'')+`${r.n-r.rendus} virement(s) apparié(s) : `+Object.entries(r.by).map(([k,v])=>`${k} ${fmt(v)}`).join(', ')+'.';return}
   $('lnkMsg').textContent=diag()};
 function diag(){const L=C.links||[],ds=P.tx.map(t=>t.date).sort(),from=ds[0],to=ds[ds.length-1];
   const per=P.multi?`${moisLbl(P.mois)} à ${moisLbl(P.to)}`:moisLbl(P.mois);
   const done=P.tx.filter(t=>t.st==='apparie').length;
   const cand=P.tx.filter(t=>t.st!=='manuel'&&t.st!=='apparie'&&(t.st==='transit'||AMBIG.test(norm(t.desc))));
-  const lt=L.flatMap(l=>(l.tx||[]).map(x=>({l,d:x[0],a:x[1]})));
+  const lt=lienPool().map(x=>({l:x.l,d:x.d,a:x.a}));
   const inR=lt.filter(x=>x.d>=from&&dd(x.d,from)>=-6&&x.d<=to||dd(x.d,to)<=5);
   const near=lt.filter(x=>x.d>=from&&x.d<=to);
-  const sameSign=cand.filter(t=>lt.some(x=>x.a===t.amt&&dd(x.d,t.date)<=5)).length;
-  const farDate=cand.filter(t=>lt.some(x=>x.a===-t.amt&&dd(x.d,t.date)>5&&dd(x.d,t.date)<=31)).length;
+  const sameSign=cand.filter(t=>lt.some(x=>x.a===t.amt&&dd(x.d,t.date)<=7)).length;
+  const farDate=cand.filter(t=>lt.some(x=>x.a===-t.amt&&dd(x.d,t.date)>7&&dd(x.d,t.date)<=31)).length;
   const p=[`Aucun nouveau virement apparié dans ${per}.`];
   if(done)p.push(`${done} virement(s) étaient déjà appariés.`);
-  if(!lt.length)p.push('Aucun relevé n’a encore été versé dans les comptes liés : cliquez sur « Verser des relevés ».');
+  if(!lt.length)p.push('Les comptes liés n’ont encore aucun relevé : versez-en, ou vérifiez que le dossier lié a ses relevés.');
   else if(!near.length)p.push(`Les relevés des comptes liés ne couvrent pas cette période (ils vont du ${lt.map(x=>x.d).sort()[0]} au ${lt.map(x=>x.d).sort().pop()}). Ouvrez la bonne période, ou « Plusieurs mois » dans Révision.`);
   else p.push(`${near.length} transaction(s) des comptes liés tombent dans cette période, et ${cand.length} virement(s) du client restent à identifier.`);
   if(sameSign)p.push(`${sameSign} montant(s) correspondent mais avec le même signe : le relevé lié a peut-être ses retraits et dépôts inversés. Retirez-le et reversez-le, ou envoyez-moi une capture.`);
-  if(farDate)p.push(`${farDate} montant(s) correspondent à plus de 5 jours d’écart : vérifiez-les à la main.`);
+  if(farDate)p.push(`${farDate} montant(s) correspondent à plus de 7 jours d’écart : vérifiez-les à la main.`);
   if(cand.length&&lt.length&&!sameSign&&!farDate&&near.length)p.push('Aucun montant identique : les virements ont peut-être été faits en plusieurs fois, ou vers un compte qui n’est pas encore lié.');
   return p.join(' ')}
 
