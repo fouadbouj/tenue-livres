@@ -1140,9 +1140,13 @@ let pairT=null,PAIR_OFF=false;function pairPlus(){if(PAIR_OFF)return;clearTimeou
 
 /* ---------- classement ---------- */
 const baseResolved=()=>BASE.map(r=>({...r,a:findAcc(CAT[r.c],true)}));
-function classify(t,src){
+function classify(t,src,neuf){
   if(lk(t.date))return;if(t.pair)return;
   if(t.st==='manuel'||t.st==='facture'||t.st==='ia')return;
+  /* un classement déjà fait par une règle de base reste tel quel : changer les règles de base ne déplace jamais les transactions déjà classées */
+  if(t.st==='auto'&&/^(Règle de base|Petit achat|Petits frais)/.test(t.why||'')&&t.acct&&t.acct!==C.tr&&PLAN.some(p=>p[0]===t.acct))return;
+  /* montant élevé mis de côté au dépôt : reste à vérifier */
+  if(t.verif&&t.st==='transit')return;
   const n=norm(t.desc);
   if(t.amt>0&&C.methode==='adeposer'&&adepAcc()&&!/^2/.test(String(src||P?.src||''))&&PROCPAY.test(n)){Object.assign(t,{acct:adepAcc(),tax:false,st:'auto',why:'Méthode du dossier : encaissement du processeur de paiement, porté en réduction des transactions à déposer',unk:false});return}
   if(t.st==='suggere')return;
@@ -1157,9 +1161,9 @@ function classify(t,src){
      Frais de banque : seulement les petits montants (moins de 50 $). */
   const A=Math.abs(t.amt),b=baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p));
   if(b){if(t.amt<0){const rep=findAcc(CAT.rep,true);
-    if(A>=100000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:`Montant élevé chez ${b.p} : à vérifier`,unk:false});return}
-    if(b.c==='fb'&&A>5000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:'Frais élevés : à vérifier',unk:false});return}
-    if(b.c==='carb'&&A<1000&&rep){Object.assign(t,{acct:rep,tax:true,st:'auto',why:`Petit achat chez ${b.p} (moins de 10 $) : collation, classé en repas`,unk:false});return}
+    if(neuf&&A>=100000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:`Montant élevé chez ${b.p} : à vérifier`,unk:false,verif:1});return}
+    if(neuf&&b.c==='fb'&&A>5000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:'Frais élevés : à vérifier',unk:false,verif:1});return}
+    if(neuf&&b.c==='carb'&&A<1000&&rep){Object.assign(t,{acct:rep,tax:true,st:'auto',why:`Petit achat chez ${b.p} (moins de 10 $) : collation, classé en repas`,unk:false});return}
     }Object.assign(t,{acct:b.a,tax:b.t,st:'auto',why:'Règle de base : '+b.p,unk:false});return}
   /* petits frais de la banque sans autre détail (« FRAIS », « Frais virement Interac ») */
   if(t.amt<0&&A<=2500&&/^(FRAIS|SERVICE CHARGE|FEE)\b/.test(n)&&findAcc(CAT.fb,true)){Object.assign(t,{acct:findAcc(CAT.fb,true),tax:false,st:'auto',why:'Petits frais de la banque',unk:false});return}
@@ -1224,7 +1228,7 @@ function revOk(){if(!P||P.multi||!P.revise)return true;if(!confirm(`${moisLbl(P.
   audit('Modification d’un mois révisé',`${moisLbl(P.mois)} · ${P.src} (${revTxt(P.revise)}) : révision retirée`);P.revise=null;revUI();savePer();return true}
 /* enregistrement d'une transaction : TOUT ce qui compte, y compris le lien d'un virement entre comptes (pair, mirror, aConf).
    Sans ces champs, chaque enregistrement du mois effaçait l'appariement : le virement comptait deux fois et la conciliation sortait du vert. */
-const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.nolien?{nolien:1}:{}),...(t.lien?{lien:t.lien}:{}),...(t.frais?{frais:t.frais,fraisA:t.fraisA||''}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
+const txSer=t=>({date:t.date,desc:t.desc,amt:t.amt,acct:t.acct,tax:!!t.tax,st:t.st,why:t.why||'',unk:!!t.unk,inv:t.inv||'',...(t.rel?{rel:t.rel}:{}),...(t.pj?.length?{pj:t.pj}:{}),...(t.pair?{pair:t.pair}:{}),...(t.mirror?{mirror:true}:{}),...(t.aConf?{aConf:t.aConf}:{}),...(t.nopair?{nopair:1}:{}),...(t.noinv?{noinv:1}:{}),...(t.nolien?{nolien:1}:{}),...(t.verif?{verif:1}:{}),...(t.lien?{lien:t.lien}:{}),...(t.frais?{frais:t.frais,fraisA:t.fraisA||''}:{}),...(t.tiers?{tiers:String(t.tiers).slice(0,100)}:{})});
 function savePer(){if(!P)return;LED=null;clearTimeout(pTimer);setSave('Modifications en attente…');pTimer=setTimeout(()=>{
   pTimer=null;enforceLock(P);if(P.multi){flushMulti();return}
   const snap={mois:P.mois,src:P.src,statut:P.statut||'en cours',exported:P.exported||'',chk:P.chk||{},verif:P.verif||{},...(P.revise?{revise:P.revise}:{}),tx:P.tx.map(txSer),n:P.tx.length,todo:P.tx.filter(aCl).length,updated:new Date().toISOString()};
@@ -1804,7 +1808,7 @@ function mergeInto(p,list){
   let added=0,dup=0;const seen=new Map();
   for(const x of list){if(lk(x.date)){if(MSTAT)MSTAT.verr=(MSTAT.verr||0)+1;continue}const k=x.date+'|'+x.amt;const s=(seen.get(k)||0)+1;seen.set(k,s);
     const h=p.tx.filter(t=>t.date===x.date&&t.amt===x.amt&&!voisins(t.rel,x.rel)).length;if(s<=h){dup++;continue}
-    const t={id:++seq,...x};classify(t,p.src);p.tx.push(t);added++}
+    const t={id:++seq,...x};classify(t,p.src,true);p.tx.push(t);added++}
   p.tx.sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);
   if(added&&p.statut==='importée')p.statut='en cours';
   if(added&&p.revise){audit('Mois révisé modifié',`${moisLbl(p.mois)} · ${p.src} : ${added} transaction(s) ajoutée(s), révision retirée`);p.revise=null}
@@ -3233,7 +3237,9 @@ function matchLinks(txs){const pool=lienPool();
   /* seulement quand c'est sûr : même montant, au plus 1 jour d'écart, un seul candidat de chaque côté (rien d'autre du même montant à 3 jours près),
      et pas un virement nommé à quelqu'un d'autre (« Virement envoyé Sylvie ») */
   const ok=t=>lienTiersOk(t.desc),proche=(p,t)=>p.l.acct&&p.a===-t.amt&&dd(p.d,t.date)<p.hold;
-  const cand=[];libre.filter(ok).forEach(t=>{const C3=pool.filter(p=>!p.used&&proche(p,t)&&dd(p.d,t.date)<=3);if(C3.length!==1)return;const p=C3[0];if(dd(p.d,t.date)>1)return;
+  /* un virement nommé à quelqu'un d'inconnu passe quand même si l'autre relevé nomme notre société (« Virement reçu Investissements FF Inc. ») */
+  const mots=motsNom(),nousNomme=ds=>mots.length&&mots.every(w=>norm(ds||'').includes(w));
+  const cand=[];libre.forEach(t=>{const C3=pool.filter(p=>!p.used&&proche(p,t)&&dd(p.d,t.date)<=3);if(C3.length!==1)return;const p=C3[0];if(dd(p.d,t.date)>1)return;if(!ok(t)&&!nousNomme(p.ds))return;
     if(libre.filter(x=>x!==t&&x.amt===t.amt&&dd(p.d,x.date)<=3).length)return;cand.push([dd(p.d,t.date),t,p])});
   cand.sort((x,y)=>x[0]-y[0]||x[1].date.localeCompare(y[1].date));const pris=new Set();
   cand.forEach(([,t,c])=>{if(c.used||pris.has(t))return;c.used=true;pris.add(t);Object.assign(t,{acct:c.l.acct,tax:false,st:'apparie',unk:false,lien:lienK(c),why:`Apparié : ${c.l.nom}, ${c.ds?c.ds.slice(0,40)+', ':''}${c.d}`});
