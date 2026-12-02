@@ -145,7 +145,10 @@ document.addEventListener('drop',e=>{const d=e.target.closest?.('#drop');if(d){e
 async function loadYear(){const y=+$('yr').value;$('view').innerHTML='<div class="card"><p class="sub">Chargement…</p></div>';
   const{data}=await sb.from('pc_soumissions').select('*').eq('user_id',U.id).eq('annee',y).maybeSingle();SOU=data||null;
   F=SOU?{...SOU.formulaire}:{courriel:U.email};TYPE=SOU?.type||'';steps(SOU&&SOU.statut==='brouillon'?1:1);render()}
-async function start(){window.PORTAIL={sb,U,esc};document.dispatchEvent(new Event('portail-pret'));$('auth').hidden=true;$('reset').hidden=true;$('app').hidden=false;$('who').hidden=false;$('whoE').textContent=U.email;
+/* « portail prêt » seulement quand tous les fichiers du portail sont chargés : avec une session déjà ouverte, la connexion
+   pouvait finir avant le chargement de l'espace Entreprise, qui restait alors sur « Chargement… » */
+async function start(){window.PORTAIL={sb,U,esc};const pret=()=>document.dispatchEvent(new Event('portail-pret'));
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',pret,{once:true});else pret();$('auth').hidden=true;$('reset').hidden=true;$('app').hidden=false;$('who').hidden=false;$('whoE').textContent=U.email;
   const{data}=await sb.from('pc_dossiers').select('*').eq('user_id',U.id).maybeSingle();DOS=data;
   const nm=DOS?.profil?.prenom||U.user_metadata?.nom?.split(' ')[0]||'';$('hi').textContent='Bonjour'+(nm?' '+nm:'');
   $('yr').innerHTML=[0,1,2,3].map(i=>Y0-i).map(y=>`<option value="${y}">${y}</option>`).join('');await loadYear()}

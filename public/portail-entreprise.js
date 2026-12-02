@@ -12,11 +12,18 @@ document.addEventListener('portail-pret',()=>{({sb,U,esc}=window.PORTAIL);if(inv
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(b)space(b.dataset.sp)});
 function space(sp){document.querySelectorAll('#space button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sp===sp));$('perso').hidden=sp!=='perso';$('ent').hidden=sp!=='ent';if(sp==='ent')loadEnts()}
 
+/* chaque appel au serveur a une limite de temps : jamais de « Chargement… » sans fin; en cas de problème, un message clair et « Réessayer » */
+const limite=(p,ms=20000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('le serveur ne répond pas')),ms))]);
+async function attendrePret(){for(let i=0;i<100&&!sb;i++){if(window.PORTAIL)({sb,U,esc}=window.PORTAIL);else await new Promise(r=>setTimeout(r,100))}}
 async function loadEnts(){$('ent').innerHTML='<div class="card"><p class="sub">Chargement…</p></div>';
-  if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');await join(invite,true)}
-  const{data,error}=await sb.from('cc_clients').select('*').order('nom');ENTS=data||[];
+  try{await attendrePret();await loadEnts0()}catch(e){console.error('Espace entreprise',e);
+    $('ent').innerHTML=`<div class="card"><p class="msg err">L’espace entreprise n’a pas pu s’ouvrir (${esc?esc(e.message||String(e)):String(e.message||e)}).</p><button class="sm" id="eRe" style="margin-top:8px">Réessayer</button></div>`;
+    $('eRe').onclick=()=>loadEnts()}}
+async function loadEnts0(){
+  if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');await limite(join(invite,true))}
+  const{data,error}=await limite(sb.from('cc_clients').select('*').order('nom'));ENTS=data||[];
   if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Espace entreprise indisponible pour le moment.</p></div>`;return}
-  if(depot&&ENTS.length){const{data:d}=await sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle();if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
+  if(depot&&ENTS.length){const{data:d}=await limite(sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle());if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
   if(!CUR||!ENTS.some(x=>x.id===CUR))CUR=ENTS[0]?.id||null;render()}
 async function join(code,quiet){const{data,error}=await sb.rpc('pc_rejoindre',{p_code:code});if(error){if(!quiet)return error.message;return}return null}
 
@@ -28,7 +35,7 @@ function render(){const ent=ENTS.find(x=>x.id===CUR);
     ${ENTS.length>1?`<label class="f" style="width:320px"><b>Entreprise</b><select id="eSel">${ENTS.map(x=>`<option value="${x.id}"${x.id===CUR?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>`:`<h2 style="margin:0">${esc(ent.nom)}</h2>`}
     <button class="sm" id="eAdd">Ajouter une autre entreprise</button></div>
     <nav class="tabs" style="margin-top:14px">${[['pub','À payer et documents du cabinet'],['dep','Déposer des documents'],['fac','Factures'],['ech','Échéancier'],['msg','Messages']].map(([k,l])=>`<button data-sub="${k}" aria-pressed="${SUB===k}">${l}</button>`).join('')}</nav><div id="eBody" style="margin-top:14px"><p class="sub">Chargement…</p></div></div>`;
-  ({pub:rPub,dep:rDep,fac:rFac,ech:rEch,msg:rMsg})[SUB](ent)}
+  Promise.resolve().then(()=>limite(({pub:rPub,dep:rDep,fac:rFac,ech:rEch,msg:rMsg})[SUB](ent))).catch(e=>{console.error(e);const b=$('eBody');if(b)b.innerHTML=`<p class="msg err">Cette section n’a pas pu s’afficher (${esc(e.message||String(e))}). Rechargez la page; si ça continue, écrivez-nous.</p>`})}
 
 /* --- documents du cabinet --- */
 async function rPub(ent){const{data}=await sb.from('cc_publications').select('*').eq('client_id',ent.id).order('created_at',{ascending:false});const L=data||[];
