@@ -8,9 +8,37 @@ const safe=n=>n.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_'
 const iso=d=>d.toISOString().slice(0,10),finMois=(y,m)=>new Date(Date.UTC(y,m,0));
 const QS=new URLSearchParams(location.search),invite=QS.get('invite')||'';let depot=QS.get('depot')||'';
 
-document.addEventListener('portail-pret',()=>{({sb,U,esc}=window.PORTAIL);if(invite||depot)space('ent')});
+document.addEventListener('portail-pret',()=>{({sb,U,esc}=window.PORTAIL);space(invite||depot?'ent':'accueil')});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(b)space(b.dataset.sp)});
-function space(sp){document.querySelectorAll('#space button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sp===sp));$('perso').hidden=sp!=='perso';$('ent').hidden=sp!=='ent';if(sp==='ent')loadEnts()}
+function space(sp){document.querySelectorAll('#space button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sp===sp));$('perso').hidden=sp!=='perso';$('ent').hidden=sp!=='ent';$('accueil').hidden=sp!=='accueil';
+  if(sp==='ent')loadEnts();if(sp==='accueil')accueil()}
+window.PORTAIL_ESPACE=space;
+
+/* --- accueil : ce qu'il y a à faire, puis les sections (impôts personnels, entreprises, échéancier, messages) --- */
+async function accueil(){const z=$('accueil');z.innerHTML='<div class="card"><p class="sub">Chargement…</p></div>';
+  try{await attendrePret();await accueil0()}catch(e){console.error('Accueil',e);z.innerHTML=`<div class="card"><p class="msg err">L’accueil n’a pas pu se charger (${esc(e.message||String(e))}).</p><div class="row" style="gap:8px"><button class="sm" id="aRe">Réessayer</button><button class="sm" data-sp="perso">Impôts personnels</button><button class="sm" data-sp="ent">Entreprise</button></div></div>`;$('aRe').onclick=()=>accueil()}}
+async function accueil0(){const auj=new Date(),Y=auj.getMonth()>=10?auj.getFullYear():auj.getFullYear()-1,j=iso(auj);
+  const[so,cl,pu,ct]=await Promise.all([limite(sb.from('pc_soumissions').select('annee,statut,updated_at').eq('user_id',U.id)),limite(sb.from('cc_clients').select('*').order('nom')),
+    limite(sb.from('cc_publications').select('id,client_id,titre,montant,echeance,paye_le,signature_requise,signe_le,contrat_id')),limite(sb.from('cc_contrats').select('id,client_id,statut'))]);
+  ENTS=cl.data||ENTS;const nomE=id=>ENTS.find(e=>e.id===id)?.nom||'';const P=(pu.data||[]).filter(p=>ENTS.some(e=>e.id===p.client_id)),S=(so.data||[]).find(x=>x.annee===Y);
+  const signer=P.filter(p=>p.signature_requise&&!p.signe_le&&!p.contrat_id),ctr=(ct.data||[]).filter(k=>k.statut==='envoyé'),payer=P.filter(p=>!p.paye_le&&p.montant>0);
+  const todo=[...ctr.map(k=>({t:'Contrat de services à lire et signer',s:nomE(k.client_id),c:k.client_id,b:'Lire et signer'})),...signer.map(p=>({t:p.titre+' à signer',s:nomE(p.client_id),c:p.client_id,b:'Lire et signer'})),
+    ...payer.map(p=>({t:'À payer : '+p.titre,s:`${nomE(p.client_id)} · ${money(p.montant)}${p.echeance?' · au plus tard le '+dl(p.echeance):''}`,c:p.client_id,b:'Voir le paiement',r:p.echeance&&p.echeance<j}))];
+  const perso=!S?['Pas encore commencée','Commencer','g']:S.statut==='brouillon'?['Commencée : à terminer et envoyer','Continuer','g']:[`Envoyée le ${dl(S.updated_at)} — nous nous en occupons`,'Voir','ok'];
+  const E=[{d:`${Y+1}-04-30`,t:'Déclaration de revenus personnelle et paiement du solde',s:'Impôts personnels'},{d:`${Y+1}-06-15`,t:'Déclaration des travailleurs autonomes (le solde reste dû le 30 avril)',s:'Impôts personnels'},
+    ...ENTS.flatMap(e=>echeances(e).map(x=>({...x,s:e.nom+' · '+x.s}))),...payer.filter(p=>p.echeance).map(p=>({d:p.echeance,t:'Paiement : '+p.titre,s:`${nomE(p.client_id)} · ${money(p.montant)}`,r:1}))]
+    .filter(x=>x.d>=j).sort((a,b)=>a.d.localeCompare(b.d)).slice(0,6);
+  const carte=(ic,t,corps,pied)=>`<div class="card" style="margin:0;display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:18px">${ic} ${t}</h2><div style="flex:1">${corps}</div>${pied?`<div class="row" style="gap:6px;flex-wrap:wrap">${pied}</div>`:''}</div>`;
+  $('accueil').innerHTML=`<div class="card" style="border:2px solid ${todo.length?'var(--gold)':'var(--line)'}"><h2 style="margin-top:0">${todo.length?`À faire (${todo.length})`:'Tout est à jour'}</h2>
+    ${todo.length?todo.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)"><div><strong>${esc(x.t)}</strong>${x.r?' <span class="pill r">En retard</span>':''}<br><small class="sub">${esc(x.s)}</small></div><button class="pri sm" data-acc="${x.c}">${x.b}</button></div>`).join(''):'<p class="sub" style="margin:0">Rien à signer ni à payer pour le moment. ✓</p>'}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px;align-items:stretch">
+   ${carte('🧾','Impôts personnels',`<p style="margin:0">Déclaration ${Y} : <span class="pill ${perso[2]}">${esc(perso[0])}</span></p><p class="sub" style="font-size:14px;margin:6px 0 0">Vos renseignements, vos feuillets et reçus, puis l’envoi — en trois étapes.</p>`,`<button class="sm pri" data-sp="perso">${perso[1]}</button>`)}
+   ${carte('🏢',ENTS.length>1?'Vos entreprises':'Entreprise',ENTS.length?ENTS.map(e=>`<div class="row" style="justify-content:space-between;align-items:center;padding:5px 0"><span>${esc(e.nom)}</span><button class="sm" data-acc="${e.id}" data-accsub="pub">Ouvrir</button></div>`).join(''):'<p class="sub" style="font-size:14px;margin:0">Documents à déposer, déclarations préparées par le cabinet, factures et échéances de votre entreprise. Il vous faut le code d’invitation remis par le cabinet.</p>',ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="dep">Déposer des documents</button>`:'<button class="sm" data-sp="ent">Entrer mon code</button>')}
+   ${carte('💬','Messages',`<p class="sub" style="font-size:14px;margin:0">Une question pour le cabinet? Écrivez-nous ici : la réponse arrive dans votre portail et par courriel.</p>`,ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="msg">Écrire au cabinet</button>`:'')}
+  </div><div style="margin-top:14px">
+   ${carte('📅','Prochaines échéances',E.length?`<table style="font-size:14px;width:100%"><tbody>${E.map(x=>`<tr><td style="white-space:nowrap;vertical-align:top;padding-right:10px"><strong>${dl(x.d)}</strong></td><td>${x.r?'<span class="pill r">À payer</span> ':''}${esc(x.t)}<br><small class="sub">${esc(x.s)}</small></td></tr>`).join('')}</tbody></table>`:'<p class="sub" style="margin:0">Aucune échéance à venir.</p>',ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="ech">Échéancier complet</button>`:'')}
+  </div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-acc]');if(!b)return;CUR=b.dataset.acc;SUB=b.dataset.accsub||'pub';space('ent')});
 
 /* chaque appel au serveur a une limite de temps : jamais de « Chargement… » sans fin; en cas de problème, un message clair et « Réessayer » */
 const limite=(p,ms=20000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('le serveur ne répond pas')),ms))]);
@@ -89,12 +117,14 @@ async function upload(files){const m=$('eM');m.className='msg';for(const f of fi
   if(UP.length&&m.className!=='msg err')m.textContent=`${UP.length} document(s) prêt(s). Cliquez sur « J’ai terminé » quand tout est déposé.`;$('eFin').disabled=!UP.length}
 
 /* --- échéancier --- */
-function rEch(ent){const M=+String(ent.fin_exercice).slice(0,2)||12,auj=new Date(),L=[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12;
+function echeances(ent){const M=+String(ent.fin_exercice).slice(0,2)||12,auj=new Date(),L=[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12;
   for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++)for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=finMois(y,m),ech=pas===12?finMois(y,m+3):finMois(y,m+1);if(ech<auj)continue;
     L.push({d:iso(ech),t:`Déclaration et paiement de TPS/TVQ`,s:`Période se terminant le ${dl(iso(fin))}`})}
   for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++){const fe=finMois(y,M);const t2=finMois(y,M+6),sol=finMois(y,M+2),sol3=finMois(y,M+3);
     if(sol>=auj)L.push({d:iso(sol),t:'Paiement du solde d’impôt de la société',s:`Exercice terminé le ${dl(iso(fe))} · 3 mois (${dl(iso(sol3))}) pour certaines SPCC admissibles`});
     if(t2>=auj)L.push({d:iso(t2),t:'Production des déclarations de revenus de la société (T2 et CO-17)',s:`Exercice terminé le ${dl(iso(fe))}`})}
+  return L}
+function rEch(ent){const L=echeances(ent);
   sb.from('cc_publications').select('titre,montant,echeance,paye_le').eq('client_id',ent.id).not('echeance','is',null).then(({data})=>{(data||[]).filter(p=>!p.paye_le&&p.montant>0).forEach(p=>L.push({d:p.echeance,t:`Paiement : ${p.titre}`,s:money(p.montant),r:1}));
     L.sort((a,b)=>a.d.localeCompare(b.d));$('eBody').innerHTML=`<p class="sub" style="font-size:14px">Dates générales selon votre fréquence de déclaration (${esc(ent.frequence)}) et votre fin d’exercice. Le cabinet vous confirme les montants.</p>
       <table><thead><tr><th>Date</th><th>Échéance</th></tr></thead><tbody>${L.slice(0,12).map(x=>`<tr><td style="white-space:nowrap"><strong>${dl(x.d)}</strong></td><td>${x.r?'<span class="pill r">À payer</span> ':''}${esc(x.t)}<br><small class="sub">${esc(x.s)}</small></td></tr>`).join('')}</tbody></table>`})}
