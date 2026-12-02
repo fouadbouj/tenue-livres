@@ -33,7 +33,9 @@ function corpsHtml(text: string) {
     if (/^https?:\/\/\S+$/.test(t)) return `<div>${bouton(t)}</div>`;
     const code = t.match(/^((?:Code|Numéro|Identifiant|ID|NE)\b[^:]*:)\s*(\S+)$/);
     if (code) return `<div style="margin:4px 0">${e(code[1])} <strong style="font-family:Consolas,Menlo,monospace;font-size:16px;letter-spacing:1px;background:#ffffff;border:1px solid #d5deeb;border-radius:6px;padding:2px 8px">${e(code[2])}</strong></div>`;
-    if (/^(Pas de|Vous ne|Si vous ne)/.test(t)) return `<div style="margin:6px 0 0;font-size:13px;color:#5b6475">${lien(t)}</div>`;
+    if (/^(Pas de|Vous ne|Si vous ne)/.test(t)) return `<div style="margin:10px 0 4px;font-weight:700">${lien(t)}</div>`;
+    const kv = t.match(/^([A-ZÉÈÀ][^:]{1,40}) : (.{1,40})$/);
+    if (kv) return `<div style="margin:2px 0">${e(kv[1])} : <strong>${e(kv[2])}</strong></div>`;
     return `<div style="margin:2px 0">${lien(t)}</div>`;
   };
   const paras = lignes.join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
