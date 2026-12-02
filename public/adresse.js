@@ -47,3 +47,36 @@
   document.addEventListener('focusout',e=>{if(e.target===cible)setTimeout(fermer,150)},true);
   window.addEventListener('scroll',()=>{if(L&&cible&&!cible.closest('dialog'))montrer(cible)},{passive:true});
 })();
+
+/* Champ « App./bureau » à côté de chaque champ Adresse (fiche client, portail, contrat, paie…).
+   Rien à changer dans la base : l'adresse est enregistrée au format postal « 220-672, boulevard … »
+   (app./bureau, trait d'union, numéro civique). En lecture, le champ Adresse renvoie l'adresse complète;
+   à l'affichage, l'app./bureau est séparé dans sa propre case. Ignoré là où un champ « App. » existe déjà. */
+(function(){
+  const nrm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  const D=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  const titre=el=>{const l=el.closest('label');if(!l)return'';const b=l.querySelector('b,strong');return b?b.textContent:[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ')};
+  const estAdr=el=>el.tagName==='INPUT'&&(!el.type||el.type==='text')&&!el.dataset.adrNon&&!el.dataset.appOk&&el.closest('label')&&/^adresse\b/.test(nrm(titre(el)))&&!/courriel|e-?mail|web|ip\b|complete/.test(nrm(titre(el)));
+  const dejaApp=el=>{const z=el.closest('form,.grid,fieldset,.card,dialog')||el.parentElement;return[...z.querySelectorAll('label')].some(l=>l!==el.closest('label')&&/^(app\b|app\.|appartement|bureau|unite|no d.app)/.test(nrm(l.textContent)))};
+  /* « 220-672 boul… », « 672 boul…, bureau 220 », « 672 boul… app. 3 » → [app, rue] */
+  const separer=v=>{v=String(v??'');let m=v.match(/^\s*([A-Za-z]?\d{1,5}[A-Za-z]?)\s*-\s*(\d+[A-Za-z]?\b.*)$/);if(m)return[m[1],m[2].trim()];
+    m=v.match(/^(.*?\d.*?)[,\s]+(?:app(?:artement)?\.?|apt\.?|bureau|bur\.|suite|local|unit[ée])\s*#?\s*([A-Za-z0-9]{1,6})\s*$/i);if(m)return[m[2],m[1].replace(/,\s*$/,'').trim()];return['',v]};
+  function equiper(el){if(el.dataset.appOk||dejaApp(el))return;el.dataset.appOk='1';
+    const a=document.createElement('input');a.type='text';a.placeholder='App./bureau';a.setAttribute('aria-label','App./bureau');a.dataset.adrNon='1';a.className='adr-app';a.autocomplete='off';
+    a.style.cssText='width:104px;flex:0 0 104px;min-width:0';const w=document.createElement('span');w.style.cssText='display:flex;gap:6px;align-items:stretch;width:100%';
+    el.parentNode.insertBefore(w,el);w.appendChild(el);w.appendChild(a);el.style.flex='1 1 auto';el.style.minWidth='0';
+    const tb=el.closest('label')?.querySelector('b,strong');if(tb&&!tb.querySelector('.adr-h')){const h=document.createElement('span');h.className='adr-h';h.textContent=' · app./bureau à droite';h.style.cssText='font-weight:400;color:#6b7a90;font-size:.9em';tb.appendChild(h)}
+    /* dans une grille, l'adresse prend deux colonnes pour garder la rue lisible */
+    const lb=el.closest('label'),g=lb&&lb.parentElement;if(g&&getComputedStyle(g).display==='grid'&&getComputedStyle(g).gridTemplateColumns.split(' ').length>=3)lb.style.gridColumn='span 2';
+    if(el.disabled||el.readOnly){a.disabled=el.disabled;a.readOnly=el.readOnly}
+    const ecrire=v=>{const[ap,rue]=separer(v);if(ap||!String(v??'').trim())D.set.call(a,ap);D.set.call(el,rue)};
+    ecrire(D.get.call(el));
+    Object.defineProperty(el,'value',{configurable:true,get(){const r=D.get.call(el).trim(),ap=D.get.call(a).trim().replace(/^(app(?:artement)?\.?|apt\.?|bureau|bur\.|suite|#)\s*/i,'');return r&&ap?`${ap}-${r.replace(/^\s*[A-Za-z]?\d{1,5}[A-Za-z]?\s*-\s*(?=\d)/,'')}`:r},set(v){ecrire(v)}});
+    /* collage d'une adresse complète avec app. : on sépare tout de suite */
+    el.addEventListener('change',()=>{const[ap]=separer(D.get.call(el));if(ap)ecrire(D.get.call(el))});
+    a.addEventListener('input',()=>el.dispatchEvent(new Event('input',{bubbles:true})));a.addEventListener('change',()=>el.dispatchEvent(new Event('change',{bubbles:true})))}
+  const tout=r=>{(r.querySelectorAll?r.querySelectorAll('label input'):[]).forEach(el=>{if(estAdr(el))equiper(el)})};
+  const go=()=>{tout(document);new MutationObserver(L=>{for(const m of L)for(const n of m.addedNodes)if(n.nodeType===1){if(n.tagName==='INPUT'&&estAdr(n))equiper(n);else tout(n)}}).observe(document.documentElement,{childList:true,subtree:true})};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+  window.ADR_APP={separer};
+})();
