@@ -33,8 +33,8 @@ async function accueil0(){const auj=new Date(),Y=auj.getMonth()>=10?auj.getFullY
     ${todo.length?todo.map(x=>`<div class="row" style="justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)"><div><strong>${esc(x.t)}</strong>${x.r?' <span class="pill r">En retard</span>':''}<br><small class="sub">${esc(x.s)}</small></div><button class="pri sm" data-acc="${x.c}">${x.b}</button></div>`).join(''):'<p class="sub" style="margin:0">Rien à signer ni à payer pour le moment. ✓</p>'}</div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px;align-items:stretch">
    ${carte('🧾','Impôts personnels',`<p style="margin:0">Déclaration ${Y} : <span class="pill ${perso[2]}">${esc(perso[0])}</span></p><p class="sub" style="font-size:14px;margin:6px 0 0">Vos renseignements, vos feuillets et reçus, puis l’envoi — en trois étapes.</p>`,`<button class="sm pri" data-sp="perso">${perso[1]}</button>`)}
-   ${carte('🏢',ENTS.some(e=>!estSoc(e))?'Vos dossiers':ENTS.length>1?'Vos entreprises':'Entreprise',ENTS.length?ENTS.map(e=>`<div class="row" style="justify-content:space-between;align-items:center;padding:5px 0"><span>${esc(e.nom)}${estSoc(e)?'':' <small class="sub">(personnel)</small>'}</span><button class="sm" data-acc="${e.id}" data-accsub="pub">Ouvrir</button></div>`).join(''):'<p class="sub" style="font-size:14px;margin:0">Documents à déposer, déclarations préparées par le cabinet, factures et échéances de votre entreprise. Il vous faut le code d’invitation remis par le cabinet.</p>',ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="dep">Déposer des documents</button>`:'<button class="sm" data-sp="ent">Entrer mon code</button>')}
-   ${carte('💬','Messages',`<p class="sub" style="font-size:14px;margin:0">Une question pour le cabinet? Écrivez-nous ici : la réponse arrive dans votre portail et par courriel.</p>`,ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="msg">Écrire au cabinet</button>`:'')}
+   ${carte('🏢','Vos dossiers',ENTS.length?ENTS.map(e=>`<div class="row" style="justify-content:space-between;align-items:center;padding:5px 0"><span>${esc(e.nom)}${estSoc(e)?'':' <small class="sub">(personnel)</small>'}</span><button class="sm" data-acc="${e.id}" data-accsub="pub">Ouvrir</button></div>`).join(''):'<p class="sub" style="font-size:14px;margin:0">Un avis de cotisation, une pièce oubliée? Déposez-la ici, nous la classons dans votre dossier. Pour le dossier d’une entreprise, entrez le code d’invitation remis par le cabinet.</p>',ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="dep">Déposer des documents</button>`:'<button class="sm" data-pcm="1">Déposer un document</button><button class="sm" data-sp="ent">Entrer un code</button>')}
+   ${carte('💬','Messages',`<p class="sub" style="font-size:14px;margin:0">Une question pour le cabinet? Écrivez-nous ici : ${ENTS.length?'la réponse arrive dans votre portail et par courriel':'nous vous répondons par courriel'}.</p>`,ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="msg">Écrire au cabinet</button>`:'<button class="sm" data-pcm="1">Écrire au cabinet</button>')}
   </div><div style="margin-top:14px">
    ${carte('📅','Prochaines échéances',E.length?`<table style="font-size:14px;width:100%"><tbody>${E.map(x=>`<tr><td style="white-space:nowrap;vertical-align:top;padding-right:10px"><strong>${dl(x.d)}</strong></td><td>${x.r?'<span class="pill r">À payer</span> ':''}${esc(x.t)}<br><small class="sub">${esc(x.s)}</small></td></tr>`).join('')}</tbody></table>`:'<p class="sub" style="margin:0">Aucune échéance à venir.</p>',ENTS.length?`<button class="sm" data-acc="${ENTS[0].id}" data-accsub="ech">Échéancier complet</button>`:'')}
   </div>`}
@@ -45,28 +45,30 @@ const limite=(p,ms=20000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(n
 async function attendrePret(){for(let i=0;i<100&&!sb;i++){if(window.PORTAIL)({sb,U,esc}=window.PORTAIL);else await new Promise(r=>setTimeout(r,100))}}
 async function loadEnts(){$('ent').innerHTML='<div class="card"><p class="sub">Chargement…</p></div>';
   try{await attendrePret();await loadEnts0()}catch(e){console.error('Espace entreprise',e);
-    $('ent').innerHTML=`<div class="card"><p class="msg err">L’espace entreprise n’a pas pu s’ouvrir (${esc?esc(e.message||String(e)):String(e.message||e)}).</p><button class="sm" id="eRe" style="margin-top:8px">Réessayer</button></div>`;
+    $('ent').innerHTML=`<div class="card"><p class="msg err">Vos dossiers n’ont pas pu s’ouvrir (${esc?esc(e.message||String(e)):String(e.message||e)}).</p><button class="sm" id="eRe" style="margin-top:8px">Réessayer</button></div>`;
     $('eRe').onclick=()=>loadEnts()}}
 /* Seulement les dossiers reliés à CE compte (cc_acces). Un compte du cabinet voit tous les dossiers dans la base (droits du cabinet) :
    sans ce filtre, un employé connecté au portail verrait les dossiers de tous les clients. */
-async function mesIds(){const r=await limite(sb.rpc('pc_mes_entreprises'));if(r.error)throw r.error;return (r.data||[]).map(x=>typeof x==='string'?x:x.pc_mes_entreprises||Object.values(x)[0])}
+let LIE=false;
+async function mesIds(){if(!LIE){LIE=true;try{await limite(sb.rpc('pc_lier_par_courriel'),8000)}catch(e){}}const r=await limite(sb.rpc('pc_mes_entreprises'));if(r.error)throw r.error;return (r.data||[]).map(x=>typeof x==='string'?x:x.pc_mes_entreprises||Object.values(x)[0])}
 async function mesEnts(){const ids=await mesIds();if(!ids.length)return{data:[],error:null};return limite(sb.from('cc_clients').select('*').in('id',ids).order('nom'))}
 async function loadEnts0(){
   if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');await limite(join(invite,true))}
   const{data,error}=await mesEnts();ENTS=data||[];
-  if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Espace entreprise indisponible pour le moment.</p></div>`;return}
+  if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Vos dossiers sont indisponibles pour le moment.</p></div>`;return}
   if(depot&&ENTS.length){const{data:d}=await limite(sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle());if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
   if(!CUR||!ENTS.some(x=>x.id===CUR))CUR=ENTS[0]?.id||null;render()}
 async function join(code,quiet){const{data,error}=await sb.rpc('pc_rejoindre',{p_code:code});if(error){if(!quiet)return error.message;return}return null}
 
 function render(){const ent=ENTS.find(x=>x.id===CUR);
   if(!ent){$('ent').innerHTML=`<div class="card"><h2>Espace entreprise</h2><p>Déposez les documents de votre entreprise (taxes, tenue de livres), retrouvez les déclarations préparées par le cabinet avec le montant et le code de paiement, et suivez vos échéances.</p>
-    <div class="info">Pour accéder à votre entreprise, entrez le code d’invitation remis par Boujrad CPA. Vous ne l’avez pas? Écrivez-nous ou appelez le cabinet.</div>
+    <div class="info">Pour accéder au dossier de votre entreprise, entrez le code d’invitation remis par Boujrad CPA. Vous ne l’avez pas? Écrivez-nous ou appelez le cabinet.</div>
     <div class="row" style="margin-top:12px;align-items:flex-end"><label class="f" style="width:260px"><b>Code d’invitation</b><input id="iCode" value="${esc(invite)}" autocomplete="off" style="text-transform:uppercase"></label><button class="pri" id="iGo">Accéder</button></div><div class="msg" id="iM"></div></div>`;return}
+  if(SUB==='ech'&&!estSoc(ent))SUB='pub';
   $('ent').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end">
-    ${ENTS.length>1?`<label class="f" style="width:320px"><b>Entreprise</b><select id="eSel">${ENTS.map(x=>`<option value="${x.id}"${x.id===CUR?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>`:`<h2 style="margin:0">${esc(ent.nom)}</h2>`}
-    <button class="sm" id="eAdd">Ajouter une autre entreprise</button></div>
-    <nav class="tabs" style="margin-top:14px">${[['pub','À payer et documents du cabinet'],['dep','Déposer des documents'],['fac','Factures'],['ech','Échéancier'],['msg','Messages']].map(([k,l])=>`<button data-sub="${k}" aria-pressed="${SUB===k}">${l}</button>`).join('')}</nav><div id="eBody" style="margin-top:14px"><p class="sub">Chargement…</p></div></div>`;
+    ${ENTS.length>1?`<label class="f" style="width:320px"><b>Dossier</b><select id="eSel">${ENTS.map(x=>`<option value="${x.id}"${x.id===CUR?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>`:`<h2 style="margin:0">${esc(ent.nom)}</h2>`}
+    <button class="sm" id="eAdd">Ajouter un dossier (code d’invitation)</button></div>
+    <nav class="tabs" style="margin-top:14px">${[['pub','À payer et documents du cabinet'],['dep','Déposer des documents'],['fac','Factures'],['ech','Échéancier'],['msg','Messages']].filter(([k])=>k!=='ech'||estSoc(ent)).map(([k,l])=>`<button data-sub="${k}" aria-pressed="${SUB===k}">${l}</button>`).join('')}</nav><div id="eBody" style="margin-top:14px"><p class="sub">Chargement…</p></div></div>`;
   Promise.resolve().then(()=>limite(({pub:rPub,dep:rDep,fac:rFac,ech:rEch,msg:rMsg})[SUB](ent))).catch(e=>{console.error(e);const b=$('eBody');if(b)b.innerHTML=`<p class="msg err">Cette section n’a pas pu s’afficher (${esc(e.message||String(e))}). Rechargez la page; si ça continue, écrivez-nous.</p>`})}
 
 /* --- documents du cabinet --- */
@@ -147,7 +149,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!$('ent')||$('ent').h
 document.addEventListener('dragover',e=>{const d=e.target.closest?.('#eDrop');if(d){e.preventDefault();d.classList.add('over')}});
 document.addEventListener('drop',e=>{const d=e.target.closest?.('#eDrop');if(d){e.preventDefault();d.classList.remove('over');upload([...e.dataTransfer.files])}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||$('ent').hidden)return;const ent=ENTS.find(x=>x.id===CUR);
-  if(b.id==='iGo'){const err=await join($('iCode').value);if(err){$('iM').textContent=err==='code invalide ou déjà utilisé'?'Code invalide ou déjà utilisé.':err;$('iM').className='msg err';return}await loadEnts();notify('Entreprise ajoutée à votre portail');return}
+  if(b.id==='iGo'){const err=await join($('iCode').value);if(err){$('iM').textContent=err==='code invalide ou déjà utilisé'?'Code invalide ou déjà utilisé.':err;$('iM').className='msg err';return}await loadEnts();notify('Dossier ajouté à votre portail');return}
   if(b.id==='eAdd'){CUR=null;ENTS=[];render();return}
   if(b.dataset.sub){SUB=b.dataset.sub;render();return}
   if(b.dataset.ctr){openCtr(b.dataset.ctr);return}
@@ -172,5 +174,21 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
     if(r.error){$('eM').textContent='Envoi impossible : '+r.error.message;$('eM').className='msg err';b.disabled=false;return}
     $('eBody').innerHTML=`<div class="info" style="font-size:16px"><strong>Merci!</strong> ${UP.length} document(s) bien reçu(s) par Boujrad CPA.</div>`;notify('Documents envoyés au cabinet');UP=[];DEP=null;return}
   if(b.id==='mGo'){const t=$('mTxt').value.trim();if(!t)return;b.disabled=true;const{error}=await sb.from('cc_messages').insert({client_id:CUR,auteur:'client',user_id:U.id,texte:t.slice(0,5000)});if(error){$('mM').textContent='Envoi impossible.';b.disabled=false;return}rMsg(ent);notify('Message envoyé au cabinet')}});
+/* --- client sans dossier relié : écrire au cabinet ou déposer un document (table pc_messages) --- */
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-pcm]');if(!b)return;
+  let d=$('pcmDlg');if(!d){d=document.createElement('dialog');d.id='pcmDlg';d.style.cssText='max-width:620px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 6px">Écrire au cabinet</h2><p class="sub" style="margin:0 0 10px;font-size:14px">Votre message et vos documents arrivent directement à Boujrad CPA. Nous vous répondons par courriel (${esc(U.email||'')}).</p>
+    <label class="f"><b>Message</b><textarea id="pcmT" style="min-height:130px" placeholder="Ex. : voici l’avis de cotisation reçu de Revenu Québec."></textarea></label>
+    <label class="f" style="margin-top:8px"><b>Documents (facultatif)</b><input type="file" id="pcmF" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.doc,.docx,.xls,.xlsx,.csv"></label>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="pri" id="pcmGo">Envoyer</button><button id="pcmX">Fermer</button><span class="msg" id="pcmM"></span></div><div id="pcmH" style="margin-top:12px"></div>`;
+  d.showModal();$('pcmX').onclick=()=>d.close();
+  try{sb.from('pc_messages').select('texte,fichiers,created_at,traite_le').order('created_at',{ascending:false}).limit(5).then(({data})=>{if(data?.length)$('pcmH').innerHTML='<b style="font-size:14px">Vos derniers envois</b>'+data.map(m=>`<div style="border-top:1px solid var(--line);padding:6px 0;font-size:14px">${dl(m.created_at)} · ${esc((m.texte||'').slice(0,90))||'(documents)'} ${(m.fichiers||[]).length?`· ${(m.fichiers||[]).length} document(s)`:''} <span class="pill ${m.traite_le?'ok':'g'}">${m.traite_le?'Traité':'Reçu'}</span></div>`).join('')}).catch(()=>{})}catch(e){}
+  $('pcmGo').onclick=async()=>{const t=$('pcmT').value.trim(),F=[...$('pcmF').files];if(!t&&!F.length){$('pcmM').textContent='Écrivez un message ou joignez un document.';return}
+    $('pcmGo').disabled=true;$('pcmM').textContent='Envoi…';const fich=[];
+    try{for(const f of F){if(f.size>25e6)throw new Error(`${f.name} dépasse 25 Mo`);const path=`p/${U.id}/suivi/${Date.now()}-${f.name.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_').slice(-100)}`;
+        const up=await sb.storage.from('documents').upload(path,f,{contentType:f.type||undefined});if(up.error)throw up.error;fich.push({path,nom:f.name,taille:f.size})}
+      const{error}=await sb.from('pc_messages').insert({courriel:U.email,nom:U.user_metadata?.nom||U.user_metadata?.full_name||null,texte:t,fichiers:fich});if(error)throw error;
+      d.close();notify('Envoyé au cabinet. Merci!')}
+    catch(err){$('pcmM').textContent='Envoi impossible : '+(err.message||err);$('pcmGo').disabled=false}}});
 })();
 document.addEventListener('portail-signe',()=>{try{render()}catch(e){}});
