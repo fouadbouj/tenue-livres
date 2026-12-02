@@ -155,7 +155,10 @@ const LOCAL={clients:{},periodes:{}};
 
 /* ---------- plan comptable ---------- */
 function parsePlanText(s){return String(s||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\S+)\s+(.*)$/);return m?[m[1],m[2]]:[l,'']})}
-function setPlan(){PLAN=parsePlanText(C.plan);OPTS=PLAN.map(([n,t])=>`<option value="${esc(n)}">${esc(n+' '+t)}</option>`).join('')}
+function setPlan(){PLAN=parsePlanText(C.plan);
+  /* comptes spéciaux manquants (transitoire, TPS/TVQ) : repris du plan pour que chaque écriture balance */
+  if(C){const sp=detectSpecial(C);for(const k of ['tr','tpsA','tvqA','tpsV','tvqV'])if(!C[k]&&sp[k])C[k]=sp[k]}
+  OPTS=PLAN.map(([n,t])=>`<option value="${esc(n)}">${esc(n+' '+t)}</option>`).join('')}
 const accName=a=>{const p=PLAN.find(x=>x[0]===a);return p?p[1]:'(hors plan)'};
 const optsSel=v=>{let o='<option value="__new">+ Nouveau compte…</option>'+OPTS.replace(`value="${esc(v)}"`,`value="${esc(v)}" selected`);if(v&&!PLAN.some(p=>p[0]===v))o+=`<option selected value="${esc(v)}">${esc(v)} (hors plan)</option>`;return o};
 const newAccts=()=>C&&Array.isArray(C.sage)?PLAN.filter(p=>!C.sage.includes(p[0])):[];
@@ -741,7 +744,9 @@ function lines(t,src){
        les CTI au lieu de gonfler la TPS perçue; un remboursement à un client (montant versé dans un revenu) réduit la TPS perçue.
        Ailleurs (actif, passif), le sens décide : une vente d'équipement taxable est de la TPS perçue. */
     const c0=String(t.acct||'')[0],vente=c0==='4'?true:c0>='5'?false:g<0,sg=g>0?1:-1;
-    L.push([t.acct,sg*net],[vente?C.tpsV:C.tpsA,sg*tps],[vente?C.tvqV:C.tvqA,sg*tvq])}
+    const aT=vente?C.tpsV:C.tpsA,aQ=vente?C.tvqV:C.tvqA;
+    /* sans compte de TPS/TVQ au plan, la taxe reste dans la dépense : l'écriture balance toujours (jamais de ligne sans compte) */
+    if(aT&&aQ)L.push([t.acct,sg*net],[aT,sg*tps],[aQ,sg*tvq]);else L.push([t.acct,g])}
   else L.push([t.acct,g]);return L}
 function renderSummary(){const m=new Map();(P?P.tx:[]).forEach(t=>lines(t).forEach(([a,c])=>{const o=m.get(a)||[0,0];c>0?o[0]+=c:o[1]-=c;m.set(a,o)}));
   $('sum').innerHTML=[...m].sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(([a,[d,c]])=>`<tr><td>${esc(a)} ${esc(accName(a))}${a===C.tr?' <span class="pill todo">transitoire</span>':''}</td><td class="num">${d?esc(fmt(d)):''}</td><td class="num">${c?esc(fmt(c)):''}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Aucune transaction.</td></tr>'}
