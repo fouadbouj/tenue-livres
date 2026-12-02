@@ -22,8 +22,29 @@ function corpsHtml(text: string) {
   const lignes = text.replace(/\r/g, "").trim().split("\n");
   if ((lignes[lignes.length - 1] || "").trim() === "Boujrad CPA Inc.") { lignes.pop(); while (lignes.length && !lignes[lignes.length - 1].trim()) lignes.pop(); }
   const lien = (t: string) => e(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#1f3d6e">$1</a>');
+  // bouton pour un lien seul sur sa ligne
+  const bouton = (u: string) => {
+    const lib = /invite=/.test(u) ? "Créer mon accès au portail" : /service=/.test(u) ? "Ouvrir le questionnaire" : /guides?\//.test(u) ? "Voir le guide" : /payer|facture/.test(u) ? "Voir et payer" : "Ouvrir le lien";
+    return `<a href="${e(u)}" style="display:inline-block;background:#0b1626;color:#ffffff;padding:9px 18px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px;margin:6px 0 2px">${lib}</a>`;
+  };
+  // ligne d'une étape : lien seul → bouton; « Code … : XXX » → code bien visible; « Pas de … ? » → note discrète
+  const ligneEtape = (l: string) => {
+    const t = l.trim();
+    if (/^https?:\/\/\S+$/.test(t)) return `<div>${bouton(t)}</div>`;
+    const code = t.match(/^(Code[^:]*:)\s*(\S+)$/);
+    if (code) return `<div style="margin:4px 0">${e(code[1])} <strong style="font-family:Consolas,Menlo,monospace;font-size:16px;letter-spacing:1px;background:#ffffff;border:1px solid #d5deeb;border-radius:6px;padding:2px 8px">${e(code[2])}</strong></div>`;
+    if (/^(Pas de|Vous ne|Si vous ne)/.test(t)) return `<div style="margin:6px 0 0;font-size:13px;color:#5b6475">${lien(t)}</div>`;
+    return `<div style="margin:2px 0">${lien(t)}</div>`;
+  };
   const paras = lignes.join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
-    const L = p.split("\n"), puces = L.filter((l) => /^[•\-] /.test(l.trim()));
+    const L = p.split("\n");
+    const et = L[0].match(/^(\d+)\.\s+(.*)$/);
+    if (et) {
+      return `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 12px;background:#f4f6f9;border-radius:10px;border-left:4px solid #c99d45"><tr>
+        <td width="44" valign="top" style="padding:14px 0 14px 14px"><div style="width:28px;height:28px;border-radius:14px;background:#0b1626;color:#ffffff;text-align:center;line-height:28px;font-weight:700;font-size:14px">${et[1]}</div></td>
+        <td valign="top" style="padding:14px 16px 14px 8px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#0b1626"><div style="font-weight:700;margin:3px 0 4px">${lien(et[2])}</div>${L.slice(1).map(ligneEtape).join("")}</td></tr></table>`;
+    }
+    const puces = L.filter((l) => /^[•\-] /.test(l.trim()));
     if (puces.length && puces.length >= L.length - 1) {
       const titre = L.length > puces.length ? L[0].trim() : "";
       const t = titre ? `<p style="margin:0 0 4px;font-weight:700;color:#0b1626">${lien(titre)}</p>` : "";
