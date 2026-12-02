@@ -18,10 +18,10 @@ window.PORTAIL_ESPACE=space;
 async function accueil(){const z=$('accueil');z.innerHTML='<div class="card"><p class="sub">Chargement…</p></div>';
   try{await attendrePret();await accueil0()}catch(e){console.error('Accueil',e);z.innerHTML=`<div class="card"><p class="msg err">L’accueil n’a pas pu se charger (${esc(e.message||String(e))}).</p><div class="row" style="gap:8px"><button class="sm" id="aRe">Réessayer</button><button class="sm" data-sp="perso">Impôts personnels</button><button class="sm" data-sp="ent">Entreprise</button></div></div>`;$('aRe').onclick=()=>accueil()}}
 async function accueil0(){const auj=new Date(),Y=auj.getMonth()>=10?auj.getFullYear():auj.getFullYear()-1,j=iso(auj);
-  const[so,cl,pu,ct]=await Promise.all([limite(sb.from('pc_soumissions').select('annee,statut,updated_at').eq('user_id',U.id)),limite(sb.from('cc_clients').select('*').order('nom')),
+  const[so,cl,pu,ct]=await Promise.all([limite(sb.from('pc_soumissions').select('annee,statut,updated_at').eq('user_id',U.id)),mesEnts(),
     limite(sb.from('cc_publications').select('id,client_id,titre,montant,echeance,paye_le,signature_requise,signe_le,contrat_id')),limite(sb.from('cc_contrats').select('id,client_id,statut'))]);
-  ENTS=cl.data||ENTS;const nomE=id=>ENTS.find(e=>e.id===id)?.nom||'';const P=(pu.data||[]).filter(p=>ENTS.some(e=>e.id===p.client_id)),S=(so.data||[]).find(x=>x.annee===Y);
-  const signer=P.filter(p=>p.signature_requise&&!p.signe_le&&!p.contrat_id),ctr=(ct.data||[]).filter(k=>k.statut==='envoyé'),payer=P.filter(p=>!p.paye_le&&p.montant>0);
+  if(cl.error)throw cl.error;ENTS=cl.data||[];const nomE=id=>ENTS.find(e=>e.id===id)?.nom||'';const P=(pu.data||[]).filter(p=>ENTS.some(e=>e.id===p.client_id)),S=(so.data||[]).find(x=>x.annee===Y);
+  const signer=P.filter(p=>p.signature_requise&&!p.signe_le&&!p.contrat_id),ctr=(ct.data||[]).filter(k=>k.statut==='envoyé'&&ENTS.some(e=>e.id===k.client_id)),payer=P.filter(p=>!p.paye_le&&p.montant>0);
   const todo=[...ctr.map(k=>({t:'Contrat de services à lire et signer',s:nomE(k.client_id),c:k.client_id,b:'Lire et signer'})),...signer.map(p=>({t:p.titre+' à signer',s:nomE(p.client_id),c:p.client_id,b:'Lire et signer'})),
     ...payer.map(p=>({t:'À payer : '+p.titre,s:`${nomE(p.client_id)} · ${money(p.montant)}${p.echeance?' · au plus tard le '+dl(p.echeance):''}`,c:p.client_id,b:'Voir le paiement',r:p.echeance&&p.echeance<j}))];
   const perso=!S?['Pas encore commencée','Commencer','g']:S.statut==='brouillon'?['Commencée : à terminer et envoyer','Continuer','g']:[`Envoyée le ${dl(S.updated_at)} — nous nous en occupons`,'Voir','ok'];
@@ -47,9 +47,13 @@ async function loadEnts(){$('ent').innerHTML='<div class="card"><p class="sub">C
   try{await attendrePret();await loadEnts0()}catch(e){console.error('Espace entreprise',e);
     $('ent').innerHTML=`<div class="card"><p class="msg err">L’espace entreprise n’a pas pu s’ouvrir (${esc?esc(e.message||String(e)):String(e.message||e)}).</p><button class="sm" id="eRe" style="margin-top:8px">Réessayer</button></div>`;
     $('eRe').onclick=()=>loadEnts()}}
+/* Seulement les dossiers reliés à CE compte (cc_acces). Un compte du cabinet voit tous les dossiers dans la base (droits du cabinet) :
+   sans ce filtre, un employé connecté au portail verrait les dossiers de tous les clients. */
+async function mesIds(){const r=await limite(sb.rpc('pc_mes_entreprises'));if(r.error)throw r.error;return (r.data||[]).map(x=>typeof x==='string'?x:x.pc_mes_entreprises||Object.values(x)[0])}
+async function mesEnts(){const ids=await mesIds();if(!ids.length)return{data:[],error:null};return limite(sb.from('cc_clients').select('*').in('id',ids).order('nom'))}
 async function loadEnts0(){
   if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');await limite(join(invite,true))}
-  const{data,error}=await limite(sb.from('cc_clients').select('*').order('nom'));ENTS=data||[];
+  const{data,error}=await mesEnts();ENTS=data||[];
   if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Espace entreprise indisponible pour le moment.</p></div>`;return}
   if(depot&&ENTS.length){const{data:d}=await limite(sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle());if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
   if(!CUR||!ENTS.some(x=>x.id===CUR))CUR=ENTS[0]?.id||null;render()}
