@@ -67,7 +67,7 @@ async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,
   doc.setFont('helvetica','bold');doc.setFontSize(26);doc.setTextColor(...nav);doc.text('bCPA',M,70);doc.setTextColor(...or);doc.text('.',M+doc.getTextWidth('bCPA'),70);
   doc.setFontSize(10);doc.setTextColor(17,17,17);doc.text(e.nom||'Boujrad CPA Inc.',M,90);doc.setFont('helvetica','normal');doc.text([e.adresse||'220-672, boulevard des Laurentides',e.ville||'Laval (Québec) H7G 2V9',e.courriel||''].filter(Boolean),M,104);
   doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(31,61,110);doc.text('FACTURE',W-M,70,{align:'right'});doc.setFontSize(10);doc.setTextColor(17,17,17);doc.setFont('helvetica','normal');
-  const info=[['Numéro',f.numero||''],['Date',dLong(f.date)],...(f.mode!=='dpa'&&f.echeance?[['Payable au plus tard le',dLong(f.echeance)]]:[])];info.forEach(([a,b],i)=>{doc.text(a,W-M-150,92+i*14,{align:'right'});doc.setFont('helvetica','bold');doc.text(b,W-M,92+i*14,{align:'right'});doc.setFont('helvetica','normal')});
+  const info=[['Numéro',f.numero||''],['Date',dLong(f.date)],...(f.mode!=='dpa'&&f.echeance?[(f.echeance<=f.date?['Payable','sur réception']:['Payable au plus tard le',dLong(f.echeance)])]:[])];info.forEach(([a,b],i)=>{doc.text(a,W-M-150,92+i*14,{align:'right'});doc.setFont('helvetica','bold');doc.text(b,W-M,92+i*14,{align:'right'});doc.setFont('helvetica','normal')});
   doc.setDrawColor(...or);doc.setLineWidth(2);doc.line(M,138,W-M,138);
   doc.setFont('helvetica','bold');doc.text('Facturé à :',M,162);doc.setFont('helvetica','normal');doc.text([c.nom||'',c.adresse||'',[c.ville,c.code_postal].filter(Boolean).join(' '),c.courriel||''].filter(Boolean),M,176);
   doc.autoTable({startY:230,margin:{left:M,right:M},head:[['Description',{content:'Montant',styles:{halign:'right'}}]],body:(f.lignes||[]).map(l=>[l.description,m$(l.montant)]),styles:{fontSize:10,cellPadding:6},headStyles:{fillColor:[242,244,248],textColor:17},columnStyles:{1:{halign:'right',cellWidth:110}}});
@@ -85,8 +85,8 @@ function courrielFacture(f,c,pay={}){const qui=(c.contact||c.nom||'').trim();
 
 Merci d’avoir fait confiance à Boujrad CPA Inc. Vous trouverez ci-joint notre facture ${f.numero}${(f.lignes||[]).length?' ('+(f.lignes||[]).map(l=>String(l.description).replace(/\.$/,'')).map(d=>d.charAt(0).toLowerCase()+d.slice(1)).join(', ')+')':''}.
 
-Montant total : ${money(f.total).replace(/ | /g,' ')} (taxes incluses)${f.echeance?`
-Payable au plus tard le : ${dLong(f.echeance)}`:''}
+Montant total : ${money(f.total).replace(/ | /g,' ')} (taxes incluses)${f.echeance?(f.echeance<=f.date?'\nPayable sur réception':`
+Payable au plus tard le : ${dLong(f.echeance)}`):''}
 
 Modes de paiement :
 ${[pay.lien&&pay.carte?`• Carte de crédit : payez en ligne en toute sécurité au ${pay.lien}`:'',pay.interac?`• Virement Interac : envoyez le montant à ${pay.interac} en indiquant le numéro de facture ${f.numero} dans le message${pay.interacNote?' ('+pay.interacNote+')':''}`:''].filter(Boolean).join('\n')||'• Communiquez avec nous pour le mode de paiement'}${pay.lien&&!pay.carte?`

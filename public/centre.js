@@ -298,7 +298,7 @@ function ctrEditor(){const c=EDIT,d=CED.d,S=window.CONTRAT.SERVICES,cats=[...new
     <div class="kq"><span>Durée du contrat</span><select data-k="duree"><option value="indeterminee"${d.duree==='indeterminee'?' selected':''}>Indéterminée</option><option value="12mois"${d.duree==='12mois'?' selected':''}>12 mois, renouvelable</option></select></div>
     <div class="kq"><span>Préavis de résiliation (jours)</span>${ni('preavis',60)}</div>
     <div class="kq"><span>Modes de paiement acceptés</span><div class="row" style="gap:8px">${[['prelevement','Prélèvement'],['virement','Virement'],['cheque','Chèque'],['carte','Carte']].map(([k,l])=>`<label class="opt" style="margin:0"><input type="checkbox" data-pay="${k}"${d.paiement.includes(k)?' checked':''}> <span>${l}</span></label>`).join('')}</div></div>
-    <div class="kq"><span>Factures payables en (jours)</span>${ni('echeance',60)}</div>
+    <div class="kq"><span>Factures payables en (jours; 0 = sur réception)</span>${ni('echeance',60)}</div>
     ${yn('interets','Intérêts sur les factures en retard?',`${ni('taux',50)} % par année`)}
     ${yn('avance','Avance à la signature?',`${ni('avanceMontant',90,'$')}`)}
     ${yn('indexation','Indexation annuelle des honoraires?',`max. ${ni('indexTaux',50)} %`)}
@@ -624,7 +624,7 @@ const facTable=(L,cli)=>`<table><thead><tr><th>Facture</th>${cli?'<th>Client</th
 function facForm(cid){const c=CLI.find(x=>x.id===cid);return `<div class="card" style="box-shadow:none;border:1px solid var(--line);margin-top:12px"><h3 style="margin-top:0">Nouvelle facture</h3><div class="grid">
   <label class="f"><b class="req">Client</b><select id="fnC"><option value="__nouveau">+ Nouveau client…</option>${CLI.map(x=>`<option value="${x.id}"${x.id===cid?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>
   <label class="f fnNv" hidden><b class="req">Nom du nouveau client</b><input id="fnNom"></label><label class="f fnNv" hidden><b class="req">Courriel du nouveau client</b><input id="fnMail" type="email"></label>
-  <label class="f"><b>Paiement</b><select id="fnM"><option value="dpa"${acActif(cid)?' selected':''}>Débit préautorisé (prochain fichier)</option><option value="autre"${acActif(cid)?'':' selected'}>Virement ou autre</option></select></label><label class="f"><b>Payable au plus tard le</b><input type="date" id="fnE" value="${new Date(Date.now()+30*864e5).toLocaleDateString('fr-CA')}"></label></div>
+  <label class="f"><b>Paiement</b><select id="fnM"><option value="dpa"${acActif(cid)?' selected':''}>Débit préautorisé (prochain fichier)</option><option value="autre"${acActif(cid)?'':' selected'}>Virement ou autre</option></select></label><label class="f"><b>Payable au plus tard le</b><input type="date" id="fnE" value="${new Date().toLocaleDateString('fr-CA')}"></label></div>
   <div id="fnL">${[0,1].map(()=>fnRow()).join('')}</div><button class="sm" id="fnAdd">+ Ligne</button>
   <label class="opt"><input type="checkbox" id="fnT" checked> <span>Taxable (TPS et TVQ)</span></label><label class="opt"><input type="checkbox" id="fnSend" checked> <span>Envoyer la facture au client par courriel (PDF et modes de paiement)</span></label><label class="f"><b>Note sur la facture (facultatif)</b><input id="fnN"></label>
   <div class="row" style="margin-top:10px"><button class="pri" id="fnGo">Créer la facture</button><button class="sm" id="fnX">Annuler</button><span class="msg" id="fnMsg"></span></div>
