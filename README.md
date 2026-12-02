@@ -1,6 +1,7 @@
 # Intranet Boujrad CPA Inc.
 
-- `src/index.html` : le logiciel (source unique)
+- `src/index.html` : la page du logiciel (HTML et styles)
+- `src/js/` : le code du logiciel, rangé par module (01-base, 02-plan, 03-classement, … 14-conciliation, 15-rapports, 17-comptes-lies, 22-paie, 25-boite…), assemblé dans l’ordre des numéros
 - `build.py` : génère `public/index.html` et `public/app.js` → `python3 build.py src/index.html`
 - `public/` : ce que Netlify publie (`config.js` = URL Supabase + clé publique seulement)
 - `supabase/` : schéma SQL et fonction IA (la clé Anthropic reste dans les secrets Supabase, jamais ici)

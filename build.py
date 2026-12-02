@@ -2,6 +2,12 @@
 Usage : python3 build.py chemin/vers/index.html"""
 import re, sys, pathlib, json, hashlib
 src = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+# le code de l'application est rangé en modules dans src/js (01-base.js, 02-plan.js, …) : ils sont assemblés ici, dans l'ordre,
+# dans un seul bloc (même portée qu'avant : aucun changement de comportement)
+MARQ = '/*@modules src/js : assemblés par build.py, dans l’ordre des numéros */'
+if MARQ in src:
+  mods = sorted((pathlib.Path(sys.argv[1]).parent / 'js').glob('[0-9][0-9]-*.js'))
+  src = src.replace(MARQ, ''.join(m.read_text(encoding='utf-8') for m in mods).rstrip('\n'), 1)
 src = src.replace('<head>', '<head>\n<link rel="icon" href="favicon.svg" type="image/svg+xml">', 1)
 scripts = list(re.finditer(r'<script>\n\{\n(.*?)\n\}\n</script>', src, re.S))
 main = scripts[-1]
