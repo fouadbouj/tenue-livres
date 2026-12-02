@@ -91,5 +91,24 @@ function html(c,d,sig){
   ${d.dpa&&window.FACTURE?`<div class="annexe"><h1 style="font-size:14pt">ANNEXE B — ACCORD DE DÉBITS PRÉAUTORISÉS</h1>${window.FACTURE.accordHtml(c,d,sig?.acc)}</div>`:''}
   </body></html>`}
 
-window.CONTRAT={SERVICES,UNITES,CAB,defauts,html};
+/* Copie signée : remplit le contrat tel qu'envoyé (texte figé) avec les signatures électroniques des deux parties
+   et, à l'annexe B, les coordonnées bancaires saisies par le client (numéro de compte masqué).
+   k : ligne cc_contrats (signe_nom, signe_titre, signe_le, envoye_le); acc : accord de DPA (titulaire, institution, transit, compte ou compte_fin) */
+function signer(h,k,acc){if(!h)return h;const e=x=>String(x??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const quand=d=>new Date(d).toLocaleString('fr-CA',{dateStyle:'long',timeStyle:'short'});
+  const css='<style>.esig{font-family:"Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:21pt;color:#14213d;border-bottom:1px solid #111;height:42px;display:flex;align-items:flex-end;padding-left:4px;line-height:1.1}.esig-n{font-size:8.5pt;color:#1d7a4f;margin:3px 0 0}</style>';
+  h=h.replace('</head>',css+'</head>');
+  /* cabinet : signé à l'envoi du contrat */
+  if(k.envoye_le||k.signe_le)h=h.replace('<div class="line"></div>',`<div class="esig">${e(CAB.rep.replace(/,.*$/,''))}</div><p class="esig-n">Signé électroniquement le ${quand(k.envoye_le||k.signe_le)}</p>`);
+  if(k.signe_le){const blocC=`<div class="esig">${e(k.signe_nom)}</div><p class="esig-n">Signé électroniquement le ${quand(k.signe_le)} (portail client)</p><p>${e(k.signe_nom)}${k.signe_titre?', '+e(k.signe_titre):''}</p><p>Date : ${new Date(k.signe_le).toLocaleDateString('fr-CA',{dateStyle:'long'})}</p>`;
+    /* bloc du client : « Nom / titre » puis « Date : ____ » (contrats envoyés avant cette version), ou le bloc « Accepté électroniquement » */
+    h=h.replace(/<div class="line"><\/div><p>Signature<\/p>(?=<p>[^<]*<\/p><p>Date : _+<\/p>)/,'');
+    let fait=false;h=h.replace(/<p>[^<]*<\/p><p>Date : _+<\/p>(<\/div><\/div>)/,(m,fin)=>{fait=true;return blocC+fin});
+    if(!fait)h=h.replace('</body>',`<div class="sig" style="grid-template-columns:1fr"><div>${blocC}</div></div></body>`)}
+  if(acc){const v=x=>x?`<strong>${e(x)}</strong>`:'____________',cf=acc.compte?String(acc.compte).slice(-3):acc.compte_fin;
+    h=h.replace(/<strong>Titulaire du compte :<\/strong> _+ · <strong>Institution :<\/strong> _+ · <strong>Transit :<\/strong> _+ · <strong>Compte :<\/strong> _+/,
+      `<strong>Titulaire du compte :</strong> ${v(acc.titulaire)} · <strong>Institution :</strong> ${v(acc.institution)} · <strong>Transit :</strong> ${v(acc.transit)} · <strong>Compte :</strong> ${cf?'<strong>•••'+e(cf)+'</strong>':'____________'}`)}
+  if(k.signe_le&&!/Accepté électroniquement|accepté électroniquement par/.test(h))h=h.replace('</body>',`<div style="border:2px solid #1d7a4f;background:#eef8f2;padding:12px;margin:24px 0;font-size:10.5pt">Contrat accepté électroniquement par <strong>${e(k.signe_nom)}</strong>${k.signe_titre?', '+e(k.signe_titre):''}, le ${quand(k.signe_le)}, au moyen du portail client de ${CAB.nom}${acc?', avec l’accord de débits préautorisés (annexe B)':''}.</div></body>`);
+  return h}
+window.CONTRAT={SERVICES,UNITES,CAB,defauts,html,signer};
 })();

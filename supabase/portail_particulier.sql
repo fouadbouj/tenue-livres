@@ -45,3 +45,12 @@ drop policy if exists pc_msg_cabinet on public.pc_messages;
 create policy pc_msg_moi_lire  on public.pc_messages for select using (user_id = auth.uid());
 create policy pc_msg_moi_creer on public.pc_messages for insert with check (user_id = auth.uid() and traite_le is null);
 create policy pc_msg_cabinet   on public.pc_messages for all using (public.tl_est_membre()) with check (public.tl_est_membre());
+
+-- 3. Copie signée du contrat dans le portail : le client revoit les coordonnées bancaires qu'il a saisies
+--    à l'annexe B (titulaire, institution, transit, 3 derniers chiffres du compte; jamais le numéro complet).
+create or replace function public.pc_mon_accord(p_contrat uuid) returns table (titulaire text, institution text, transit text, compte_fin text, signe_le timestamptz)
+  language sql stable security definer set search_path = public as
+$$ select titulaire, institution, transit, right(compte, 3), signe_le from public.cc_dpa_accords
+   where contrat_id = p_contrat and client_id in (select public.pc_mes_entreprises()) order by created_at desc limit 1 $$;
+revoke all on function public.pc_mon_accord(uuid) from public, anon;
+grant execute on function public.pc_mon_accord(uuid) to authenticated;
