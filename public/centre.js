@@ -991,7 +991,7 @@ Questionnaires de service reçus à traiter : ${SVC.filter(x=>x.statut==='reçue
 Services offerts en demande (id : nom) : ${window.MODELES?.liste.map(x=>x.id+' : '+x.nom).join(' ; ')}.`}
 function iaInitC(){if(!window.ASSISTANT||iaInitC.ok)return;iaInitC.ok=1;
   window.ASSISTANT.init({id:'centre',nom:'Gestion du cabinet',contexte:iaContexteC,
-    ask:async p=>{const d=await fn(cfg.FONCTION_IA||'ai',{prompt:p,tier:'default'});const t=String(d?.text||'').replace(/```json|```/g,'');const i=t.indexOf('{'),j=t.lastIndexOf('}');if(i<0||j<i)throw new Error('réponse invalide');return JSON.parse(t.slice(i,j+1))},
+    ask:async p=>{const d=await fn(cfg.FONCTION_IA||'ai',{prompt:p,tier:'default'});const t=String(d?.text||'').replace(/```json|```/g,'');const i=t.indexOf('{'),j=t.lastIndexOf('}');if(i<0||j<i)throw new Error('réponse invalide');return jsonTolerant(t.slice(i,j+1))},
     accueil:'Bonjour! Je suis votre secrétaire : j’écris et j’envoie des courriels aux clients, je facture et j’envoie les factures, créer et terminer des tâches, ajouter des notes, mettre à jour une fiche client, marquer des échéances comme faites, préparer une demande de service et répondre sur vos clients et vos échéances. Je vous montre toujours la modification avant de l’appliquer.',
     exemples:['Écris à Gestion Tremblay pour qu’il nous envoie ses factures pour la déclaration de TPS/TVQ','Facture Marie Tremblay pour sa déclaration de revenus 2026 : 75 $ plus taxes','Qu’est-ce qui est dû ce mois-ci?','Crée une tâche pour vendredi : appeler Gestion Tremblay pour ses relevés','Change le courriel de Gestion Tremblay pour info@tremblay.ca','Envoie le questionnaire d’incorporation à un nouveau client'],
     guide:`Tu travailles dans Gestion du cabinet (clients, échéances, tâches, demandes de service, facturation).
@@ -1001,6 +1001,10 @@ ACTIONS (après confirmation, sauf mention) :
 - {"type":"note","client_id":"uuid","texte":"..."} — note au journal du dossier.
 - {"type":"modifier_client","client_id":"uuid","champs":{"courriel":"..."}} — champs permis : ${Object.keys(IA_CHAMPS).join(', ')}. statut : actif|inactif|prospect. frequence : mensuelle|trimestrielle|annuelle. fin_exercice au format MM-JJ.
 - {"type":"echeance_faite","client_id":"uuid","cle":"clé de l'échéance du contexte"}
+- {"type":"modifier_clients","clients":"entreprises"|"particuliers"|"tous"|["uuid",...],"champs":{...}} — même champs que modifier_client, pour plusieurs clients en une seule action (jamais une action par client quand plusieurs clients sont visés).
+- {"type":"creer_client","nom":"...","type_client":"entreprise|particulier","courriel":"...","telephone":"...","contact":"...","fin_exercice":"MM-JJ","neq":"...","no_entreprise":"..."} — nouvelle fiche (statut actif).
+- {"type":"facture_statut","numero":"F-2026-00031","statut":"payée|annulée"} — marquer une facture payée (date d'aujourd'hui) ou l'annuler.
+- {"type":"ouvrir","client_id":"uuid","onglet":"fiche|trousse|contrat|factu|portail|suivi"} — ouvre la fiche du client sur l'onglet voulu (sans confirmation), pour les envois qui se vérifient à l'écran : trousse d'accueil, demande ARC, procuration MR-69, contrat.
 - {"type":"ouverture","clients":"entreprises"|"particuliers"|"tous"|["uuid",...],"etapes":["identite","conflits","procRQ","procARC","intranet","anterieurs"],"fait":true} — coche (ou décoche avec "fait":false) des étapes d'ouverture de dossier pour un ou plusieurs clients d'un coup (clients actifs seulement). Étapes : identite (identité vérifiée), conflits (conflits d'intérêts), procRQ (procuration Revenu Québec), procARC (autorisation ARC), intranet (dossier comptable ouvert), anterieurs (documents des années antérieures reçus). Le contrat et le portail se cochent seuls.
 - {"type":"demande","client_id":"uuid ou null","service":"id du service","courriel":"..."} — ouvre le formulaire d'envoi prérempli; l'utilisateur relit et envoie lui-même (sans confirmation).
 - {"type":"ouvrir_client","client_id":"uuid"} — ouvre la fiche (sans confirmation).
@@ -1015,6 +1019,24 @@ Les dates relatives (« vendredi », « dans deux semaines ») sont calculées �
         executer:async a=>{const{error}=await sb.from('cc_taches').update({statut:'fait',fait_le:new Date().toISOString()}).eq('id',a.id);if(error)throw error;await load();return'Tâche terminée'}},
       note:{titre:a=>'Note au dossier de '+(iaCli(a.client_id)?.nom||'?'),verifier:a=>!iaCli(a.client_id)?'Client introuvable.':!String(a.texte||'').trim()?'Note vide.':null,apercu:a=>`<p style="margin:0;white-space:pre-wrap">${esc(a.texte)}</p>`,
         executer:async a=>{const{error}=await sb.from('cc_notes').insert({client_id:a.client_id,type:'note',texte:String(a.texte).slice(0,4000),auteur:who()});if(error)throw error;await load();return'Note ajoutée'}},
+      modifier_clients:{titre:a=>`Modifier ${ouvCibles(a).length} fiche(s) : ${Object.keys(a.champs||{}).map(k=>IA_CHAMPS[k]||k).join(', ')}`,
+        verifier:a=>{if(!ouvCibles(a).length)return'Aucun client visé.';const k=Object.keys(a.champs||{});if(!k.length)return'Aucun changement.';const bad=k.filter(x=>!IA_CHAMPS[x]);if(bad.length)return'Champ non permis : '+bad.join(', ');if(k.includes('nom')||k.includes('courriel'))return'Le nom et le courriel se modifient un client à la fois.'},
+        apercu:a=>{const L=ouvCibles(a);return`<table>${Object.entries(a.champs||{}).map(([k,v])=>`<tr><td>${esc(IA_CHAMPS[k]||k)}</td><td><strong>${esc(v)}</strong></td></tr>`).join('')}</table><p style="margin:6px 0 0">${L.length} client(s) : ${L.slice(0,12).map(c=>esc(c.nom)).join(', ')}${L.length>12?` et ${L.length-12} autre(s)`:''}.</p>`},
+        executer:async a=>{const ch={...a.champs};['employeur','tps_tvq'].forEach(k=>{if(k in ch)ch[k]=ch[k]===true||ch[k]==='true'||ch[k]==='oui'});let n=0;
+          for(const c of ouvCibles(a)){const{error}=await sb.from('cc_clients').update({...ch,updated_at:new Date().toISOString()}).eq('id',c.id);if(error)throw error;n++}await load();return`${n} fiche(s) mise(s) à jour`}},
+      creer_client:{titre:a=>`Nouveau client : ${a.nom||'?'}`,
+        verifier:a=>{if(!String(a.nom||'').trim())return'Nom requis.';if(a.courriel&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.courriel))return'Courriel invalide.';if(CLI.some(c=>cleNom(c)===cleNom({nom:a.nom})))return'Ce client existe déjà.'},
+        apercu:a=>`<table>${['nom','type_client','courriel','telephone','contact','fin_exercice','neq','no_entreprise'].filter(k=>a[k]).map(k=>`<tr><td>${esc(k==='type_client'?'Type':IA_CHAMPS[k]||k)}</td><td><strong>${esc(a[k])}</strong></td></tr>`).join('')}</table>`,
+        executer:async a=>{const part=a.type_client==='particulier',row={nom:a.nom.trim(),type:part?'particulier':'entreprise',statut:'actif',actif:false,tps_tvq:false,ouverture:new Date().toLocaleDateString('fr-CA')};
+          ['courriel','telephone','contact','neq','no_entreprise','adresse','ville','code_postal'].forEach(k=>{if(a[k])row[k]=String(a[k]).trim()});if(!part&&/^\d{2}-\d{2}$/.test(a.fin_exercice||''))row.fin_exercice=a.fin_exercice;
+          const{error}=await sb.from('cc_clients').insert(row);if(error)throw error;await load();return`Fiche de ${row.nom} créée`}},
+      facture_statut:{titre:a=>`Facture ${a.numero} : ${a.statut}`,
+        verifier:a=>{const f=FAC.find(x=>x.numero===a.numero);if(!f)return'Facture introuvable.';if(!['payée','annulée'].includes(a.statut))return'Statut : payée ou annulée.';if(f.statut===a.statut)return'Déjà '+a.statut+'.'},
+        apercu:a=>{const f=FAC.find(x=>x.numero===a.numero);return`<p style="margin:0">${esc(nomC(f.client_id))} · ${fmt(f.total)} · actuellement « ${esc(f.statut)} » → <strong>${esc(a.statut)}</strong>${a.statut==='payée'?' (payée aujourd’hui)':''}</p>`},
+        executer:async a=>{const f=FAC.find(x=>x.numero===a.numero),up={statut:a.statut};if(a.statut==='payée')up.paye_le=new Date().toLocaleDateString('fr-CA');const{error}=await sb.from('cc_factures').update(up).eq('id',f.id);if(error)throw error;await load();return`Facture ${f.numero} : ${a.statut}`}},
+      ouvrir:{titre:a=>`Ouvrir ${iaCli(a.client_id)?.nom||'?'}`,auto:true,
+        verifier:a=>iaCli(a.client_id)?'':'Client introuvable.',
+        executer:async a=>{const c=iaCli(a.client_id);EDIT=c;FT=['fiche','trousse','contrat','factu','portail','suivi'].includes(a.onglet)?a.onglet:'fiche';CED=null;TAB='cli';render();window.scrollTo(0,0);return`Fiche de ${c.nom} ouverte`}},
       ouverture:{titre:a=>{const L=ouvCibles(a);return`Ouverture de dossier : ${(a.etapes||[]).map(k=>CHK.find(c=>c[0]===k)?.[1]||k).join(', ')} — ${a.fait===false?'décocher':'cocher'} pour ${L.length} client(s)`},
         verifier:a=>{const E=(a.etapes||[]).filter(k=>CHK.some(c=>c[0]===k&&!c[2]));if(!E.length)return'Aucune étape valide (identite, conflits, procRQ, procARC, intranet, anterieurs).';if(!ouvCibles(a).length)return'Aucun client visé.'},
         apercu:a=>{const L=ouvCibles(a);return`<p style="margin:0">${L.length} client(s) : ${L.slice(0,12).map(c=>esc(c.nom)).join(', ')}${L.length>12?` et ${L.length-12} autre(s)`:''}.</p>`},
@@ -1128,6 +1150,11 @@ function dbls(){const M=new Map();CLI.forEach(c=>{const k=c.type+'|'+cleNom(c);M
 const complet=c=>['courriel','telephone','adresse','neq','no_entreprise','no_tps','no_tvq','contact'].filter(f=>c[f]).length+(ficheVide(c.id)?0:100);
 /* clients visés par une action « ouverture » de l'assistant */
 const ouvCibles=a=>Array.isArray(a.clients)?CLI.filter(c=>a.clients.includes(c.id)):CLI.filter(c=>(c.statut||'actif')==='actif'&&(a.clients==='tous'||(a.clients==='particuliers')===(c.type==='particulier')));
+/* JSON de l'IA coupé ou mal fermé : on retire le dernier élément incomplet et on referme */
+function jsonTolerant(t){try{return JSON.parse(t)}catch(e){}let x=t;for(let k=0;k<200&&x.length>2;k++){const cut=Math.max(x.lastIndexOf('},'),x.lastIndexOf('}]'));if(cut<0)break;x=x.slice(0,cut+1);
+    const ouv=[];let str=false,esc_=false;for(const ch of x){if(str){if(esc_)esc_=false;else if(ch==='\\')esc_=true;else if(ch==='"')str=false;continue}if(ch==='"')str=true;else if(ch==='{'||ch==='[')ouv.push(ch);else if(ch==='}'||ch===']')ouv.pop()}
+    const fin=ouv.reverse().map(c=>c==='{'?'}':']').join('');try{const o=JSON.parse(x+fin);if(o&&typeof o==='object'){o.message=(o.message||'')+' (réponse incomplète : seules les actions complètes sont proposées)';return o}}catch(e){}}
+  throw new Error('réponse de l’IA illisible')}
 const ficheVide=id=>![ACC,FAC,CTR,PUB,NOT,TCH,SVC,MSG,DEM].some(T=>(T||[]).some(x=>x.client_id===id));
 function impFusions(L){const out=[];for(const x of L){if(!x._conj)continue;const pr=CLI.find(c=>c.type==='particulier'&&sansAcc(c.nom)===sansAcc(x.nom)),sp=CLI.find(c=>c.type==='particulier'&&c.id!==pr?.id&&sansAcc(c.nom)===sansAcc(x._conj.nom)&&/^Importé de TaxCycle/.test(c.notes||''));
     if(pr&&sp&&ficheVide(sp.id)&&!(pr.contacts||[]).some(k=>sansAcc(k.nom)===sansAcc(sp.nom)))out.push({pr,sp,conj:{...x._conj,courriel:sp.courriel&&sp.courriel!==pr.courriel?sp.courriel:x._conj.courriel,telephone:sp.telephone&&sp.telephone!==pr.telephone?sp.telephone:x._conj.telephone}})}return out}
