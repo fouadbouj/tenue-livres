@@ -644,15 +644,35 @@ function vCC(){const L=CLI.map(c=>{const fs=FAC.filter(f=>f.client_id===c.id&&f.
 /* --- factures envoyées par courriel : PDF + modes de paiement (Interac, carte via payer.html) --- */
 async function nouveauClient(nom,courriel){const{data,error}=await sb.from('cc_clients').insert({nom,courriel,type:'particulier',statut:'actif',actif:false,tps_tvq:false,ouverture:new Date().toLocaleDateString('fr-CA')}).select().single();if(error)throw error;CLI.push(data);return data}
 const payInfo=f=>({interac:PAR.interac||'',interacNote:PAR.interacNote||'',carte:PAR.carte==='oui',lien:f.jeton?`${SITE}/payer.html?f=${f.jeton}`:''});
-async function envoyerFacture(f,to){const c=CLI.find(x=>x.id===f.client_id)||{};to=to||c.courriel;if(!to)throw new Error('aucun courriel au dossier du client');
+async function envoyerFacture(f,to,objet,texte){const c=CLI.find(x=>x.id===f.client_id)||{};to=to||c.courriel;if(!to)throw new Error('aucun courriel au dossier du client');
   const pay=payInfo(f),pdf=await F().facturePdf(f,c,pay);
-  await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:`Facture ${f.numero} — Boujrad CPA Inc.`,text:F().courrielFacture(f,c,pay),attachments:[{filename:`Facture-${f.numero}.pdf`,content:pdf,contentType:'application/pdf'}]});
+  await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:objet||`Facture ${f.numero} — Boujrad CPA Inc.`,text:texte||F().courrielFacture(f,c,pay),attachments:[{filename:`Facture-${f.numero}.pdf`,content:pdf,contentType:'application/pdf'}]});
   await sb.from('cc_factures').update({envoye_le:new Date().toISOString()}).eq('id',f.id);await sb.from('cc_notes').insert({client_id:f.client_id,type:'courriel',texte:`Facture ${f.numero} (${fmt(f.total)}) envoyée à ${to}`,auteur:who()});
   await load();notify(`Facture ${f.numero} envoyée à ${to}`)}
+/* Vérifier avant d'envoyer : la facture telle que le client la recevra, le courriel (destinataire modifiable, objet, message), puis « Envoyer ».
+   Utilisée partout : facture créée par l'assistant IA, nouvelle facture, bouton « Envoyer » de la liste. Annuler = la facture reste créée, non envoyée. */
+function dlgEnvoiFacture(f){return new Promise(fin=>{const c=CLI.find(x=>x.id===f.client_id)||{},pay=payInfo(f);
+  let d=$('feDlg');if(!d){d=document.createElement('dialog');d.id='feDlg';d.style.cssText='max-width:1100px;width:calc(100% - 32px);border:0;border-radius:16px;padding:20px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 4px">Vérifier et envoyer la facture ${esc(f.numero||'')}</h2><p class="sub" style="margin:0 0 10px;font-size:14px">${esc(c.nom||'')} · total <strong>${fmt(f.total)}</strong>. Le PDF ci-dessous est joint au courriel.</p>
+    <div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start">
+      <iframe id="feF" sandbox="allow-same-origin" style="width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>
+      <div><label class="f"><b>À</b><input id="feTo" type="email" value="${esc(c.courriel||'')}" placeholder="courriel du client"></label>
+        <label class="row" style="gap:6px;align-items:center;margin:6px 0 0;font-size:14px" id="feMajL" hidden><input type="checkbox" id="feMaj" checked> Enregistrer ce courriel dans la fiche du client</label>
+        <label class="f" style="margin-top:8px"><b>Objet</b><input id="feS" value="${esc(`Facture ${f.numero} — Boujrad CPA Inc.`)}"></label>
+        <label class="f" style="margin-top:8px"><b>Message</b><textarea id="feT" style="min-height:300px;font-size:14px">${esc(F().courrielFacture(f,c,pay))}</textarea></label>
+        <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
+        <div class="row" style="margin-top:10px;gap:8px"><button class="pri" id="feGo">Envoyer</button><button id="feX">Ne pas envoyer maintenant</button><span class="msg" id="feM"></span></div></div></div>`;
+  $('feF').srcdoc=F().factureHtml(f,c);
+  const maj=()=>{$('feMajL').hidden=$('feTo').value.trim().toLowerCase()===(c.courriel||'').toLowerCase()};$('feTo').oninput=maj;maj();
+  $('feX').onclick=()=>{d.close();notify(`Facture ${f.numero} créée, non envoyée (bouton « Envoyer » dans Facturation)`);fin(false)};
+  $('feGo').onclick=async()=>{const to=$('feTo').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)){$('feM').textContent='Courriel invalide.';return}$('feGo').disabled=true;$('feM').textContent='Envoi…';
+    try{if(!$('feMajL').hidden&&$('feMaj').checked&&c.id){await sb.from('cc_clients').update({courriel:to}).eq('id',c.id);c.courriel=to}
+      await envoyerFacture(f,to,$('feS').value.trim(),$('feT').value);d.close();fin(true)}
+    catch(err){$('feM').textContent='Envoi impossible : '+(err.message||err);$('feGo').disabled=false}};
+  d.showModal()})}
 document.addEventListener('change',e=>{if(e.target.id==='fnC'){document.querySelectorAll('.fnNv').forEach(x=>x.hidden=e.target.value!=='__nouveau');if(e.target.value==='__nouveau'){$('fnM').value='autre'}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button[data-fsend]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.fsend),c=CLI.find(x=>x.id===f?.client_id)||{};
-  let to=c.courriel;if(!to){to=prompt('Courriel du client pour l’envoi de la facture :','');if(!to)return;await sb.from('cc_clients').update({courriel:to}).eq('id',c.id)}
-  if(f.envoye_le&&!confirm(`Renvoyer la facture ${f.numero} à ${to}?`))return;b.disabled=true;try{await envoyerFacture(f,to)}catch(err){notify('Envoi impossible : '+err.message,1);b.disabled=false}});
+  if(f)dlgEnvoiFacture(f)});
 function vPar(){const p=PAR,i=(k,l,ph='',hint='')=>`<label class="f"><b>${l}</b><input data-par="${k}" value="${esc(p[k]||'')}">${hint?`<small class="sub">${hint}</small>`:''}</label>`;
   const e=emetteur();$('fvBody').innerHTML=`<h3 style="margin-top:0">Cabinet (sur les factures)</h3><p class="sub" style="font-size:14px">${esc(e.nom)} · ${esc(e.adresse)}, ${esc(e.ville)} · TPS ${esc(e.tps||'—')} · TVQ ${esc(e.tvq||'—')} · ${esc(e.courriel||'—')}<br>Ces renseignements se modifient dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a> (administrateurs).</p><div class="grid">${i('jour','Jour de prélèvement par défaut','1','Entre 1 et 28')}</div>
     <h3>Desjardins — retrait direct (débits préautorisés)</h3><p class="sub" style="font-size:14px">Ces renseignements vous sont remis par votre caisse lors de l’adhésion au service de retrait direct dans AccèsD Affaires.</p>
@@ -713,7 +733,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('a[data-acs
     const t=F().taxes(lignes.reduce((s,l)=>s+l.montant,0),$('fnT').checked);b.disabled=true;
     const{error}=await sb.from('cc_factures').insert({client_id:cid,lignes,...t,mode:m,statut:m==='dpa'?'à prélever':'à payer',echeance:m==='autre'?$('fnE').value||null:null,emetteur:emetteur(),note:$('fnN').value.trim()||null,date:new Date().toLocaleDateString('fr-CA')});
     if(error){$('fnMsg').textContent=error.message;b.disabled=false;return}const envoyer=$('fnSend')?.checked&&m==='autre';await load();
-    if(envoyer){const f=FAC.filter(x=>x.client_id===cid).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))[0];try{await envoyerFacture(f)}catch(err){notify('Facture créée, mais envoi impossible : '+err.message,1);return}}else notify('Facture créée');return}
+    if(envoyer){const f=FAC.filter(x=>x.client_id===cid).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))[0];if(f)dlgEnvoiFacture(f)}else notify('Facture créée');return}
   if(b.id==='repSave'){const v={};document.querySelectorAll('[data-rep]').forEach(i=>v[i.dataset.rep]=i.value.trim());const{error}=await sb.from('cc_parametres').upsert({cle:'representant',valeur:v,updated_at:new Date().toISOString()});$('repM').textContent=error?error.message:'Enregistré : vos clients le voient dans leur portail.';if(!error)REPR=v;return}
   if(b.id==='parSave'){const v={...PAR};document.querySelectorAll('[data-par]').forEach(i=>v[i.dataset.par]=i.value.trim());
     if(v.organisme&&!/^\d{10}$/.test(v.organisme)){$('parM').textContent='Le numéro d’organisme doit avoir 10 chiffres.';return}
@@ -980,12 +1000,14 @@ Les dates relatives (« vendredi », « dans deux semaines ») sont calculées �
           const to=a.courriel||(a.client_id?iaCli(a.client_id)?.courriel:a.nouveau?.courriel);if(a.envoyer!==false&&!ok(to))return'Aucun courriel valide pour envoyer la facture : précisez-le.';if(a.echeance&&!/^\d{4}-\d{2}-\d{2}$/.test(a.echeance))return'Échéance invalide.'},
         apercu:a=>{const L=(a.lignes||[]).filter(l=>+l.montant>0),t=F().taxes(L.reduce((s,l)=>s+ +l.montant,0),a.taxable!==false),to=a._avant?.courriel||a.courriel;
           return `<table>${a.nouveau?`<tr><td colspan="2"><strong>Nouveau client :</strong> ${esc(a.nouveau.nom)} (${esc(a.nouveau.courriel)})</td></tr>`:''}${L.map(l=>`<tr><td>${esc(l.description)}</td><td class="n">${fmt(+l.montant)}</td></tr>`).join('')}<tr><td>TPS</td><td class="n">${fmt(t.tps)}</td></tr><tr><td>TVQ</td><td class="n">${fmt(t.tvq)}</td></tr><tr><td><strong>Total</strong></td><td class="n"><strong>${fmt(t.total)}</strong></td></tr></table>
-          <p style="margin:6px 0 0">Payable par ${[PAR.interac?'Interac':'',PAR.carte==='oui'?'carte de crédit':''].filter(Boolean).join(' ou ')||'— (ajoutez le courriel Interac dans Facturation > Paramètres)'}${a.echeance?' · échéance '+dl(a.echeance):' · échéance dans 15 jours'}${a.envoyer!==false?`<br>Envoyée à <strong>${esc(to)}</strong> avec la facture en PDF.`:'<br>Non envoyée.'}</p>`},
+          <p style="margin:6px 0 0">Payable par ${[PAR.interac?'Interac':'',PAR.carte==='oui'?'carte de crédit':''].filter(Boolean).join(' ou ')||'— (ajoutez le courriel Interac dans Facturation > Paramètres)'}${a.echeance?' · échéance '+dl(a.echeance):' · payable sur réception'}${a.envoyer!==false?`<br>Après la création, la facture et le courriel s’ouvrent pour vérification : vous pourrez changer le destinataire (${esc(to)}) avant d’envoyer.`:'<br>Non envoyée.'}</p>`},
         executer:async a=>{let cid=a.client_id;if(!cid)cid=(await nouveauClient(a.nouveau.nom.trim(),a.nouveau.courriel.trim())).id;
           const lignes=(a.lignes||[]).filter(l=>+l.montant>0).map(l=>({description:String(l.description).trim().slice(0,200),montant:F().r2(+l.montant)})),t=F().taxes(lignes.reduce((s,l)=>s+l.montant,0),a.taxable!==false);
-          const{data:f,error}=await sb.from('cc_factures').insert({client_id:cid,lignes,...t,mode:'autre',statut:'à payer',echeance:a.echeance||new Date(Date.now()+15*864e5).toLocaleDateString('fr-CA'),emetteur:emetteur(),date:new Date().toLocaleDateString('fr-CA')}).select().single();if(error)throw error;
-          FAC.push(f);if(a.envoyer===false){await load();return`Facture ${f.numero} créée (${fmt(f.total)})`}
-          const to=a.courriel||iaCli(cid)?.courriel;if(a.courriel&&!iaCli(cid)?.courriel)await sb.from('cc_clients').update({courriel:a.courriel}).eq('id',cid);await envoyerFacture(f,to);return`Facture ${f.numero} (${fmt(f.total)}) créée et envoyée à ${to}`}},
+          const{data:f,error}=await sb.from('cc_factures').insert({client_id:cid,lignes,...t,mode:'autre',statut:'à payer',echeance:a.echeance||new Date().toLocaleDateString('fr-CA'),emetteur:emetteur(),date:new Date().toLocaleDateString('fr-CA')}).select().single();if(error)throw error;
+          FAC.push(f);await load();if(a.envoyer===false)return`Facture ${f.numero} créée (${fmt(f.total)})`;
+          if(a.courriel&&!iaCli(cid)?.courriel){await sb.from('cc_clients').update({courriel:a.courriel}).eq('id',cid);const c=CLI.find(x=>x.id===cid);if(c)c.courriel=a.courriel}
+          else if(a.courriel){const c=CLI.find(x=>x.id===cid);if(c&&c.courriel!==a.courriel)setTimeout(()=>{const i=$('feTo');if(i){i.value=a.courriel;i.dispatchEvent(new Event('input'))}},50)}
+          const envoyee=await dlgEnvoiFacture(FAC.find(x=>x.id===f.id)||f);return envoyee?`Facture ${f.numero} (${fmt(f.total)}) vérifiée et envoyée`:`Facture ${f.numero} (${fmt(f.total)}) créée, non envoyée`}},
       courriel:{titre:a=>`Courriel à ${a.client_id?iaCli(a.client_id)?.nom:a.a||'?'}`,
         capture:a=>({to:a.a||(a.client_id?iaCli(a.client_id)?.courriel:'')||''}),
         verifier:a=>{const to=a._avant?.to||a.a||(a.client_id?iaCli(a.client_id)?.courriel:'');if(a.client_id&&!iaCli(a.client_id))return'Client introuvable.';if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to||''))return'Aucun courriel valide pour ce destinataire : précisez l’adresse.';if(!String(a.objet||'').trim()||!String(a.message||'').trim())return'Objet ou message manquant.'},
