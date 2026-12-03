@@ -47,14 +47,14 @@ function rCli(){if(EDIT)return rFiche();
   const ong=(k,l)=>`<button data-ct="${k}" style="border:0;background:none;padding:8px 2px;margin-right:18px;font-weight:700;font-size:16px;cursor:pointer;color:${CT===k?'var(--ink,#14213d)':'var(--mute,#6b7a90)'};border-bottom:3px solid ${CT===k?'var(--gold,#c99d45)':'transparent'}">${l} <span style="font-weight:500;color:var(--mute,#6b7a90)">${nt(k)}</span></button>`;
   $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><button class="pri" id="cNew">+ Nouveau client</button></div>
     <div class="row" style="gap:8px;align-items:center"><input id="cQ" value="${esc(CQ)}" placeholder="Rechercher : nom, courriel, téléphone, groupe…" style="flex:1;max-width:420px">
-      <select id="cS" title="Statut" style="width:auto">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous les statuts']].map(([k,l])=>`<option value="${k}"${CS===k?' selected':''}>${l}${k!=='tous'?` (${nb(k)})`:''}</option>`).join('')}</select></div>
+      <select id="cS" title="Statut" style="width:auto">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous les statuts']].map(([k,l])=>`<option value="${k}"${CS===k?' selected':''}>${l}${k!=='tous'?` (${nb(k)})`:''}</option>`).join('')}</select>${(()=>{const n=dbls().reduce((x,g)=>x+g.length-1,0);return n?`<button class="sm" id="cDbl" title="Même nom : garde la fiche la plus complète, supprime les autres si rien n’y est rattaché">🧹 ${n} doublon${n>1?'s':''} — nettoyer</button>`:''})()}</div>
     <style>.tpart th:nth-child(2),.tpart td:nth-child(2),.tpart th:nth-child(4),.tpart td:nth-child(4),.tpart th:nth-child(5),.tpart td:nth-child(5){display:none}</style><div class="scroll" style="margin-top:12px"><table class="${CT==='part'?'tpart':''}"><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
     ${L.slice(0,CN).map(c=>{const ck=CHK.filter(([k])=>chkAuto(c,k)||c.checklist?.[k]).length,unread=MSG.filter(m=>m.client_id===c.id&&m.auteur==='client'&&!m.lu).length,ct=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
       const mq=manquants(c),cj=c.type==='particulier'&&(c.contacts||[]).find(k=>/conjoint|epoux|époux/i.test(k.role||''));return `<tr><td><strong>${esc(c.nom)}${cj?' et '+esc(cj.nom):''}</strong>${c.registre?.nom2?`<br><small class="sub">« ${esc(c.registre.nom2)} »</small>`:''}${mq.m.length||mq.fmt.length?` <span class="pill r" title="${esc([...mq.m.map(x=>CHAMPS[x]),...mq.fmt.map(([x,w])=>CHAMPS[x]+' ('+w+')')].join(', '))}">Fiche incomplète</span>`:''}${c.groupe?`<br><small class="sub">Groupe : ${esc(c.groupe)}</small>`:''}${c.contact&&c.contact!==c.nom?`<br><small class="sub">${esc(c.contact)}</small>`:''}</td><td>${c.type==='particulier'?'Particulier':esc(c.forme||'Entreprise')}<br><span class="pill ${STC[c.statut||'actif']}">${esc(c.statut||'actif')}</span></td>
       <td>${esc(c.courriel||'—')}${c.telephone?`<br><small>${esc(c.telephone)}</small>`:''}</td><td>${c.type==='particulier'?'—':esc(c.fin_exercice)}</td>
       <td>${[c.tps_tvq!==false&&c.type!=='particulier'?`TPS/TVQ ${esc(c.frequence)}`:'',c.employeur?'Employeur (paie, DAS)':''].filter(Boolean).join('<br>')||'—'}</td>
       <td><small title="${esc(CHK.map(([k,t])=>(chkAuto(c,k)||c.checklist?.[k]?'✓ ':'☐ ')+t).join('\n'))}" style="cursor:help;border-bottom:1px dotted currentColor">Ouverture : ${ck}/${CHK.length}</small><br>${ct?`<span class="pill ${ct.statut==='signé'?'ok':'g'}">Contrat ${esc(ct.statut)}</span>`:(c.type==='particulier'?'':'<span class="pill r">Pas de contrat</span>')}${unread?` <span class="pill r">${unread} message(s)</span>`:''}</td>
-      <td><button class="sm" data-edit="${c.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun client.</td></tr>'}</tbody></table></div>
+      <td style="white-space:nowrap"><button class="sm" data-edit="${c.id}">Ouvrir</button> <button class="sm danger" data-cdel="${c.id}" title="Supprimer cette fiche (seulement si rien n’y est rattaché)">✕</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun client.</td></tr>'}</tbody></table></div>
     <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><span>${L.length>CN?`<button class="sm" id="cPlus">Afficher plus (${L.length-CN} autres)</button>`:''}</span><a href="#" id="cImp" class="sub" style="font-size:13px" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">Importer des clients…</a></div></div>`}
 
 /* -- courriel : demande d'autorisation comme représentant (ARC) -- */
@@ -1082,7 +1082,7 @@ function impSocietes(rows){const H=Object.keys(rows[0]||{}),k=re=>H.find(h=>re.t
   if(!cNom||!(cFe||cRef&&rows.some(r=>/RC\d{4}/i.test(String(r[cRef]||'')))))return null;
   const M=new Map();for(const r of rows){const nom=String(r[cNom]||'').trim().replace(/\.{2,}$/,'.');if(!nom)continue;
     const ref=String(r[cRef]||'').trim(),ne=/^(\d{9})\s*RC\d{4}$/i.test(ref)?ref.slice(0,9):'';/* jamais un NAS : seulement un numéro d'entreprise « RC » */
-    const fe=cFe?String(r[cFe]||'').slice(0,10):'',cle=ne||sansAcc(nom),o=M.get(cle)||{nom,no_entreprise:ne||null,fe:'',prov:'',x:{}};
+    const fe=cFe?String(r[cFe]||'').slice(0,10):'',cle=sansAcc(nom).replace(/[.@]/g,' ').replace(/\b(inc|ltee|limitee|corp|corporation)\b/g,'').replace(/\s+/g,' ').trim(),o=M.get(cle)||{nom,no_entreprise:null,fe:'',prov:'',x:{}};if(ne&&!o.no_entreprise)o.no_entreprise=ne;
     if(/^\d{4}-\d{2}-\d{2}$/.test(fe)&&fe>o.fe){o.fe=fe;o.nom=nom}if(cPr&&r[cPr])o.prov=String(r[cPr]);
     const pr=(c,f,t=x=>x)=>{const v=c?String(r[c]??'').trim():'';if(v&&!o.x[f])o.x[f]=t(v)};
     pr(cMail,'courriel',x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.toLowerCase())?x.toLowerCase():'');pr(cTel,'telephone');pr(cRue,'adresse',x=>{const ap=cApp?String(r[cApp]||'').trim():'';return ap?`${ap}-${casse(x)}`:casse(x)});pr(cVil,'ville',casse);pr(cCp,'code_postal',x=>{const c=x.toUpperCase().replace(/\s+/g,'');return/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(c)?c.slice(0,3)+' '+c.slice(3):x});
@@ -1115,6 +1115,10 @@ function impLignes(rows){const H=Object.keys(rows[0]||{}),col=k=>H.find(h=>IMPCO
   conjs.filter(x=>!x.pris&&x.p.nom).forEach(({r,p})=>{const cle=sansAcc(p.nom)+'|'+(p.naiss||p.courriel);if(vus.has(cle))return;vus.set(cle,1);out.push({nom:p.nom,contact:p.nom,courriel:p.courriel,telephone:p.telephone,adresse:casse(v(r,'rue'))||null,ville:casse(v(r,'ville'))||null,code_postal:null,province:'QC',langue:'fr',_naiss:p.naiss,_conj:null})});
   return{L:out,charge}}
 /* un ancien import a créé une fiche par conjoint : on la retire (si rien n'y est rattaché) et on ajoute le conjoint à la fiche du principal */
+/* doublons : même nom (sans « inc. », accents ni ponctuation) */
+const cleNom=c=>sansAcc(c.nom).replace(/[.@]/g,' ').replace(/\b(inc|ltee|limitee|corp|corporation)\b/g,'').replace(/\s+/g,' ').trim();
+function dbls(){const M=new Map();CLI.forEach(c=>{const k=c.type+'|'+cleNom(c);M.set(k,[...(M.get(k)||[]),c])});return[...M.values()].filter(g=>g.length>1)}
+const complet=c=>['courriel','telephone','adresse','neq','no_entreprise','no_tps','no_tvq','contact'].filter(f=>c[f]).length+(ficheVide(c.id)?0:100);
 const ficheVide=id=>![ACC,FAC,CTR,PUB,NOT,TCH,SVC,MSG,DEM].some(T=>(T||[]).some(x=>x.client_id===id));
 function impFusions(L){const out=[];for(const x of L){if(!x._conj)continue;const pr=CLI.find(c=>c.type==='particulier'&&sansAcc(c.nom)===sansAcc(x.nom)),sp=CLI.find(c=>c.type==='particulier'&&c.id!==pr?.id&&sansAcc(c.nom)===sansAcc(x._conj.nom)&&/^Importé de TaxCycle/.test(c.notes||''));
     if(pr&&sp&&ficheVide(sp.id)&&!(pr.contacts||[]).some(k=>sansAcc(k.nom)===sansAcc(sp.nom)))out.push({pr,sp,conj:{...x._conj,courriel:sp.courriel&&sp.courriel!==pr.courriel?sp.courriel:x._conj.courriel,telephone:sp.telephone&&sp.telephone!==pr.telephone?sp.telephone:x._conj.telephone}})}return out}
@@ -1154,4 +1158,16 @@ async function impOuvrir(){let d=$('impDlg');if(!d){d=document.createElement('di
       d.close();notify(`${n} fiche${n>1?'s':''} de client${n>1?'s':''} importée${n>1?'s':''}`);await load();render()}
     catch(err){$('impM').textContent=`Arrêt après ${n} fiche(s) : ${err.message||err}. Relancez l’import : les fiches déjà créées seront reconnues.`;$('impGo').disabled=false;await load()}}}
 document.addEventListener('click',e=>{if(e.target.closest('#cImp')){e.preventDefault();impOuvrir()}});
+/* nettoyage (temporaire) : ✕ par fiche, et doublons */
+document.addEventListener('click',async e=>{const x=e.target.closest('[data-cdel]');if(x){const c=CLI.find(k=>k.id===x.dataset.cdel);if(!c)return;
+    if(!ficheVide(c.id)){notify(`${c.nom} : des factures, contrats, documents ou notes y sont rattachés. Ouvrez la fiche pour la supprimer.`,1);return}
+    if(!confirm(`Supprimer la fiche « ${c.nom} »?`))return;x.disabled=true;const{error}=await sb.from('cc_clients').delete().eq('id',c.id);if(error){notify(error.message,1);x.disabled=false;return}
+    CLI=CLI.filter(k=>k.id!==c.id);notify(`Fiche « ${c.nom} » supprimée`);rCli();return}
+  if(e.target.closest('#cDbl')){const G=dbls(),del=[];G.forEach(g=>{const keep=[...g].sort((a,b)=>complet(b)-complet(a))[0];g.filter(c=>c!==keep&&ficheVide(c.id)).forEach(c=>{
+      /* ce que le doublon a de plus passe dans la fiche gardée */
+      const u={};['courriel','telephone','adresse','ville','code_postal','neq','no_entreprise','no_tps','no_tvq','contact','fin_exercice'].forEach(f=>{if(c[f]&&!keep[f])u[f]=keep[f]=c[f]});del.push({c,keep,u})})});
+    if(!del.length){notify('Les doublons ont des données rattachées : ouvrez-les pour choisir.',1);return}
+    if(!confirm(`Supprimer ${del.length} doublon(s)? Pour chaque nom, la fiche la plus complète est gardée et reçoit ce que l’autre avait de plus.`))return;let n=0;
+    for(const{c,keep,u}of del){if(Object.keys(u).length){const r=await sb.from('cc_clients').update(u).eq('id',keep.id);if(r.error){notify(r.error.message,1);break}}const{error}=await sb.from('cc_clients').delete().eq('id',c.id);if(error){notify(error.message,1);break}n++}
+    notify(`${n} doublon(s) supprimé(s)`);await load();render()}});
 })();
