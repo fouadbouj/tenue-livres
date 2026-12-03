@@ -1075,17 +1075,17 @@ const IMPCOL={nom:['last name','nom de famille','nom'],prenom:['first name','pre
 /* rapport des déclarations T2 du Gestionnaire de clients de TaxCycle : une fiche d'entreprise par société
    (nom, numéro d'entreprise de la référence « 123456789 RC0001 », fin d'exercice de la dernière déclaration, province) */
 function impSocietes(rows){const H=Object.keys(rows[0]||{}),k=re=>H.find(h=>re.test(sansAcc(h)));
-  const cNom=k(/^nom$|^entity name$|^nom de l.?entreprise$/),cRef=k(/^reference/),cFe=k(/^fin d.?exercice$|^year end$/),cPr=k(/^province dec 31$|^province$/);
+  const cEnt=k(/^entity name$|^nom de l.?entreprise$/),cNom=cEnt&&rows.some(r=>String(r[cEnt]||'').trim())?cEnt:k(/^nom$|^name$/),cRef=k(/^reference/)||k(/^number$|^numero$/),cApp=k(/^apartment$|^suite$|^app/),cFe=k(/^fin d.?exercice$|^year end$/),cPr=k(/^province dec 31$|^province$/);
   /* colonnes facultatives (selon la mise en page choisie dans le Gestionnaire de clients) */
-  const cMail=k(/courriel|e ?mail/),cTel=k(/telephone|^phone|^tel$|^work$|^bureau$/),cRue=k(/^adresse$|^street$|^rue$|adresse postale/),cVil=k(/^ville$|^city$/),cCp=k(/code postal|postal code/),
-    cNeq=k(/^neq$|numero d.entreprise du quebec|quebec enterprise/),cNid=k(/identification.*quebec|numero d.identification|^nid$|quebec id/),cTvq=k(/tvq|qst/),cTps=k(/^tps|gst/),cCt=k(/personne.ressource|^contact$|signataire/);
+  const cMail=k(/courriel|e ?mail/),cTel=k(/telephone|^phone|^tel$|^work$|^bureau$/)||k(/^mobile$|^home$/),cRue=k(/^adresse$|^street$|^rue$|adresse postale/),cVil=k(/^ville$|^city$/),cCp=k(/code postal|postal code/),
+    cNeq=k(/^neq$|numero d.entreprise du quebec|quebec enterprise/),cNid=k(/identification.*quebec|numero d.identification|^nid$|quebec id/),cTvq=k(/tvq|qst/),cTps=k(/^tps|gst/),cCt=k(/personne.ressource|^contact$|signataire/)||(cNom===cEnt?k(/^name$/):null);
   if(!cNom||!(cFe||cRef&&rows.some(r=>/RC\d{4}/i.test(String(r[cRef]||'')))))return null;
   const M=new Map();for(const r of rows){const nom=String(r[cNom]||'').trim().replace(/\.{2,}$/,'.');if(!nom)continue;
     const ref=String(r[cRef]||'').trim(),ne=/^(\d{9})\s*RC\d{4}$/i.test(ref)?ref.slice(0,9):'';/* jamais un NAS : seulement un numéro d'entreprise « RC » */
     const fe=cFe?String(r[cFe]||'').slice(0,10):'',cle=ne||sansAcc(nom),o=M.get(cle)||{nom,no_entreprise:ne||null,fe:'',prov:'',x:{}};
     if(/^\d{4}-\d{2}-\d{2}$/.test(fe)&&fe>o.fe){o.fe=fe;o.nom=nom}if(cPr&&r[cPr])o.prov=String(r[cPr]);
     const pr=(c,f,t=x=>x)=>{const v=c?String(r[c]??'').trim():'';if(v&&!o.x[f])o.x[f]=t(v)};
-    pr(cMail,'courriel',x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.toLowerCase())?x.toLowerCase():'');pr(cTel,'telephone');pr(cRue,'adresse',casse);pr(cVil,'ville',casse);pr(cCp,'code_postal',x=>{const c=x.toUpperCase().replace(/\s+/g,'');return/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(c)?c.slice(0,3)+' '+c.slice(3):x});
+    pr(cMail,'courriel',x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.toLowerCase())?x.toLowerCase():'');pr(cTel,'telephone');pr(cRue,'adresse',x=>{const ap=cApp?String(r[cApp]||'').trim():'';return ap?`${ap}-${casse(x)}`:casse(x)});pr(cVil,'ville',casse);pr(cCp,'code_postal',x=>{const c=x.toUpperCase().replace(/\s+/g,'');return/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(c)?c.slice(0,3)+' '+c.slice(3):x});
     pr(cNeq,'neq',x=>(x.match(/\b(\d{10})\b/)||[])[1]||'');pr(cNid,'_nid',x=>(x.match(/\b(\d{10})\b/)||[])[1]||'');pr(cTvq,'no_tvq');pr(cTps,'no_tps');pr(cCt,'contact',casse);
     M.set(cle,o)}
   return{L:[...M.values()].map(o=>({nom:o.nom,contact:o.x.contact||null,courriel:o.x.courriel||null,telephone:o.x.telephone||null,adresse:o.x.adresse||null,ville:o.x.ville||null,code_postal:o.x.code_postal||null,
