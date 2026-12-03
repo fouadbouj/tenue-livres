@@ -3591,13 +3591,17 @@ const ansCents=v=>{let x=String(v??'').replace(/[\s  $]/g,'');if(!x)return nu
 const ansDate=v=>{const t=String(v||'').trim();let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}return t};
 async function ansCandidates(){/* transactions encore au transitoire : relevés (période + rang) et écritures */
   let L=[];if(local)L=Object.entries(LOCAL.periodes).filter(([k])=>k.startsWith(C.id+'/')).map(([,v])=>v);else{const q=await db.collection('clients').doc(C.id).collection('periodes').get();L=q.docs.map(d=>d.data())}
-  const out=[];L.forEach(p=>{const src=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P:p;(src.tx||[]).forEach((x,i)=>{const t={...x};classify(t,p.src);if(isTr(t)&&!lk(t.date))out.push({kind:'rel',pid:p.mois+'_'+p.src,mois:p.mois,src:p.src,i,date:t.date,desc:t.desc,c:Math.abs(t.amt),sortie:t.amt<0})})});
+  /* compte en US$ : la demande de précisions montre le montant en $ CA du grand livre (taux de la Banque du Canada, ou montant réel du virement) */
+  const U=new Set(L.map(p=>p.src).filter(s=>devOf(s)==='USD'));if(U.size){const ds=L.filter(p=>U.has(p.src)).flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(ds.length)await tauxAssurer(ds[0],ds[ds.length-1])}
+  const out=[];L.forEach(p=>{const src=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P:p;(src.tx||[]).forEach((x,i)=>{const t={...x};classify(t,p.src);if(isTr(t)&&!lk(t.date)){const us=U.has(p.src),r=us&&t.cad==null?tauxDe(t.date):null,cad=!us?t.amt:t.cad!=null?t.cad:r?Math.round(t.amt*r):t.amt;
+    out.push({kind:'rel',pid:p.mois+'_'+p.src,mois:p.mois,src:p.src,i,date:t.date,desc:t.desc,c:Math.abs(cad),cu:us?Math.abs(t.amt):null,sortie:t.amt<0})}})});
   (await loadJe()).forEach(j=>(j.lines||[]).forEach((l,k)=>{if(l.a===C.tr&&!lk(j.date)){const v=(l.d||0)-(l.c||0);out.push({kind:'je',id:j.id,k,date:j.date,desc:j.desc||j.ref||'',c:Math.abs(v),sortie:v>0})}}));return out}
 async function ansRead(f){const rows=/\.xlsx?$/i.test(f.name)?await readXlsx(f):parseCSV(decode(await f.arrayBuffer()));
   const h=rows.findIndex(r=>r.some(c=>/^date$/i.test(c.trim()))&&r.some(c=>/montant/i.test(c)));if(h<0)throw new Error('En-têtes introuvables : utilisez le fichier envoyé au client.');
   const H=rows[h].map(c=>norm(c)),col=re=>H.findIndex(c=>re.test(c));
   const ci={date:col(/^DATE$/),type:col(/^TYPE$/),mt:col(/MONTANT/),desc:col(/DESCRIPTION/),expl:col(/S.?AGIT|PRECISION|EXPLICATION/),fac:col(/FACTURE/)};
-  return rows.slice(h+1).map(r=>({date:ansDate(r[ci.date]),type:r[ci.type]||'',c:ansCents(r[ci.mt]),desc:r[ci.desc]||'',expl:(ci.expl>=0?r[ci.expl]:'')||'',fac:ci.fac>=0?r[ci.fac]||'':''})).filter(x=>x.date&&x.c)}
+  const usd=d=>{const m=String(d||'').match(/\[\s*-?\s*([\d\s  .,]+?)\s*US\$/);return m?ansCents(m[1]):null};
+  return rows.slice(h+1).map(r=>({date:ansDate(r[ci.date]),type:r[ci.type]||'',c:ansCents(r[ci.mt]),cu:usd(r[ci.desc]),desc:r[ci.desc]||'',expl:(ci.expl>=0?r[ci.expl]:'')||'',fac:ci.fac>=0?r[ci.fac]||'':''})).filter(x=>x.date&&x.c)}
 function ansRender(){const n=ANS.filter(a=>a.m&&a.expl.trim()).length,nm=ANS.filter(a=>!a.m).length;
   $('ansOut').innerHTML=`<p class="note" style="margin:0 0 8px">${ANS.length} ligne(s) lue(s) · <strong>${n}</strong> avec une explication à classer${nm?` · ${nm} introuvable(s) au compte transitoire (déjà classée(s) ou montant différent)`:''}.</p>
     <table class="rep" style="width:100%"><thead><tr><th>Date</th><th class="num">Montant</th><th>Description</th><th>Explication du client</th><th>Compte</th><th>Taxes</th></tr></thead><tbody>${ANS.map((a,i)=>`<tr${a.m?'':' style="opacity:.5"'}><td style="white-space:nowrap">${esc(a.date)}</td><td class="num" style="white-space:nowrap">${a.m&&a.m.sortie?'-':''}${(a.c/100).toLocaleString('fr-CA',{minimumFractionDigits:2})}</td><td>${esc(a.desc)}</td>
@@ -3624,13 +3628,14 @@ async function ansApply(){const L=ANS.filter(a=>a.m&&a.acct);if(!L.length){$('an
     const dl=$('ansDlg');dl.close?dl.close():dl.removeAttribute('open');notify(`${L.length} transaction(s) reclassée(s) à partir des réponses du client`);
     if(tab==='home')renderHome().catch(()=>{});else if(typeof render==='function')render()}
   catch(e){$('ansMsg').textContent='Reclassement impossible : '+(e?.message||'réessayez.');notify('Reclassement impossible',1)}b.disabled=false}
-function openAns(){const d=$('ansDlg');ANS=[];$('ansOut').innerHTML='';$('ansMsg').textContent='';$('ansFile').value='';$('ansApply').hidden=$('ansAi').hidden=true;d.showModal?d.showModal():d.setAttribute('open','')}
+function openAns(){const d=$('ansDlg');if($('ansTr'))$('ansTr').textContent=C.tr+' '+(accName(C.tr)||'');ANS=[];$('ansOut').innerHTML='';$('ansMsg').textContent='';$('ansFile').value='';$('ansApply').hidden=$('ansAi').hidden=true;d.showModal?d.showModal():d.setAttribute('open','')}
 document.addEventListener('click',e=>{if(e.target.closest('[data-ansimp]')){e.preventDefault();openAns()}});
 $('ansClose').onclick=()=>{const d=$('ansDlg');d.close?d.close():d.removeAttribute('open')};
-$('ansFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('ansMsg').textContent='Lecture du fichier…';
-  try{const rows=await ansRead(f),cand=await ansCandidates();ANS=rows.map(r=>{const sortie=/retrait|sortie|debit/i.test(norm(r.type));const pool=cand.filter(c=>!c.used&&c.c===r.c&&c.date===r.date&&(!r.type||c.sortie===sortie));const m=pool.find(c=>norm(c.desc)===norm(r.desc))||pool[0]||null;if(m)m.used=true;return{...r,m,acct:'',tax:false}});
+$('ansFile').onchange=e=>{const f=e.target.files[0];if(f)ansCharger(f)};
+async function ansCharger(f){$('ansMsg').textContent='Lecture du fichier…';
+  try{const rows=await ansRead(f),cand=await ansCandidates();ANS=rows.map(r=>{const sortie=/retrait|sortie|debit/i.test(norm(r.type));const pool=cand.filter(c=>!c.used&&c.date===r.date&&(Math.abs(c.c-r.c)<=2||(r.cu&&c.cu===r.cu))&&(!r.type||c.sortie===sortie));const m=pool.find(c=>norm(c.desc)===norm(r.desc))||pool[0]||null;if(m)m.used=true;return{...r,m,acct:'',tax:false}});
     $('ansMsg').textContent='';ansRender();if(sampleFn&&ANS.some(a=>a.m&&a.expl.trim()))ansAi()}
-  catch(err){$('ansMsg').textContent=err?.message||'Lecture du fichier impossible.'}};
+  catch(err){$('ansMsg').textContent=err?.message||'Lecture du fichier impossible.'}}
 $('ansOut').addEventListener('change',e=>{const i=e.target.dataset.ans??e.target.dataset.anst;if(i==null)return;const a=ANS[+i];if(e.target.dataset.ans!=null){a.acct=e.target.value;a.ai=false}else a.tax=e.target.checked});
 $('ansAi').onclick=ansAi;$('ansApply').onclick=ansApply;
 
@@ -3683,7 +3688,9 @@ async function boiteReconnaitre(f){const nm=f.name,ch=norm(f._chemin||nm);const 
       else if(!pages.join('').trim()){r.type='document';r.note='PDF en image (aucun texte lisible) : à consulter vous-même.'}
       else{r.type='document';r.note='Document non reconnu (facture, reçu ou autre) : versez-le dans Factures s’il s’agit d’une facture.';r.doute=true}}
     else if(/\.(csv|xlsx?|txt)$/i.test(nm)){const rows=await rowsOf(f);r.rows=rows;const top=norm(rows.slice(0,15).map(x=>x.join(' ')).join(' '));const h=(rows[0]||[]).map(norm);
-      if(h.includes('GROSS')&&h.includes('FEE')&&h.includes('NET')){const ic=h.indexOf('CURRENCY');const curs=[...new Set(rows.slice(1).map(x=>String(x[ic]||'').trim().toUpperCase()).filter(Boolean))];
+      const hr=rows.slice(0,8).find(x=>{const y=x.map(norm);return y.includes('DATE')&&y.some(c=>/MONTANT/.test(c))&&y.some(c=>/S.?AGIT|PRECISION|EXPLICATION/.test(c))});
+      if(hr){const n=rows.length-rows.indexOf(hr)-1;Object.assign(r,{type:'reponses',action:'ignorer',note:`Réponses du client à la demande de précisions (${n} ligne(s)) : « Ouvrir et classer » ci-dessus pour retrouver chaque transaction au compte transitoire et choisir son compte.`})}
+      else if(h.includes('GROSS')&&h.includes('FEE')&&h.includes('NET')){const ic=h.indexOf('CURRENCY');const curs=[...new Set(rows.slice(1).map(x=>String(x[ic]||'').trim().toUpperCase()).filter(Boolean))];
         r.dev=curs.includes('USD')&&!curs.includes('CAD')?'USD':curs.includes('CAD')?'CAD':curs[0]||'CAD';Object.assign(r,{type:'paypal',action:'verser',banque:'PayPal',note:`Rapport PayPal (${curs.join(', ')}) : ventes au brut, frais séparés.`})}
       else if(h.includes('TYPE DE COMPTE')&&h.some(x=>/NUMERO DU COMPTE|ACCOUNT NUMBER/.test(x))){const ia=h.findIndex(x=>/NUMERO DU COMPTE|ACCOUNT NUMBER/.test(x)),it=h.indexOf('TYPE DE COMPTE');const ex=rows[1]||[];
         const iu=h.findIndex(x=>/USD/.test(x)),icd=h.findIndex(x=>/CAD/.test(x));const usd=iu>=0&&rows.slice(1).some(x=>x[iu])&&!(icd>=0&&rows.slice(1).some(x=>x[icd]));
@@ -3760,12 +3767,13 @@ async function boiteAnalyser(files){const box=$('bxOut');box.innerHTML='<p class
 const TYPES_BX={banque:'Relevé bancaire',carte:'Relevé de carte','banque-csv':'Export bancaire (CSV)','carte-csv':'Export de carte (CSV)',paypal:'Rapport PayPal (CSV)','paypal-pdf':'Rapport PayPal (PDF)',etats:'États financiers',commandes:'Commandes de la boutique',reglements:'Rapport de paiements',courriel:'Courriel',document:'Document',erreur:'Illisible',autre:'Autre'};
 function boiteAfficher(){if(!BOITE)return;const{L,crees,exProp}=BOITE;const box=$('bxOut');
   const opts=a=>`<option value="">— compte —</option>`+srcAccounts().filter(([n,t])=>!isHeader(n,t)).map(([n,t])=>`<option value="${esc(n)}"${n===a?' selected':''}>${esc(n+' '+t)}</option>`).join('')+crees.filter(c=>!c.ancien).map(c=>`<option value="${esc(c.acct)}"${c.acct===a?' selected':''}>${esc(c.acct+' '+c.nom)} (nouveau)</option>`).join('');
-  const ord=['banque','carte','paypal','banque-csv','carte-csv','etats','paypal-pdf','reglements','commandes','courriel','document','erreur','autre'];
+  const ord=['reponses','banque','carte','paypal','banque-csv','carte-csv','etats','paypal-pdf','reglements','commandes','courriel','document','erreur','autre'];
   const R0=L.map((r,i)=>({r,i})).sort((a,b)=>ord.indexOf(a.r.type)-ord.indexOf(b.r.type)||String(a.r.acct||'').localeCompare(String(b.r.acct||''))||a.r.nom.localeCompare(b.r.nom));
   /* les relevés d'un même compte sur une seule ligne */
   const R=[],Rx=[];R0.forEach(x=>{if(x.r.action==='ignorer'&&!x.r.doute&&!x.r.frais&&!['banque','carte','paypal','banque-csv','carte-csv','commandes','etats'].includes(x.r.type)){Rx.push(x);return}const k=['banque','carte'].includes(x.r.type)&&x.r.acct?x.r.type+'|'+x.r.acct:null;const g=k&&R.find(y=>y.k===k);if(g){g.ix.push(x.i);return}R.push({...x,k,ix:[x.i]})});
   const nb=L.filter(r=>r.action!=='ignorer').length;
-  box.innerHTML=`<p style="margin:8px 0"><strong>${L.length} document(s) reconnu(s).</strong> ${nb} à verser ou à utiliser, ${L.length-nb} gardé(s) pour référence. Vérifiez les lignes en jaune, puis appliquez.</p>
+  const rep=L.map((r,i)=>({r,i})).filter(x=>x.r.type==='reponses');
+  box.innerHTML=`${rep.map(({r,i})=>`<div class="msg" style="margin:8px 0;padding:10px 12px;border:2px solid var(--gold,#c99d45);border-radius:10px"><strong>Réponses du client trouvées :</strong> ${esc(r.nom)}. <button type="button" class="pri" data-bxans="${i}">Ouvrir et classer</button></div>`).join('')}<p style="margin:8px 0"><strong>${L.length} document(s) reconnu(s).</strong> ${nb} à verser ou à utiliser, ${L.length-nb} gardé(s) pour référence. Vérifiez les lignes en jaune, puis appliquez.</p>
   ${exProp?`<p class="msg" style="margin:6px 0">Exercice proposé : du ${exProp.deb} au ${exProp.fin} (d’après les états financiers de l’an dernier).</p>`:''}
   ${crees.filter(c=>c.ancien).length?`<p class="note" style="margin:6px 0">Comptes existants repris et renommés : ${crees.filter(c=>c.ancien).map(c=>`${esc(c.acct)} « ${esc(c.ancien)} » → <strong>${esc(c.nom)}</strong>${c.dev==='USD'?' (en US$)':''}`).join(' · ')}</p>`:''}
   ${crees.filter(c=>!c.ancien).length?`<p class="note" style="margin:6px 0">Comptes à créer : ${crees.filter(c=>!c.ancien).map(c=>`<strong>${esc(c.acct)} ${esc(c.nom)}</strong>${c.dev==='USD'?' (en US$)':''}`).join(' · ')}</p>`:''}
@@ -3959,6 +3967,9 @@ $('tHome').addEventListener('click',e=>{const b=e.target.closest('[data-mo],[dat
   if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(src&&[...$('pSrc').options].some(o=>o.value===src))$('pSrc').value=src;setTab('rev');openPeriod()});
 
+
+/* boîte de dépôt : les réponses du client s'ouvrent directement dans « Importer les réponses du client » */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-bxans]');if(!b||!BOITE)return;const r=BOITE.L[+b.dataset.bxans];if(!r?.f)return;openAns();ansCharger(r.f)});
 /* ---------- sauvegarde ---------- */
 const SUBS=['periodes','ecritures','factures','missions','paies','audit'];
 $('bkExp').onclick=async()=>{const say=t=>$('bkMsg').textContent=t;say('Préparation…');

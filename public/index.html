@@ -814,7 +814,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 <dialog id="ansDlg" aria-labelledby="ansT" style="border:1px solid var(--line);border-radius:14px;padding:0;width:min(1100px,96vw);background:var(--panel);color:var(--ink)">
   <div class="mailbox">
     <h2 id="ansT">Importer les réponses du client</h2>
-    <p class="note">Déposez le fichier Excel que le client a rempli (celui envoyé avec la demande de précisions). Les transactions sont retrouvées au compte transitoire ${'{'}C.tr{'}'}, un compte est proposé pour chacune à partir de l’explication du client, et vous validez avant d’appliquer.</p>
+    <p class="note">Déposez le fichier Excel que le client a rempli (celui envoyé avec la demande de précisions). Les transactions sont retrouvées au compte transitoire <span id="ansTr"></span>, un compte est proposé pour chacune à partir de l’explication du client, et vous validez avant d’appliquer.</p>
     <label class="f" style="margin-top:8px">Fichier du client (.xlsx ou .csv)<input type="file" id="ansFile" accept=".xlsx,.xls,.csv,.txt"></label>
     <div class="msg" id="ansMsg"></div>
     <div id="ansOut" style="margin-top:10px;max-height:58vh;overflow:auto"></div>
@@ -884,7 +884,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="8efd57cb79"</script>
+<script>window.APP_VERSION="c78b204442"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
