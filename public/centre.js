@@ -38,22 +38,24 @@ function rDem(){const nm=id=>CLI.find(c=>c.id===id)?.nom||'?';
 const FORMES=['Société par actions','Entreprise individuelle','Société de personnes','OBNL','Fiducie','Particulier'];
 const CHK=[['contrat','Contrat de services signé',1],['identite','Identité du client vérifiée (pièce d’identité)'],['conflits','Vérification des conflits d’intérêts'],['procRQ','Procuration Revenu Québec (représentant professionnel)'],['procARC','Autorisation ARC (Représenter un client)'],['portail','Accès au portail client créé',1],['intranet','Dossier comptable ouvert dans l’intranet'],['anterieurs','Documents des années antérieures reçus (états financiers, déclarations, avis de cotisation)']];
 const STC={prospect:'g',actif:'ok',inactif:''};
-let FT='fiche',CQ='',CS='actif',CT='tous',CTR=[],TCH=[],NOT=[],ECH=[],CED=null;
+let FT='fiche',CQ='',CS='actif',CT='ent',CN=100,CTR=[],TCH=[],NOT=[],ECH=[],CED=null;
 const societe=c=>c.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(c.forme||'');
 const chkAuto=(c,k)=>k==='contrat'?CTR.some(x=>x.client_id===c.id&&x.statut==='signé'):k==='portail'?ACC.some(a=>a.client_id===c.id&&a.user_id):false;
 function rCli(){if(EDIT)return rFiche();
   const q=CQ.toLowerCase(),estP=c=>c.type==='particulier',L=CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(CT==='tous'||(CT==='part')===estP(c))&&(!q||[c.nom,c.contact,c.courriel,c.neq,c.groupe,c.telephone].some(v=>(v||'').toLowerCase().includes(q))));
   const nb=k=>CLI.filter(c=>(c.statut||'actif')===k&&(CT==='tous'||(CT==='part')===estP(c))).length,nt=k=>CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(k==='tous'||(k==='part')===estP(c))).length;
-  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><div class="row" style="align-items:flex-end"><label class="f" style="width:300px"><b>Rechercher</b><input id="cQ" value="${esc(CQ)}" placeholder="Nom, NEQ, courriel, groupe…"></label>
-    <div class="row" style="gap:6px">${[['tous','Tous les types'],['ent','Entreprises'],['part','Particuliers']].map(([k,l])=>`<button class="sm${CT===k?' pri':''}" data-ct="${k}">${l} (${nt(k)})</button>`).join('')}<span style="width:1px;background:var(--line);margin:0 4px"></span>${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous']].map(([k,l])=>`<button class="sm${CS===k?' pri':''}" data-cs="${k}">${l}${k!=='tous'?` (${nb(k)})`:''}</button>`).join('')}</div></div>
-    <span class="row" style="gap:8px"><button id="cImp" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">⇪ Importer des clients</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
-    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
-    ${L.map(c=>{const ck=CHK.filter(([k])=>chkAuto(c,k)||c.checklist?.[k]).length,unread=MSG.filter(m=>m.client_id===c.id&&m.auteur==='client'&&!m.lu).length,ct=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
-      const mq=manquants(c);return `<tr><td><strong>${esc(c.nom)}</strong>${mq.m.length||mq.fmt.length?` <span class="pill r" title="${esc([...mq.m.map(x=>CHAMPS[x]),...mq.fmt.map(([x,w])=>CHAMPS[x]+' ('+w+')')].join(', '))}">Fiche incomplète</span>`:''}${c.groupe?`<br><small class="sub">Groupe : ${esc(c.groupe)}</small>`:''}${c.contact?`<br><small class="sub">${esc(c.contact)}</small>`:''}</td><td>${c.type==='particulier'?'Particulier':esc(c.forme||'Entreprise')}<br><span class="pill ${STC[c.statut||'actif']}">${esc(c.statut||'actif')}</span></td>
+  const ong=(k,l)=>`<button data-ct="${k}" style="border:0;background:none;padding:8px 2px;margin-right:18px;font-weight:700;font-size:16px;cursor:pointer;color:${CT===k?'var(--ink,#14213d)':'var(--mute,#6b7a90)'};border-bottom:3px solid ${CT===k?'var(--gold,#c99d45)':'transparent'}">${l} <span style="font-weight:500;color:var(--mute,#6b7a90)">${nt(k)}</span></button>`;
+  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><button class="pri" id="cNew">+ Nouveau client</button></div>
+    <div class="row" style="gap:8px;align-items:center"><input id="cQ" value="${esc(CQ)}" placeholder="Rechercher : nom, courriel, téléphone, groupe…" style="flex:1;max-width:420px">
+      <select id="cS" title="Statut" style="width:auto">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous les statuts']].map(([k,l])=>`<option value="${k}"${CS===k?' selected':''}>${l}${k!=='tous'?` (${nb(k)})`:''}</option>`).join('')}</select></div>
+    <style>.tpart th:nth-child(2),.tpart td:nth-child(2),.tpart th:nth-child(4),.tpart td:nth-child(4),.tpart th:nth-child(5),.tpart td:nth-child(5){display:none}</style><div class="scroll" style="margin-top:12px"><table class="${CT==='part'?'tpart':''}"><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
+    ${L.slice(0,CN).map(c=>{const ck=CHK.filter(([k])=>chkAuto(c,k)||c.checklist?.[k]).length,unread=MSG.filter(m=>m.client_id===c.id&&m.auteur==='client'&&!m.lu).length,ct=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+      const mq=manquants(c);return `<tr><td><strong>${esc(c.nom)}</strong>${mq.m.length||mq.fmt.length?` <span class="pill r" title="${esc([...mq.m.map(x=>CHAMPS[x]),...mq.fmt.map(([x,w])=>CHAMPS[x]+' ('+w+')')].join(', '))}">Fiche incomplète</span>`:''}${c.groupe?`<br><small class="sub">Groupe : ${esc(c.groupe)}</small>`:''}${c.contact&&c.contact!==c.nom?`<br><small class="sub">${esc(c.contact)}</small>`:''}</td><td>${c.type==='particulier'?'Particulier':esc(c.forme||'Entreprise')}<br><span class="pill ${STC[c.statut||'actif']}">${esc(c.statut||'actif')}</span></td>
       <td>${esc(c.courriel||'—')}${c.telephone?`<br><small>${esc(c.telephone)}</small>`:''}</td><td>${c.type==='particulier'?'—':esc(c.fin_exercice)}</td>
       <td>${[c.tps_tvq!==false&&c.type!=='particulier'?`TPS/TVQ ${esc(c.frequence)}`:'',c.employeur?'Employeur (paie, DAS)':''].filter(Boolean).join('<br>')||'—'}</td>
-      <td><small title="${esc(CHK.map(([k,t])=>(chkAuto(c,k)||c.checklist?.[k]?'✓ ':'☐ ')+t).join('\n'))}" style="cursor:help;border-bottom:1px dotted currentColor">Ouverture : ${ck}/${CHK.length}</small><br>${ct?`<span class="pill ${ct.statut==='signé'?'ok':'g'}">Contrat ${esc(ct.statut)}</span>`:'<span class="pill r">Pas de contrat</span>'}${unread?` <span class="pill r">${unread} message(s)</span>`:''}</td>
-      <td><button class="sm" data-edit="${c.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun client.</td></tr>'}</tbody></table></div></div>`}
+      <td><small title="${esc(CHK.map(([k,t])=>(chkAuto(c,k)||c.checklist?.[k]?'✓ ':'☐ ')+t).join('\n'))}" style="cursor:help;border-bottom:1px dotted currentColor">Ouverture : ${ck}/${CHK.length}</small><br>${ct?`<span class="pill ${ct.statut==='signé'?'ok':'g'}">Contrat ${esc(ct.statut)}</span>`:(c.type==='particulier'?'':'<span class="pill r">Pas de contrat</span>')}${unread?` <span class="pill r">${unread} message(s)</span>`:''}</td>
+      <td><button class="sm" data-edit="${c.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun client.</td></tr>'}</tbody></table></div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><span>${L.length>CN?`<button class="sm" id="cPlus">Afficher plus (${L.length-CN} autres)</button>`:''}</span><a href="#" id="cImp" class="sub" style="font-size:13px" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">Importer des clients…</a></div></div>`}
 
 /* -- courriel : demande d'autorisation comme représentant (ARC) -- */
 function repTexte(c){const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
@@ -630,7 +632,12 @@ function facForm(cid){const c=CLI.find(x=>x.id===cid);return `<div class="card" 
   <label class="opt"><input type="checkbox" id="fnT" checked> <span>Taxable (TPS et TVQ)</span></label><label class="opt"><input type="checkbox" id="fnSend" checked> <span>Envoyer la facture au client par courriel (PDF et modes de paiement)</span></label><label class="f"><b>Note sur la facture (facultatif)</b><input id="fnN"></label>
   <div class="row" style="margin-top:10px"><button class="pri" id="fnGo">Créer la facture</button><button class="sm" id="fnX">Annuler</button><span class="msg" id="fnMsg"></span></div>
   ${c&&c.statut!=='actif'?'':`<p class="sub" style="font-size:13px">Une facture prélevée par DPA en dehors du montant mensuel exige un avis écrit de 10 jours au client : la facture déposée dans son portail tient lieu d’avis si elle est créée au moins 10 jours avant le prélèvement.</p>`}</div>`}
-const fnRow=()=>`<div class="row fnr" style="gap:8px;margin-top:6px"><input data-fl="d" placeholder="Description" style="flex:1"><input data-fl="m" placeholder="Montant" inputmode="decimal" style="width:120px"></div>`;
+/* Services préétablis (Facturation › Paramètres) : description et prix habituels, choisis en un clic dans « Nouvelle facture » */
+const SVC_DEF=[['Déclaration de revenus T1/TP1 — particulier',''],['Déclarations de revenus T1/TP1 — couple',''],['Déclaration de travailleur autonome (T2125 / TP-80)',''],['Déclaration de revenus de location (T776 / TP-128)',''],
+  ['Incorporation complète — Québec (Registraire des entreprises)',''],['Incorporation complète — fédérale (Corporations Canada)',''],['États financiers et déclarations de société (T2 / CO-17)',''],
+  ['Tenue de livres — mensuelle',''],['Déclarations TPS/TVQ',''],['Traitement de la paie — mensuel',''],['Relevés T4 / RL-1 de fin d’année',''],['Consultation fiscale (taux horaire)','']].map(([d,m])=>({d,m}));
+const catalogue=()=>Array.isArray(PAR.services)?PAR.services:SVC_DEF;
+const fnRow=()=>`<div class="row fnr" style="gap:8px;margin-top:6px"><select data-fl="s" style="width:230px" title="Service préétabli : remplit la description et le prix"><option value="">Service…</option>${catalogue().map((x,i)=>`<option value="${i}">${esc(x.d)}${x.m?' — '+fmt(+x.m):''}</option>`).join('')}</select><input data-fl="d" placeholder="Description" style="flex:1"><input data-fl="m" placeholder="Montant" inputmode="decimal" style="width:120px"></div>`;
 
 /* -- comptes clients -- */
 function vCC(){const L=CLI.map(c=>{const fs=FAC.filter(f=>f.client_id===c.id&&f.statut!=='annulée'),imp=fs.filter(f=>['rejetée','à payer'].includes(f.statut)),enc=fs.filter(f=>['à prélever','transmise'].includes(f.statut));
@@ -670,9 +677,10 @@ function dlgEnvoiFacture(f){return new Promise(fin=>{const c=CLI.find(x=>x.id===
       await envoyerFacture(f,to,$('feS').value.trim(),$('feT').value);d.close();fin(true)}
     catch(err){$('feM').textContent='Envoi impossible : '+(err.message||err);$('feGo').disabled=false}};
   d.showModal()})}
-document.addEventListener('change',e=>{if(e.target.id==='fnC'){document.querySelectorAll('.fnNv').forEach(x=>x.hidden=e.target.value!=='__nouveau');if(e.target.value==='__nouveau'){$('fnM').value='autre'}}});
+document.addEventListener('change',e=>{if(e.target.dataset?.fl==='s'){const x=catalogue()[+e.target.value],r=e.target.closest('.fnr');if(x&&r){r.querySelector('[data-fl=d]').value=x.d;if(x.m)r.querySelector('[data-fl=m]').value=String(x.m).replace('.',',')}return}if(e.target.id==='fnC'){document.querySelectorAll('.fnNv').forEach(x=>x.hidden=e.target.value!=='__nouveau');if(e.target.value==='__nouveau'){$('fnM').value='autre'}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button[data-fsend]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.fsend),c=CLI.find(x=>x.id===f?.client_id)||{};
   if(f)dlgEnvoiFacture(f)});
+const catRow=x=>`<div class="row catr" style="gap:8px;margin-top:6px"><input data-cat="d" value="${esc(x?.d||'')}" placeholder="Description sur la facture" style="flex:1"><input data-cat="m" value="${esc(x?.m?String(x.m).replace('.',','):'')}" placeholder="Prix (avant taxes)" inputmode="decimal" style="width:150px"><button class="sm" data-catdel title="Retirer">✕</button></div>`;
 function vPar(){const p=PAR,i=(k,l,ph='',hint='')=>`<label class="f"><b>${l}</b><input data-par="${k}" value="${esc(p[k]||'')}">${hint?`<small class="sub">${hint}</small>`:''}</label>`;
   const e=emetteur();$('fvBody').innerHTML=`<h3 style="margin-top:0">Cabinet (sur les factures)</h3><p class="sub" style="font-size:14px">${esc(e.nom)} · ${esc(e.adresse)}, ${esc(e.ville)} · TPS ${esc(e.tps||'—')} · TVQ ${esc(e.tvq||'—')} · ${esc(e.courriel||'—')}<br>Ces renseignements se modifient dans <a href="intranet.html#parametres">Intranet › Paramètres du cabinet</a> (administrateurs).</p><div class="grid">${i('jour','Jour de prélèvement par défaut','1','Entre 1 et 28')}</div>
     <h3>Desjardins — retrait direct (débits préautorisés)</h3><p class="sub" style="font-size:14px">Ces renseignements vous sont remis par votre caisse lors de l’adhésion au service de retrait direct dans AccèsD Affaires.</p>
@@ -681,6 +689,8 @@ function vPar(){const p=PAR,i=(k,l,ph='',hint='')=>`<label class="f"><b>${l}</b>
     <div class="grid">${i('interac','Courriel pour les virements Interac','paiement@boujradcpa.com','Adresse inscrite au dépôt automatique de votre banque')}${i('interacNote','Précision Interac (facultatif)','Dépôt automatique : aucune question de sécurité')}
     <label class="f"><b>Paiement par carte de crédit</b><select data-par="carte"><option value="non"${p.carte!=='oui'?' selected':''}>Non offert pour l’instant</option><option value="oui"${p.carte==='oui'?' selected':''}>Offert (Stripe configuré)</option></select><small class="sub">Exige un compte Stripe : voir les instructions dans la conversation.</small></label></div>
     <div class="row" style="margin-top:12px"><button class="pri" id="parSave">Enregistrer</button><span class="msg" id="parM"></span></div>
+    <h3>Services préétablis</h3><p class="sub" style="font-size:14px">Vos services et leurs prix habituels. Dans « Nouvelle facture », choisissez le service : la description et le montant se remplissent (modifiables). Laissez le montant vide s’il varie.</p>
+    <div id="catL">${catalogue().map(x=>catRow(x)).join('')}</div><div class="row" style="gap:8px;margin-top:6px"><button class="sm" id="catAdd">+ Service</button><button class="pri" id="catSave">Enregistrer les services</button><span class="msg" id="catM"></span></div>
     <h3>Représentant auprès des gouvernements</h3><p class="sub" style="font-size:14px">Ces identifiants s’affichent à vos clients <strong>connectés</strong> dans le portail (carte « Nous autoriser comme représentant »), jamais sur le site public.</p>
     <div class="grid">${[['ne','Numéro d’entreprise du cabinet (ARC)','123456789'],['idgroupe','ID Groupe (ARC, facultatif)','G12345'],['idrep','ID Rep (ARC, facultatif)','A1B2C3D'],['rq','No de représentant professionnel (Revenu Québec, interne)','']].map(([k,l,ph])=>`<label class="f"><b>${l}</b><input data-rep="${k}" value="${esc(REPR[k]||'')}"></label>`).join('')}
     <label class="f"><b>Identifiant montré aux clients</b><select data-rep="affiche">${[['ne','Numéro d’entreprise'],['idgroupe','ID Groupe'],['idrep','ID Rep']].map(([k,l])=>`<option value="${k}"${(REPR.affiche||'ne')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
@@ -735,6 +745,10 @@ document.addEventListener('click',async e=>{const a=e.target.closest('a[data-acs
     if(error){$('fnMsg').textContent=error.message;b.disabled=false;return}const envoyer=$('fnSend')?.checked&&m==='autre';await load();
     if(envoyer){const f=FAC.filter(x=>x.client_id===cid).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))[0];if(f)dlgEnvoiFacture(f)}else notify('Facture créée');return}
   if(b.id==='repSave'){const v={};document.querySelectorAll('[data-rep]').forEach(i=>v[i.dataset.rep]=i.value.trim());const{error}=await sb.from('cc_parametres').upsert({cle:'representant',valeur:v,updated_at:new Date().toISOString()});$('repM').textContent=error?error.message:'Enregistré : vos clients le voient dans leur portail.';if(!error)REPR=v;return}
+  if(b.id==='catAdd'){$('catL').insertAdjacentHTML('beforeend',catRow());return}
+  if(b.dataset.catdel!==undefined){b.closest('.catr').remove();return}
+  if(b.id==='catSave'){const L=[...document.querySelectorAll('.catr')].map(r=>({d:r.querySelector('[data-cat=d]').value.trim(),m:F().r2(+r.querySelector('[data-cat=m]').value.replace(/\s/g,'').replace(',','.'))||''})).filter(x=>x.d);
+    const v={...PAR,services:L};const{error}=await sb.from('cc_parametres').upsert({cle:'facturation',valeur:v,updated_at:new Date().toISOString()});$('catM').textContent=error?error.message:'Enregistré.';if(!error){PAR=v;notify('Services préétablis enregistrés')}return}
   if(b.id==='parSave'){const v={...PAR};document.querySelectorAll('[data-par]').forEach(i=>v[i.dataset.par]=i.value.trim());
     if(v.organisme&&!/^\d{10}$/.test(v.organisme)){$('parM').textContent='Le numéro d’organisme doit avoir 10 chiffres.';return}
     const{error}=await sb.from('cc_parametres').upsert({cle:'facturation',valeur:v,updated_at:new Date().toISOString()});$('parM').textContent=error?error.message:'Enregistré.';if(!error){PAR=v;notify('Paramètres de facturation enregistrés')}return}
@@ -875,13 +889,15 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 
 /* ---------- événements : dossiers, contrats, tâches, échéancier ---------- */
 const who=()=>$('whoE')?.textContent||'';
-document.addEventListener('input',e=>{if(e.target.id==='cQ'){CQ=e.target.value;const p=e.target.selectionStart;rCli();const q=$('cQ');q.focus();q.setSelectionRange(p,p)}});
+document.addEventListener('change',e=>{if(e.target.id==='cS'){CS=e.target.value;CN=100;rCli()}});
+document.addEventListener('input',e=>{if(e.target.id==='cQ'){CQ=e.target.value;CN=100;const p=e.target.selectionStart;rCli();const q=$('cQ');q.focus();q.setSelectionRange(p,p)}});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='cTy'){$('cEntBloc').hidden=t.value==='particulier';if(t.value==='particulier')$('cFo').value='Particulier'}
   if(t.id==='cTx'){$('cTxBloc').hidden=$('cTxBloc2').hidden=!t.checked}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(b.id==='cNew'){EDIT={};FT='fiche';CED=null;rCli();window.scrollTo(0,0);return}
   if(ds.cs){CS=ds.cs;rCli();return}
-  if(ds.ct){CT=ds.ct;rCli();return}
+  if(ds.ct){CT=ds.ct;CN=100;rCli();return}
+  if(b.id==='cPlus'){CN+=200;rCli();return}
   if(ds.ft){FT=ds.ft;CED=null;rFiche();return}
   if(b.id==='cNeqGo'){neqRemplir();return}
   if(b.id==='cPAdd'){$('cPers').insertAdjacentHTML('beforeend',pRow());return}
@@ -1082,5 +1098,5 @@ async function impOuvrir(){let d=$('impDlg');if(!d){d=document.createElement('di
         const{data,error}=await sb.from('cc_clients').insert(lot).select('id');if(error)throw error;n+=(data||lot).length;$('impM').textContent=`${n} / ${choix.length} fiches créées…`}
       d.close();notify(`${n} fiche${n>1?'s':''} de client${n>1?'s':''} importée${n>1?'s':''}`);await load();render()}
     catch(err){$('impM').textContent=`Arrêt après ${n} fiche(s) : ${err.message||err}. Relancez l’import : les fiches déjà créées seront reconnues.`;$('impGo').disabled=false;await load()}}}
-document.addEventListener('click',e=>{if(e.target.closest('#cImp'))impOuvrir()});
+document.addEventListener('click',e=>{if(e.target.closest('#cImp')){e.preventDefault();impOuvrir()}});
 })();
