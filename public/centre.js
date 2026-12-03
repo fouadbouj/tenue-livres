@@ -46,7 +46,7 @@ function rCli(){if(EDIT)return rFiche();
   const nb=k=>CLI.filter(c=>(c.statut||'actif')===k).length;
   $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><div class="row" style="align-items:flex-end"><label class="f" style="width:300px"><b>Rechercher</b><input id="cQ" value="${esc(CQ)}" placeholder="Nom, NEQ, courriel, groupe…"></label>
     <div class="row" style="gap:6px">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous']].map(([k,l])=>`<button class="sm${CS===k?' pri':''}" data-cs="${k}">${l}${k!=='tous'?` (${nb(k)})`:''}</button>`).join('')}</div></div>
-    <button class="pri" id="cNew">+ Nouveau client</button></div>
+    <span class="row" style="gap:8px"><button id="cImp" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">⇪ Importer des clients</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
     <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
     ${L.map(c=>{const ck=CHK.filter(([k])=>chkAuto(c,k)||c.checklist?.[k]).length,unread=MSG.filter(m=>m.client_id===c.id&&m.auteur==='client'&&!m.lu).length,ct=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
       const mq=manquants(c);return `<tr><td><strong>${esc(c.nom)}</strong>${mq.m.length||mq.fmt.length?` <span class="pill r" title="${esc([...mq.m.map(x=>CHAMPS[x]),...mq.fmt.map(([x,w])=>CHAMPS[x]+' ('+w+')')].join(', '))}">Fiche incomplète</span>`:''}${c.groupe?`<br><small class="sub">Groupe : ${esc(c.groupe)}</small>`:''}${c.contact?`<br><small class="sub">${esc(c.contact)}</small>`:''}</td><td>${c.type==='particulier'?'Particulier':esc(c.forme||'Entreprise')}<br><span class="pill ${STC[c.statut||'actif']}">${esc(c.statut||'actif')}</span></td>
@@ -1008,4 +1008,56 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pcmo
     const{error}=await sb.from('pc_messages').update({traite_le:new Date().toISOString(),traite_par:who()}).eq('id',m.id);if(error)throw error;
     notify(b.dataset.pcmcli?'Fiche créée et reliée à son compte du portail':'Marqué traité');if(b.dataset.pcmcli){EDIT={id:CLI[CLI.length-1].id};FT='fiche';await reopen()}else{await load();render()}}
   catch(err){notify('Impossible : '+(err.message||err),1);b.disabled=false}});
+/* ---------- import de clients (export TaxCycle « Coordonnées », ou tout Excel/CSV avec Nom, Prénom, Courriel…) ----------
+   Crée des fiches de particuliers. Ignore les personnes à charge, le NAS et tout numéro d'identification (jamais lus).
+   Une seule fiche par personne (nom + date de naissance, sinon nom + courriel); ce qui existe déjà au dossier n'est pas touché. */
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const chargerXLSX=()=>window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,ko)=>{const t=document.createElement('script');t.src=XLSX_URL;t.onload=()=>ok(window.XLSX);t.onerror=()=>ko(new Error('lecteur Excel introuvable (connexion Internet?)'));document.head.appendChild(t)});
+const sansAcc=x=>String(x??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9@.]+/g,' ').trim();
+const casse=x=>{x=String(x??'').trim().replace(/\s+/g,' ');return x&&x===x.toUpperCase()&&/[A-Z]/.test(x)?x.toLowerCase().replace(/(^|[\s\-'’])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()):x};
+const IMPCOL={nom:['last name','nom de famille','nom'],prenom:['first name','prenom'],courriel:['email address','email','courriel','adresse courriel'],mobile:['mobile','cellulaire','cell'],tel:['home','telephone','tel','phone'],
+  app:['apartment','app','appartement','suite','bureau'],rue:['street','adresse','rue'],ville:['city','ville'],cp:['postal code','code postal'],prov:['province'],naiss:['birth date','date de naissance','naissance'],
+  langue:['preferred language','langue','language'],menage:['household','menage'],role:['taxpayer type','taxpayer','type de contribuable'],cjp:['spouse first name'],cjn:['spouse last name']};
+function impLignes(rows){const H=Object.keys(rows[0]||{}),col=k=>H.find(h=>IMPCOL[k].includes(sansAcc(h)));const C=Object.fromEntries(Object.keys(IMPCOL).map(k=>[k,col(k)]));
+  if(!C.nom&&!C.prenom)throw new Error('colonnes « Nom » et « Prénom » introuvables');
+  const v=(r,k)=>C[k]?r[C[k]]:'',iso=d=>d instanceof Date&&!isNaN(d)?new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10):/^\d{4}-\d{2}-\d{2}/.test(String(d||''))?String(d).slice(0,10):'';
+  const vus=new Map(),out=[];let charge=0;
+  for(const r of rows){const role=sansAcc(v(r,'role'));if(/dependant|charge/.test(role)){charge++;continue}
+    const prenom=casse(v(r,'prenom')),nomF=casse(v(r,'nom')),nom=[prenom,nomF].filter(Boolean).join(' ');if(!nom)continue;
+    const courriel=String(v(r,'courriel')||'').trim().toLowerCase(),naiss=iso(v(r,'naiss')),cle=sansAcc(nom)+'|'+(naiss||courriel);
+    if(vus.has(cle))continue;vus.set(cle,1);
+    const cp=String(v(r,'cp')||'').toUpperCase().replace(/\s+/g,''),prov=sansAcc(v(r,'prov')),app=String(v(r,'app')||'').trim(),rue=casse(v(r,'rue'));
+    const cj=[casse(v(r,'cjp')),casse(v(r,'cjn'))].filter(Boolean).join(' ');
+    out.push({nom,contact:nom,courriel:/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(courriel)?courriel:null,telephone:String(v(r,'mobile')||v(r,'tel')||'').trim()||null,
+      adresse:rue?(app?`${app}-${rue}`:rue):null,ville:casse(v(r,'ville'))||null,code_postal:/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(cp)?cp.slice(0,3)+' '+cp.slice(3):(cp||null),
+      province:/quebec|^qc$/.test(prov)?'QC':/ontario|^on$/.test(prov)?'ON':prov?String(v(r,'prov')).slice(0,20):'QC',langue:/^(en|english|anglais)/.test(sansAcc(v(r,'langue')))?'en':'fr',
+      groupe:cj?casse(v(r,'menage'))||null:null,_naiss:naiss,_conjoint:cj})}
+  return{L:out,charge}}
+async function impOuvrir(){let d=$('impDlg');if(!d){d=document.createElement('dialog');d.id='impDlg';d.style.cssText='max-width:980px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 6px">Importer des clients</h2><p class="sub" style="margin:0 0 10px;font-size:14px">Dans TaxCycle : Gestionnaire de clients › menu Exporter › <b>Exporter les coordonnées vers un classeur Excel</b>. Un fichier Excel ou CSV avec les colonnes Nom, Prénom et Courriel fonctionne aussi.<br>Les personnes à charge et le NAS sont ignorés : le NAS n’est jamais lu ni enregistré.</p>
+    <label class="f"><b>Fichier (.xlsx, .xls, .csv)</b><input type="file" id="impF" accept=".xlsx,.xls,.csv"></label><div id="impR" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="pri" id="impGo" disabled>Créer les fiches</button><button id="impX">Fermer</button><span class="msg" id="impM"></span></div>`;
+  d.showModal();$('impX').onclick=()=>d.close();let L=[];
+  $('impF').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('impR').innerHTML='<p class="sub">Lecture…</p>';$('impGo').disabled=true;
+    try{const X=await chargerXLSX(),wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:true}),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+      const r=impLignes(rows);L=r.L;
+      const exM=new Set(CLI.map(c=>(c.courriel||'').toLowerCase()).filter(Boolean)),exN=new Set(CLI.map(c=>sansAcc(c.nom)));
+      L.forEach(x=>{x._existe=exN.has(sansAcc(x.nom))||(x.courriel&&exM.has(x.courriel)&&CLI.some(c=>(c.courriel||'').toLowerCase()===x.courriel&&sansAcc(c.nom)===sansAcc(x.nom)))});
+      const neufs=L.filter(x=>!x._existe),sansM=neufs.filter(x=>!x.courriel).length,partages=neufs.filter(x=>x.courriel&&neufs.filter(y=>y.courriel===x.courriel).length>1).length;
+      $('impR').innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><span class="pill ok">${neufs.length} fiche${neufs.length>1?'s':''} à créer</span><span class="pill">${L.length-neufs.length} déjà au dossier (non modifiées)</span><span class="pill">${r.charge} personne${r.charge>1?'s':''} à charge ignorée${r.charge>1?'s':''}</span>${sansM?`<span class="pill g">${sansM} sans courriel</span>`:''}${partages?`<span class="pill g">${partages} partagent leur courriel avec leur conjoint</span>`:''}</div>
+        <div style="max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="font-size:13px"><thead><tr><th><input type="checkbox" id="impTout" checked></th><th>Nom</th><th>Courriel</th><th>Téléphone</th><th>Adresse</th><th>Conjoint</th></tr></thead><tbody>
+        ${L.map((x,i)=>`<tr${x._existe?' style="opacity:.5"':''}><td><input type="checkbox" data-imp="${i}" ${x._existe?'disabled':'checked'}></td><td>${esc(x.nom)}${x._existe?' <small class="sub">(déjà au dossier)</small>':''}</td><td>${esc(x.courriel||'—')}</td><td>${esc(x.telephone||'')}</td><td>${esc([x.adresse,x.ville,x.code_postal].filter(Boolean).join(', '))}</td><td>${esc(x._conjoint||'')}</td></tr>`).join('')}</tbody></table></div>
+        <p class="sub" style="font-size:13px;margin:6px 0 0">Chaque personne a sa propre fiche de particulier; un couple partage le même groupe (ménage). Avec le même courriel que sa fiche, le client sera relié tout seul quand il créera son accès au portail.</p>`;
+      $('impTout').onchange=ev=>d.querySelectorAll('[data-imp]:not(:disabled)').forEach(c=>c.checked=ev.target.checked);
+      $('impGo').disabled=!neufs.length;$('impM').textContent=''}
+    catch(err){$('impR').innerHTML=`<p class="msg err">Lecture impossible : ${esc(err.message||String(err))}</p>`}};
+  $('impGo').onclick=async()=>{const choix=[...d.querySelectorAll('[data-imp]:checked:not(:disabled)')].map(c=>L[+c.dataset.imp]);if(!choix.length){$('impM').textContent='Aucune fiche cochée.';return}
+    if(!confirm(`Créer ${choix.length} fiche${choix.length>1?'s':''} de particulier${choix.length>1?'s':''}?`))return;$('impGo').disabled=true;
+    const auj=new Date().toLocaleDateString('fr-CA');let n=0;
+    try{for(let i=0;i<choix.length;i+=100){const lot=choix.slice(i,i+100).map(x=>({nom:x.nom,contact:x.contact,courriel:x.courriel,telephone:x.telephone,adresse:x.adresse,ville:x.ville,province:x.province,code_postal:x.code_postal,langue:x.langue,groupe:x.groupe,
+          type:'particulier',statut:'actif',actif:false,tps_tvq:false,ouverture:auj,notes:`Importé de TaxCycle le ${auj}.${x._naiss?' Date de naissance : '+x._naiss+'.':''}${x._conjoint?' Conjoint : '+x._conjoint+'.':''}`}));
+        const{data,error}=await sb.from('cc_clients').insert(lot).select('id');if(error)throw error;n+=(data||lot).length;$('impM').textContent=`${n} / ${choix.length} fiches créées…`}
+      d.close();notify(`${n} fiche${n>1?'s':''} de client${n>1?'s':''} importée${n>1?'s':''}`);await load();render()}
+    catch(err){$('impM').textContent=`Arrêt après ${n} fiche(s) : ${err.message||err}. Relancez l’import : les fiches déjà créées seront reconnues.`;$('impGo').disabled=false;await load()}}}
+document.addEventListener('click',e=>{if(e.target.closest('#cImp'))impOuvrir()});
 })();
