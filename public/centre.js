@@ -38,14 +38,14 @@ function rDem(){const nm=id=>CLI.find(c=>c.id===id)?.nom||'?';
 const FORMES=['Société par actions','Entreprise individuelle','Société de personnes','OBNL','Fiducie','Particulier'];
 const CHK=[['contrat','Contrat de services signé',1],['identite','Identité du client vérifiée (pièce d’identité)'],['conflits','Vérification des conflits d’intérêts'],['procRQ','Procuration Revenu Québec (représentant professionnel)'],['procARC','Autorisation ARC (Représenter un client)'],['portail','Accès au portail client créé',1],['intranet','Dossier comptable ouvert dans l’intranet'],['anterieurs','Documents des années antérieures reçus (états financiers, déclarations, avis de cotisation)']];
 const STC={prospect:'g',actif:'ok',inactif:''};
-let FT='fiche',CQ='',CS='actif',CTR=[],TCH=[],NOT=[],ECH=[],CED=null;
+let FT='fiche',CQ='',CS='actif',CT='tous',CTR=[],TCH=[],NOT=[],ECH=[],CED=null;
 const societe=c=>c.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(c.forme||'');
 const chkAuto=(c,k)=>k==='contrat'?CTR.some(x=>x.client_id===c.id&&x.statut==='signé'):k==='portail'?ACC.some(a=>a.client_id===c.id&&a.user_id):false;
 function rCli(){if(EDIT)return rFiche();
-  const q=CQ.toLowerCase(),L=CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(!q||[c.nom,c.contact,c.courriel,c.neq,c.groupe,c.telephone].some(v=>(v||'').toLowerCase().includes(q))));
-  const nb=k=>CLI.filter(c=>(c.statut||'actif')===k).length;
+  const q=CQ.toLowerCase(),estP=c=>c.type==='particulier',L=CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(CT==='tous'||(CT==='part')===estP(c))&&(!q||[c.nom,c.contact,c.courriel,c.neq,c.groupe,c.telephone].some(v=>(v||'').toLowerCase().includes(q))));
+  const nb=k=>CLI.filter(c=>(c.statut||'actif')===k&&(CT==='tous'||(CT==='part')===estP(c))).length,nt=k=>CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(k==='tous'||(k==='part')===estP(c))).length;
   $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><div class="row" style="align-items:flex-end"><label class="f" style="width:300px"><b>Rechercher</b><input id="cQ" value="${esc(CQ)}" placeholder="Nom, NEQ, courriel, groupe…"></label>
-    <div class="row" style="gap:6px">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous']].map(([k,l])=>`<button class="sm${CS===k?' pri':''}" data-cs="${k}">${l}${k!=='tous'?` (${nb(k)})`:''}</button>`).join('')}</div></div>
+    <div class="row" style="gap:6px">${[['tous','Tous les types'],['ent','Entreprises'],['part','Particuliers']].map(([k,l])=>`<button class="sm${CT===k?' pri':''}" data-ct="${k}">${l} (${nt(k)})</button>`).join('')}<span style="width:1px;background:var(--line);margin:0 4px"></span>${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous']].map(([k,l])=>`<button class="sm${CS===k?' pri':''}" data-cs="${k}">${l}${k!=='tous'?` (${nb(k)})`:''}</button>`).join('')}</div></div>
     <span class="row" style="gap:8px"><button id="cImp" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">⇪ Importer des clients</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
     <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
     ${L.map(c=>{const ck=CHK.filter(([k])=>chkAuto(c,k)||c.checklist?.[k]).length,unread=MSG.filter(m=>m.client_id===c.id&&m.auteur==='client'&&!m.lu).length,ct=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
@@ -861,6 +861,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='cTy'){$('cEnt
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(b.id==='cNew'){EDIT={};FT='fiche';CED=null;rCli();window.scrollTo(0,0);return}
   if(ds.cs){CS=ds.cs;rCli();return}
+  if(ds.ct){CT=ds.ct;rCli();return}
   if(ds.ft){FT=ds.ft;CED=null;rFiche();return}
   if(b.id==='cNeqGo'){neqRemplir();return}
   if(b.id==='cPAdd'){$('cPers').insertAdjacentHTML('beforeend',pRow());return}
