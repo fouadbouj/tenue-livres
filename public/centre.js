@@ -214,7 +214,13 @@ function fFiche(){const c={type:'entreprise',statut:'actif',forme:'Société par
       <label class="opt"><input type="checkbox" id="cTx"${c.tps_tvq!==false?' checked':''}> <span>Inscrit à la TPS/TVQ</span></label>
       <div class="grid" id="cTxBloc"${c.tps_tvq===false?' hidden':''}>${sel('cF','Fréquence de déclaration TPS/TVQ','frequence',['mensuelle','trimestrielle','annuelle'])}<label class="f"><b>Demander les documents à partir du</b><input id="cD" type="date" value="${v('depuis')}"></label></div>
       <div id="cTxBloc2"${c.tps_tvq===false?' hidden':''}><label class="f" style="margin-top:10px"><b>Documents demandés (texte du courriel de rappel)</b><textarea id="cT">${v('documents')}</textarea></label>
-      <label class="opt"><input type="checkbox" id="cA"${c.actif?' checked':''}> <span>Envoyer automatiquement les demandes de documents et les rappels</span></label></div></div>
+      <label class="opt"><input type="checkbox" id="cA"${c.actif?' checked':''}> <span>Envoyer automatiquement les demandes de documents et les rappels</span></label></div>
+      <h3 style="margin-top:16px">Registraire des entreprises — mise à jour annuelle</h3>
+      <div class="grid"><label class="f"><b>Production de la mise à jour annuelle</b><select id="cRgM"><option value="jumelee"${(c.registre?.mode||'jumelee')==='jumelee'?' selected':''}>Jumelée à la déclaration de revenus (CO-17 ligne 39 / TP-1 ligne 436)</option><option value="separee"${c.registre?.mode==='separee'?' selected':''}>Non jumelée (produite dans Mon bureau du Registraire)</option></select></label>
+        <label class="f"><b>Identifiant clicSÉQUR (Entreprises ou Express)</b><input id="cRgId" value="${esc(c.registre?.id||'')}" autocomplete="off" placeholder="Identifiant seulement"><small class="sub">Jamais de mot de passe ici.</small></label>
+        <label class="f"><b>Date limite de cette année (facultatif)</b><input id="cRgE" type="date" value="${esc(c.registre?.ech||'')}"><small class="sub">Celle de l’état des renseignements, si elle diffère du calcul.</small></label>
+        <label class="f"><b>Dernière mise à jour annuelle produite le</b><input id="cRgF" type="date" value="${esc(c.registre?.fait||'')}"></label></div>
+      ${c.id?(()=>{const y=new Date().getFullYear(),o=obligations(c,y-1,y+1).filter(o=>o.type==='REQ'&&!etatOb(o).ok).sort((a,b)=>a.date.localeCompare(b.date))[0];return o?`<p class="info" style="margin:6px 0 0">Prochaine mise à jour annuelle : <strong>${dl(o.date)}</strong> — ${esc(o.info)}</p>`:''})():''}</div>
     <h3>Ouverture du dossier</h3><div style="display:grid;gap:4px">${CHK.map(([k,l,auto])=>{const ok=auto?chkAuto(c,k):!!c.checklist?.[k];return `<label class="opt"><input type="checkbox" data-chk="${k}"${ok?' checked':''}${auto?' disabled':''}> <span>${l}${auto?' <small class="sub">(automatique)</small>':c.checklist?.[k]?` <small class="sub">(${dl(c.checklist[k])})</small>`:''}</span></label>`}).join('')}</div>
     <label class="f" style="margin-top:12px"><b>Description de l’entreprise</b><small class="sub" style="font-weight:400">Activités, clientèle, employés, véhicules, particularités. L’IA s’en sert pour proposer le plan comptable et classer les transactions.</small><textarea id="cDs">${v('description')}</textarea></label>
     <label class="f" style="margin-top:12px"><b>Notes internes</b><textarea id="cNo">${v('notes')}</textarea></label>
@@ -265,11 +271,13 @@ async function saveFiche(){const c=EDIT,g=id=>$(id)?.value.trim()||null,tx=$('cT
     neq:g('cNeq'),no_entreprise:g('cBn'),no_tps:g('cTps'),no_tvq:g('cTvq'),fin_exercice:/^\d\d-\d\d$/.test($('cX')?.value||'')?$('cX').value:'12-31',spcc_dpe:!!$('cDpe')?.checked,employeur:!!$('cEmp')?.checked,tps_tvq:tx,
     frequence:$('cF')?.value||'trimestrielle',depuis:g('cD')||new Date().toLocaleDateString('fr-CA'),documents:g('cT')||c.documents||'Relevés bancaires et de cartes de crédit, factures de ventes et factures d’achats de la période.',actif:tx&&st==='actif'&&!!$('cA')?.checked,
     contacts:[...document.querySelectorAll('.pers')].map(r=>Object.fromEntries([...r.querySelectorAll('[data-p]')].map(i=>[i.dataset.p,i.value.trim()]))).filter(p=>p.nom||p.courriel),checklist:chk,notes:g('cNo'),description:g('cDs'),updated_at:new Date().toISOString()};
+  if($('cRgM'))row.registre={mode:$('cRgM').value,id:g('cRgId')||'',ech:g('cRgE')||'',fait:g('cRgF')||''};
   document.querySelectorAll('#fBody .manq').forEach(x=>{x.classList.remove('manq');x.style.borderColor=''});
   {const{m,fmt}=manquants(row);const all=[...m.map(id=>[id,'obligatoire']),...fmt];if(all.length){all.forEach(([id])=>{const el=$(id);if(el){el.classList.add('manq');el.style.borderColor='#c0392b'}});
     $('cM').innerHTML=`<strong>À compléter avant d’enregistrer :</strong> ${all.map(([id,w])=>`${esc(CHAMPS[id]||id)} (${w})`).join(' · ')}`;$('cM').className='msg err';$(all[0][0])?.focus();$('cSave').disabled=false;return}}
   const sv=x=>c.id?sb.from('cc_clients').update(x).eq('id',c.id).select().single():sb.from('cc_clients').insert(x).select().single();
-  let r=await sv(row);if(r.error&&/description/.test(r.error.message||'')){const{description:_,...rest}=row;r=await sv(rest);if(!r.error)notify('Fiche enregistrée, sauf la description : exécutez d’abord la mise à jour SQL (centre_dossiers.sql).',1)}
+  let r=await sv(row);if(r.error&&/registre/.test(r.error.message||'')){const{registre:_,...rest}=row;r=await sv(rest);if(!r.error)notify('Fiche enregistrée, sauf la mise à jour annuelle du Registraire : exécutez d’abord registre.sql dans Supabase.',1)}
+  if(r.error&&/description/.test(r.error.message||'')){const{description:_,...rest}=row;r=await sv(rest);if(!r.error)notify('Fiche enregistrée, sauf la description : exécutez d’abord la mise à jour SQL (centre_dossiers.sql).',1)}
   if(r.error){$('cM').textContent=r.error.message;$('cM').className='msg err';return}
   await load();EDIT=CLI.find(x=>x.id===r.data.id)||r.data;TAB='cli';if(!c.id&&(row.statut||'actif')!=='prospect')FT='trousse';render();if($('cM')){$('cM').textContent=c.id?'Enregistré.':'Client créé.';$('cM').className='msg ok'}notify(c.id?'Fiche client enregistrée':'Client créé : voici sa trousse d’accueil — préparez le contrat et la procuration, puis envoyez-la.')}
 
@@ -357,6 +365,11 @@ function obligations(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inactif
       if(societe(c)){add('soldeqc:'+fe,'Impôt','Paiement du solde d’impôt — Québec',plusMois(fe,2),`Exercice terminé le ${dl(fe)} (2 mois)`);
         add('soldefed:'+fe,'Impôt','Paiement du solde d’impôt — fédéral',plusMois(fe,c.spcc_dpe?3:2),`Exercice terminé le ${dl(fe)} (${c.spcc_dpe?'3 mois, SPCC avec DPE':'2 mois'})`);
         add('t2:'+fe,'T2/CO-17','Production des déclarations T2 et CO-17',plusMois(fe,6),`Exercice terminé le ${dl(fe)} (6 mois)`)}
+      /* Registraire des entreprises : jumelée = avec la déclaration de revenus (société : 6 mois après la fin d'exercice; individuelle : 15 juin);
+         non jumelée = personne morale du 15 mai au 15 novembre, entreprise individuelle ou société de personnes du 1er janvier au 15 juin */
+      if(c.neq||c.registre?.mode){const R=c.registre||{},soc=societe(c),jum=(R.mode||'jumelee')==='jumelee';
+        let dt=jum?(soc?plusMois(fe,6):`${y+1}-06-15`):(soc?`${y}-11-15`:`${y}-06-15`);const an=dt.slice(0,4);if(R.ech&&R.ech.slice(0,4)===an)dt=R.ech;
+        add('dma:'+an,'REQ','Déclaration de mise à jour annuelle — Registraire des entreprises',dt,(jum?(soc?`Jumelée à la CO-17 de l’exercice terminé le ${dl(fe)} : cocher la ligne 39 si rien n’a changé, sinon la produire dans Mon bureau`:`Jumelée à la TP-1 ${y} (ligne 436)`):(soc?`Période du 15 mai au 15 novembre ${an}`:`Période du 1er janvier au 15 juin ${an}`))+(R.id?` · clicSÉQUR : ${R.id}`:'')+' · en retard : pénalité de 50 % des droits annuels')}
       else add('t1ind:'+y,'T1/TP-1','Production des déclarations T1 et TP-1 (travailleur autonome)',`${y+1}-06-15`,`Année ${y} · solde payable le 30 avril`)}
     else add('t1:'+y,'T1/TP-1','Déclarations T1 et TP-1 et paiement du solde',`${y+1}-04-30`,`Année ${y}`);
     if(c.employeur){for(let m=1;m<=12;m++)add(`das:${y}-${String(m).padStart(2,'0')}`,'DAS','Remise des retenues à la source (DAS)',`${y}-${String(m+1>12?1:m+1).padStart(2,'0')}-15`.replace(/^\d{4}/,m===12?y+1:y),`Paies de ${new Date(Date.UTC(y,m-1,15)).toLocaleDateString('fr-CA',{month:'long',year:'numeric'})}`);
@@ -364,6 +377,7 @@ function obligations(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inactif
   const dep=c.depuis||c.ouverture;return out.filter(o=>!dep||o.date>=dep)}
 let EM=new Date().toLocaleDateString('fr-CA').slice(0,7);
 function etatOb(o){const f=ECH.find(e=>e.client_id===o.client_id&&e.cle===o.cle);if(f)return{ok:1,txt:`Fait le ${dl(f.fait_le)}`};
+  if(o.type==='REQ'){const fa=CLI.find(c=>c.id===o.client_id)?.registre?.fait;if(fa&&fa<=o.date&&fa>plusMois(o.date,-10))return{ok:1,txt:`Produite le ${dl(fa)}`}}
   if(o.type==='TPS/TVQ'){const fin=o.cle.slice(4),p=PUB.find(p=>p.client_id===o.client_id&&p.periode_fin===fin&&p.montant>0);if(p?.paye_le)return{ok:1,txt:'Payé par le client'};if(p)return{txt:'Déclaration publiée, paiement à confirmer'};const d=DEM.find(d=>d.client_id===o.client_id&&d.fin===fin);if(d)return{txt:['reçue','apportée au bureau'].includes(d.statut)?'Documents reçus':'Documents : '+d.statut}}
   return{}}
 /* ---------- configuration du cabinet : guide pas à pas des informations obligatoires ---------- */
