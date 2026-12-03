@@ -252,9 +252,11 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
       `<p class="note">Une facture se corrige dans sa fiche (compte, taxes, montant).</p><div class="row"><button class="pri" id="drwGo">Ouvrir la facture →</button></div>`;
     $('drwX').onclick=drwClose;$('drwGo').onclick=()=>{drwClose();setTab('inv');navPush();setTimeout(()=>invOpen(iv),300)}}
   else{el.innerHTML=head('Écriture d’ouverture','Les soldes d’ouverture se modifient dans Réglages › Soldes d’ouverture.',null);$('drwX').onclick=drwClose}}
-function goMois(m,src,desc){setTab('rev');if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
+function goMois(m,src,desc){desc=String(desc||'').replace(/ \[[^\]]*US\$[^\]]*\]$/,'');setTab('rev');if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(![...$('pSrc').options].some(x=>x.value===src))$('pSrc').insertAdjacentHTML('beforeend',`<option value="${esc(src)}">${esc(src)}</option>`);$('pSrc').value=src;
-  filter='all';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));$('q').value=desc;openPeriod();navPush()}
+  filter='all';document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='all'));$('q').value=desc;
+  /* liste détaillée (pas les groupes), puis la ligne visée bien en vue */
+  if(typeof GV!=='undefined'&&GV==='g')GV='l';Promise.resolve(openPeriod()).then(()=>setTimeout(()=>{const r=[...document.querySelectorAll('#txTable tr')].find(t=>t.offsetParent&&t.textContent.includes(desc));if(r){r.scrollIntoView({block:'center'});r.style.outline='3px solid var(--gold,#c99d45)';setTimeout(()=>r.style.outline='',4000)}},300));navPush()}
 $('repOut').addEventListener('click',e=>{const g=e.target.closest('[data-gl]');if(g){e.preventDefault();REP='gl';document.querySelectorAll('[data-r]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.r==='gl'));$('repAccL').hidden=false;$('repAcc').value=g.dataset.gl;if(!$('repFrom').value)$('repFrom').value=exRange()[0];repUI();runRep();navPush();return}
   const dw=e.target.closest('[data-drw]');if(dw){e.preventDefault();if(dw.dataset.drw)drwOpen(dw.dataset.drw);return}
   const o=e.target.closest('[data-open]');if(o){const[m,src,desc]=o.dataset.open.split('|');setTab('rev');if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
