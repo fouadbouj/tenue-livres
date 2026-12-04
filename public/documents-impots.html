@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quels documents fournir pour vos impôts? · Boujrad CPA Inc.</title><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="description" content="La liste des feuillets, relevés et reçus à fournir pour votre déclaration de revenus, selon votre situation : emploi, études, travail autonome, location, retraite, enfants.">
+<link rel="stylesheet" href="espace.css">
+<style>.wrap{max-width:880px;margin:0 auto;padding:28px 18px}h1{margin:0 0 6px}
+.filtres{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}.filtres button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer;min-height:40px}
+.filtres button[aria-pressed="true"]{background:var(--night,#0b1626);color:#fff;border-color:var(--night,#0b1626)}
+.sit{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0;background:#fff}.sit h2{font-size:19px;margin:0 0 8px}.sit ul{margin:0;padding-left:20px}.sit li{margin:4px 0}
+.xl{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:9px 14px;border-radius:10px;background:#e6f5ec;color:#14532d;font-weight:600;text-decoration:none}
+.note{background:#f6f2e7;border-radius:12px;padding:12px 16px;margin-top:14px}@media print{.filtres,header{display:none}}</style></head>
+<body>
+<header class="top"><div class="in"><a class="brand" href="https://boujradcpa.com"><img class="wm" src="bcpa-blanc.svg" alt="bCPA."> <span>Documents à fournir</span></a></div></header>
+<main class="wrap"><div class="card">
+<h1>Quels documents fournir pour vos impôts?</h1>
+<p class="sub" style="margin:0">Choisissez ce qui vous ressemble pour voir seulement ce qui vous concerne. Vous n’êtes pas sûr? Déposez tout ce que vous avez reçu : nous ferons le tri.</p>
+<div class="filtres" id="f"></div>
+<div id="liste"></div>
+<div class="note"><strong>Où trouver vos feuillets?</strong> La plupart sont envoyés par la poste ou par courriel en février et mars. Vous les trouvez aussi dans <em>Mon dossier</em> de l’Agence du revenu du Canada et dans <em>Mon dossier</em> de Revenu Québec. Déposez-les dans votre <a href="portail.html">portail client</a>.</div>
+</div></main>
+<script>
+const S=[
+ ['tous','Tout le monde',['Votre avis de cotisation de l’an dernier (fédéral et Québec), si vous êtes un nouveau client','Un spécimen de chèque si vous voulez recevoir vos remboursements par dépôt direct (nouveau compte)','Locataire au 31 décembre : le relevé 31 remis par votre propriétaire','Vos relevés d’acomptes provisionnels, si vous en avez payé']],
+ ['emploi','Employé',['T4 et relevé 1 de chaque employeur de l’année','Commissions ou pourboires : ils sont sur vos T4 et relevé 1','Dépenses payées pour votre emploi (télétravail, véhicule, fournitures) : formulaires T2200 et TP-64.3 signés par l’employeur, et le fichier Excel ci-dessous'],
+   [['modeles/Depenses-emploi-T777-TP59.xlsx','Fichier Excel des dépenses d’emploi (T777 / TP-59)']]],
+ ['etudes','Étudiant',['T2202 et relevé 8 (frais de scolarité), téléchargés dans le portail de votre établissement','T4A et relevé 1 pour les bourses','Relevé des intérêts payés sur un prêt étudiant du gouvernement','Déménagement de plus de 40 km pour vos études : reçus et adresses']],
+ ['autonome','Travailleur autonome',['Le fichier Excel de vos revenus et dépenses, rempli (c’est avec lui que nous préparons votre déclaration)','Vos T4A ou relevés de commissions, s’il y a lieu','Si vous êtes inscrit à la TPS et à la TVQ : vos numéros et les déclarations de taxes produites','Achat d’équipement de plus de 500 $ (ordinateur, outils, véhicule) : la facture'],
+   [['modeles/Travailleur-autonome-revenus-depenses.xlsx','Fichier Excel du travailleur autonome (revenus et dépenses)']]],
+ ['location','Propriétaire d’un immeuble locatif',['Le fichier Excel de l’immeuble, rempli (un onglet par immeuble)','Le relevé annuel de votre prêt hypothécaire (intérêts payés)','Les comptes de taxes municipales et scolaires','Réparations majeures ou rénovations : les factures','Achat ou vente de l’immeuble dans l’année : l’acte notarié et l’état de compte du notaire'],
+   [['modeles/Immeuble-locatif-revenus-depenses.xlsx','Fichier Excel de l’immeuble locatif']]],
+ ['placements','Placements et épargne',['T5 et relevé 3 (intérêts et dividendes)','T3 et relevé 16 (fonds communs, fiducies)','T5008 et relevé 18, et le rapport de gains et pertes de votre courtier (ventes de placements)','Cryptomonnaies : l’historique des transactions de l’année','Reçus de cotisations REER (y compris ceux de janvier et février de cette année)','CELIAPP (compte d’épargne pour l’achat d’une première propriété) : vos relevés de cotisations et de retraits','Biens à l’étranger de plus de 100 000 $ : la liste avec les montants les plus élevés de l’année']],
+ ['retraite','Retraité',['T4A(P) et relevé 2 (Régime de rentes du Québec)','T4A(OAS) (pension de la Sécurité de la vieillesse)','T4A et relevé 2 de la rente de votre ancien employeur','T4RIF, T4RSP et relevé 2 (retraits d’un FERR ou d’un REER)','Relevé 19 (versements anticipés du crédit pour maintien à domicile), et les factures de services de maintien à domicile']],
+ ['prestations','Prestations du gouvernement',['T4E (assurance-emploi)','Relevé 6 (RQAP : congé parental)','Relevé 5 et T5007 (CNESST, SAAQ, aide sociale)']],
+ ['famille','Parents et famille',['Reçus de frais de garde et relevé 24 (garderie non subventionnée)','Pension alimentaire payée ou reçue : le jugement ou l’entente et les montants de l’année','Personne à charge handicapée : le formulaire T2201 approuvé','Proche aidant : les renseignements sur la personne aidée']],
+ ['sante','Santé et dons',['Reçus de frais médicaux et dentaires (lunettes, physiothérapie, etc.)','Relevé de votre assurance collective : primes payées','Reçus de dons de bienfaisance','Reçus de contributions politiques']],
+ ['habitation','Achat ou vente d’une maison',['Achat d’une première habitation : l’acte de vente','Vente de votre résidence ou d’un immeuble : dates et prix d’achat et de vente','Déménagement pour le travail (plus de 40 km) : reçus et adresses']],
+];
+let F_='';const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function aff(){$('f').innerHTML=[['','Tout voir'],...S.filter(x=>x[0]!=='tous').map(x=>[x[0],x[1]])].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${F_===k}">${esc(l)}</button>`).join('');
+ $('liste').innerHTML=S.filter(x=>!F_||x[0]===F_||x[0]==='tous').map(([k,t,L,X])=>`<section class="sit" id="${k}"><h2>${esc(t)}</h2><ul>${L.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>${(X||[]).map(([h,l])=>`<a class="xl" href="${h}" download>⬇ ${esc(l)}</a>`).join(' ')}</section>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;F_=b.dataset.k;aff();history.replaceState(null,'',F_?'#'+F_:location.pathname)});
+F_=(location.hash||'').slice(1);if(!S.some(x=>x[0]===F_))F_='';aff();
+</script></body></html>
