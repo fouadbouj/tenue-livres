@@ -15,7 +15,7 @@ const SITU=[['emploi','Revenus d’emploi (T4 / relevé 1)'],['autonome','Travai
   ['prestations','Prestations : assurance-emploi, RQAP, CNESST, SAAQ'],['retraite','Pension, rente de retraite, RRQ ou Sécurité de la vieillesse'],['garde','Frais de garde d’enfants'],['medicaux','Frais médicaux ou dentaires'],
   ['dons','Dons de bienfaisance ou contributions politiques'],['etudes','Études postsecondaires (frais de scolarité, T2202 / relevé 8)'],['demenagement','Déménagement de plus de 40 km pour le travail ou les études'],
   ['emploidep','Dépenses d’emploi ou télétravail (T2200 / TP-64.3)'],['pension','Pension alimentaire payée ou reçue'],['etranger','Biens à l’étranger de plus de 100 000 $ ou revenus étrangers'],
-  ['handicap','Personne handicapée ou proche aidant'],['aines','Aîné de 70 ans ou plus (maintien à domicile)'],['acomptes','Acomptes provisionnels versés'],['autre','Autre situation (précisez plus bas)']];
+  ['handicap','Personne handicapée ou proche aidant'],['aines','Aîné de 70 ans ou plus (maintien à domicile)'],['acomptes','Acomptes provisionnels versés'],['autre','Autre situation (précisez plus bas)'],['aucune','Aucune de ces situations (seulement les documents de base)']];
 const CHG=[['c_adresse','Adresse'],['c_etat','État civil'],['c_conjoint','Conjoint(e)'],['c_enfants','Enfants ou personnes à charge'],['c_logement','Logement (locataire ou propriétaire)'],['c_banque','Compte bancaire (dépôt direct)'],['c_aucun','Aucun changement']];
 
 const S=(t,fields,o={})=>({t,fields,...o});
@@ -35,7 +35,7 @@ function sections(type){const neu=type==='nouveau',chg=k=>f=>neu||!!f[k];
     fld('rl31','Numéro de logement (case A de votre relevé 31)','text',{show:f=>f.logement==='Locataire'}),fld('seul','Viviez-vous seul(e) toute l’année?','radio',{opts:OUI})],{show:chg('c_logement'),note:'Ces renseignements servent au crédit d’impôt pour solidarité du Québec.'}),
   S('Assurance médicaments',[fld('assur','Pendant l’année, vous étiez couvert(e) par','radio',{opts:['Une assurance collective privée (employeur, association) toute l’année','Le régime public de la RAMQ toute l’année','Les deux selon les mois'],req:1}),
     fld('mois_ramq','Mois couverts par la RAMQ','text',{show:f=>/deux/.test(f.assur||'')})]),
-  S('Votre année '+($('yr')?.value||''),[fld('situ','Cochez tout ce qui s’applique à vous cette année','checks',{opts:SITU}),fld('situ_detail','Précisions (facultatif)','textarea')]),
+  S('Votre année '+($('yr')?.value||''),[fld('situ','Cochez tout ce qui s’applique à vous cette année (obligatoire : la liste des documents à déposer en dépend)','checks',{opts:SITU}),fld('situ_detail','Précisions (facultatif)','textarea')]),
   S('Votre conjoint(e)',[fld('cj_tel','Téléphone du conjoint','tel'),fld('cj_courriel','Courriel du conjoint','email'),fld('cj_langue','Langue de correspondance du conjoint','select',{opts:['Français','Anglais']}),
     fld('cj_autreadr','L’adresse de votre conjoint(e) est différente de la vôtre','check'),fld('cj_adresse','Adresse du conjoint (rue, ville, code postal)','text',{req:1,show:f=>f.cj_autreadr}),
     ...(neu?[fld('cj_arrivee','Date d’arrivée au Canada ou au Québec du conjoint (si pendant l’année)','date'),fld('cj_citoyen','Votre conjoint(e) est-il citoyen(ne) canadien(ne)?','radio',{opts:OUI,req:1}),fld('cj_elections','Votre conjoint(e) autorise-t-il l’ARC à transmettre ses renseignements à Élections Canada?','radio',{opts:OUI,show:f=>f.cj_citoyen==='Oui'})]:[]),
@@ -53,6 +53,8 @@ function sections(type){const neu=type==='nouveau',chg=k=>f=>neu||!!f[k];
 const nasOk=v=>{const d=String(v||'').replace(/\D/g,'');if(d.length!==9)return false;let s=0;for(let i=0;i<9;i++){let n=+d[i];if(i%2){n*=2;if(n>9)n-=9}s+=n}return s%10===0};
 function errors(){const E=[];sections(TYPE).forEach(sec=>{if(sec.show&&!sec.show(F))return;sec.fields.forEach(x=>{if(x.show&&!x.show(F))return;const v=F[x.k];
   if(x.req&&(v==null||v===''||(x.t==='check'&&!v)))E.push(`${sec.t} : « ${x.l} » est requis.`);if(x.t==='nas'&&v&&!nasOk(v))E.push(`${sec.t} : le NAS « ${x.l} » n’est pas valide.`)})});
+  if(!(F.situ||[]).length)E.push('Votre année : cochez au moins une situation (ou « Aucune de ces situations »). C’est ce qui dresse la liste des documents à déposer.');
+  if(enCouple(F)&&F.c_client==='Oui'&&!(F.cj_situ||[]).length)E.push('Année de votre conjoint(e) : cochez au moins une situation (ou « Aucune de ces situations »).');
   if(TYPE==='nouveau'||F.c_enfants)(F.enfants||[]).forEach((e,i)=>{if(!e.prenom||!e.nom||!e.ddn)E.push(`Personne à charge ${i+1} : prénom, nom et date de naissance requis.`)});
   if(TYPE==='existant'&&!CHG.some(([k])=>F[k]))E.unshift('Indiquez ce qui a changé, ou cochez « Aucun changement ».');
   if(!F.consent)E.push('Le consentement à la collecte des renseignements est requis.');return E}
