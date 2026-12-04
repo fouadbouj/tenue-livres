@@ -137,7 +137,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.dataset.rm){const{error}=await sb.storage.from('documents').remove([`p/${U.id}/${$('yr').value}/${b.dataset.rm}`]);if(error){$('upM').textContent='Retrait impossible.';return}listFiles();return}
   if(b.id==='send'){b.disabled=true;$('sM').textContent='Envoi…';const fich=FILES.map(f=>({path:`p/${U.id}/${$('yr').value}/${f.name}`,nom:f.name.replace(/^\d+-/,''),taille:f.metadata?.size||0}));
     const{data,error}=await sb.from('pc_soumissions').update({fichiers:fich,statut:'reçue',updated_at:new Date().toISOString()}).eq('id',SOU.id).select().single();
-    if(error){$('sM').textContent='Envoi impossible : '+error.message;b.disabled=false;return}SOU=data;render();window.scrollTo(0,0);notify('Dossier envoyé à Boujrad CPA Inc. Merci!')}});
+    if(error){$('sM').textContent='Envoi impossible : '+error.message;b.disabled=false;return}SOU=data;sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'accuse',type:'impots',ref:SOU.id}}).catch(()=>{});render();window.scrollTo(0,0);notify('Dossier envoyé à Boujrad CPA Inc. Merci!')}});
 document.addEventListener('dragover',e=>{const d=e.target.closest?.('#drop');if(d){e.preventDefault();d.classList.add('over')}});
 document.addEventListener('dragleave',e=>{e.target.closest?.('#drop')?.classList.remove('over')});
 document.addEventListener('drop',e=>{const d=e.target.closest?.('#drop');if(d){e.preventDefault();d.classList.remove('over');upload([...e.dataTransfer.files])}});

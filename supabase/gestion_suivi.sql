@@ -72,3 +72,13 @@ create unique index if not exists cc_rdv_plage on public.cc_rendezvous (debut) w
 alter table public.cc_rendezvous enable row level security;
 drop policy if exists cc_rdv_cabinet on public.cc_rendezvous;
 create policy cc_rdv_cabinet on public.cc_rendezvous for all using (public.tl_est_membre()) with check (public.tl_est_membre());
+
+-- 6. Accusés de réception envoyés aux clients quand ils déposent des documents (évite les doublons; lu seulement par la fonction cc-avis)
+create table if not exists public.cc_accuses (
+  id        bigint generated always as identity primary key,
+  user_id   uuid not null,
+  cle       text not null,
+  envoye_le timestamptz not null default now()
+);
+create index if not exists cc_accuses_cle on public.cc_accuses (user_id, cle, envoye_le desc);
+alter table public.cc_accuses enable row level security;

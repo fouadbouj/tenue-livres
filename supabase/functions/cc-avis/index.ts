@@ -1,6 +1,7 @@
 // Fonction serveur « cc-avis » : avis par courriel liés aux documents publiés dans le portail client (espace Entreprise).
 // - { action: "publication", publication_id } (membre du cabinet) : avise le client qu'un document ou un paiement l'attend.
 // - { action: "service", service_id } (client connecté) : avise le cabinet qu'un questionnaire de service est rempli.
+// - { action: "accuse", type: impots|depot|questionnaire|documents, ref } (client connecté) : accusé de réception au client (modèle « accuse_reception »).
 // - { action: "paiement", publication_id } (client connecté au portail) : avise le cabinet (NOTIF_CABINET) qu'un client a payé.
 // - { action: "signature", publication_id } (client) : avise le cabinet qu'un contrat de services a été signé.
 // - { action: "rappels" } avec l'en-tête x-cron-secret : rappel 5 jours avant la date limite aux clients qui n'ont pas confirmé leur paiement.
@@ -198,6 +199,29 @@ Deno.serve(async (req) => {
     });
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "non connecté" }, 401);
+    // Accusé de réception au client : il a déposé des documents (impôts, TPS/TVQ, divers, questionnaire). Un seul courriel par dépôt, jamais deux en 2 heures.
+    if (body.action === "accuse") {
+      const to = String(user.email || "").toLowerCase(); if (!to) return json({ ok: true });
+      const type = String(body.type || "documents"), ref = String(body.ref || "").slice(0, 80), cle = `${type}:${ref}`;
+      let quoi = "vos documents", prenom = String(user.user_metadata?.nom || user.user_metadata?.full_name || "").split(/\s+/)[0] || "";
+      if (type === "impots") {
+        const { data: s } = await admin.from("pc_soumissions").select("user_id,annee,statut,formulaire,fichiers").eq("id", ref).maybeSingle();
+        if (!s || s.user_id !== user.id || s.statut === "brouillon") return json({ ok: true });
+        prenom = s.formulaire?.prenom || prenom; quoi = `votre dossier pour la déclaration de revenus ${s.annee}${Array.isArray(s.fichiers) && s.fichiers.length ? ` et vos ${s.fichiers.length} document(s)` : ""}`;
+      } else if (type === "depot") {
+        const n = +body.n || 0; quoi = n ? `vos ${n} document(s)` : "vos documents";
+        if (body.client_id) { const { data: c } = await admin.from("cc_clients").select("nom,contact").eq("id", body.client_id).maybeSingle(); if (c?.contact) prenom = String(c.contact).split(/\s+/)[0]; if (c?.nom) quoi += ` pour ${c.nom}`; }
+      } else if (type === "questionnaire") quoi = "votre questionnaire et vos documents";
+      const { data: deja } = await admin.from("cc_accuses").select("envoye_le").eq("user_id", user.id).eq("cle", cle).gte("envoye_le", new Date(Date.now() - 2 * 3600e3).toISOString()).maybeSingle();
+      if (deja) return json({ ok: true, deja: true });
+      const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
+      const m = pr?.valeur?.accuse_reception || { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous avons bien reçu {quoi}. Merci!\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nBonne journée," };
+      const v: Record<string, string> = { prenom, quoi, lien: `${Deno.env.get("SITE_URL") || "https://app.boujradcpa.com"}/portail.html` };
+      const r = (t: string) => t.replace(/\{(\w+)\}/g, (x, k) => (v[k] != null && v[k] !== "" ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,");
+      await courriel([to], r(m.objet || "Nous avons bien reçu vos documents"), r(m.texte || ""));
+      await admin.from("cc_accuses").insert({ user_id: user.id, cle });
+      return json({ ok: true });
+    }
     // Le client a envoyé un questionnaire de service : avis au cabinet
     if (body.action === "service") {
       const { data: s } = await admin.from("cc_services").select("*, cc_clients(nom)").eq("id", body.service_id).maybeSingle();

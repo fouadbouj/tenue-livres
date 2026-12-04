@@ -68,7 +68,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='qSave'){try{await sauver(false);notify('Vos réponses sont enregistrées. Vous pourrez terminer plus tard.')}catch(err){notify('Enregistrement impossible : '+err.message,1)}return}
   if(b.id==='qSend'){const E=window.QUEST.erreurs(CUR.service,R,F);if(E.length){$('qErr').innerHTML=E.slice(0,10).map(esc).join('<br>');$('qErr').scrollIntoView({block:'center'});return}
     b.disabled=true;try{await sauver(true)}catch(err){$('qErr').textContent='Envoi impossible : '+err.message;b.disabled=false;return}
-    sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'service',service_id:CUR.id}}).catch(()=>{});
+    sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'service',service_id:CUR.id}}).catch(()=>{});sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'accuse',type:'questionnaire',ref:CUR.id}}).catch(()=>{});
     CUR.statut='reçue';CUR.recu_le=new Date().toISOString();await charger();dessine();window.scrollTo(0,0);notify('Questionnaire envoyé à Boujrad CPA Inc. Merci!')}});
 window.addEventListener('beforeunload',()=>{if(DIRTY&&CUR)sauver(false).catch(()=>{})});
 })();

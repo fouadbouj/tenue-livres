@@ -180,7 +180,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='eFin'){b.disabled=true;let r;if(DEP==='divers')r=await sb.from('cc_messages').insert({client_id:CUR,auteur:'client',user_id:U.id,texte:($('eNote')?.value||'').trim()||`${UP.length} document(s) déposé(s).`,fichiers:UP});
       else r=await sb.rpc('pc_depot_fini',{p_demande:DEP,p_fichiers:UP});
     if(r.error){$('eM').textContent='Envoi impossible : '+r.error.message;$('eM').className='msg err';b.disabled=false;return}
-    $('eBody').innerHTML=`<div class="info" style="font-size:16px"><strong>Merci!</strong> ${UP.length} document(s) bien reçu(s) par Boujrad CPA.</div>`;notify('Documents envoyés au cabinet');UP=[];DEP=null;return}
+    $('eBody').innerHTML=`<div class="info" style="font-size:16px"><strong>Merci!</strong> ${UP.length} document(s) bien reçu(s) par Boujrad CPA.</div>`;sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'accuse',type:'depot',ref:String(DEP),n:UP.length,client_id:CUR}}).catch(()=>{});notify('Documents envoyés au cabinet');UP=[];DEP=null;return}
   if(b.id==='mGo'){const t=$('mTxt').value.trim();if(!t)return;b.disabled=true;const{error}=await sb.from('cc_messages').insert({client_id:CUR,auteur:'client',user_id:U.id,texte:t.slice(0,5000)});if(error){$('mM').textContent='Envoi impossible.';b.disabled=false;return}rMsg(ent);notify('Message envoyé au cabinet')}});
 /* --- client sans dossier relié : écrire au cabinet ou déposer un document (table pc_messages) --- */
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-pcm]');if(!b)return;
@@ -196,7 +196,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pcm]
     try{for(const f of F){if(f.size>25e6)throw new Error(`${f.name} dépasse 25 Mo`);const path=`p/${U.id}/suivi/${Date.now()}-${f.name.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_').slice(-100)}`;
         const up=await sb.storage.from('documents').upload(path,f,{contentType:f.type||undefined});if(up.error)throw up.error;fich.push({path,nom:f.name,taille:f.size})}
       const{error}=await sb.from('pc_messages').insert({courriel:U.email,nom:U.user_metadata?.nom||U.user_metadata?.full_name||null,texte:t,fichiers:fich});if(error)throw error;
-      d.close();notify('Envoyé au cabinet. Merci!')}
+      d.close();if(fich.length)sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'accuse',type:'documents',ref:'message'}}).catch(()=>{});notify('Envoyé au cabinet. Merci!')}
     catch(err){$('pcmM').textContent='Envoi impossible : '+(err.message||err);$('pcmGo').disabled=false}}});
 })();
 document.addEventListener('portail-signe',()=>{try{render()}catch(e){}});
