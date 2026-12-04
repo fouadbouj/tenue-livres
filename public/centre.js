@@ -644,7 +644,7 @@ function dlgApprouver(f){const c=CLI.find(x=>x.id===f.client_id)||{};let d=$('pf
     await dlgEnvoiFacture(g,g.envoi?.type==='impots'?{objet:`${g.envoi.couple?'Vos déclarations de revenus '+g.envoi.annee+' sont prêtes':'Votre déclaration de revenus '+g.envoi.annee+' est prête'} — facture ${g.numero}`,texte:msgImpots(g,c,pay)}:{});render()};
   d.showModal()}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-fappr]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.fappr);if(f)dlgApprouver(f)});
-const SITUL=Object.fromEntries([['emploi','Revenus d’emploi (T4 / relevé 1)'],['autonome','Travail autonome ou commissions'],['location','Revenus de location d’un immeuble'],['placements','Intérêts, dividendes ou placements (T5, T3, relevés 3 et 16)'],
+const SITUL=Object.fromEntries([['pareil','Même situation que l’an dernier'],['emploi','Revenus d’emploi (T4 / relevé 1)'],['autonome','Travail autonome ou commissions'],['location','Revenus de location d’un immeuble'],['placements','Intérêts, dividendes ou placements (T5, T3, relevés 3 et 16)'],
   ['vente','Vente d’actions, de fonds ou de cryptomonnaies'],['immeuble','Vente d’un immeuble ou de votre résidence'],['habitation','Achat d’une première habitation ou CELIAPP'],['reer','Cotisations REER, CELIAPP ou régime de pension'],
   ['prestations','Prestations : assurance-emploi, RQAP, CNESST, SAAQ'],['retraite','Pension, rente de retraite, RRQ ou Sécurité de la vieillesse'],['garde','Frais de garde d’enfants'],['medicaux','Frais médicaux ou dentaires'],
   ['dons','Dons de bienfaisance ou contributions politiques'],['etudes','Études postsecondaires (frais de scolarité, T2202 / relevé 8)'],['demenagement','Déménagement de plus de 40 km pour le travail ou les études'],
