@@ -48,3 +48,27 @@ drop policy if exists cc_jrn_ecrire on public.cc_journal;
 drop policy if exists cc_jrn_lire   on public.cc_journal;
 create policy cc_jrn_ecrire on public.cc_journal for insert with check (public.tl_est_membre() and user_id = auth.uid());
 create policy cc_jrn_lire   on public.cc_journal for select using (public.tl_est_admin());
+
+-- 5. Rendez-vous en ligne (page publique rdv.html; réservations faites par la fonction cc-rdv)
+create table if not exists public.cc_rendezvous (
+  id         uuid primary key default gen_random_uuid(),
+  debut      timestamptz not null,
+  fin        timestamptz not null,
+  nom        text not null,
+  courriel   text not null,
+  telephone  text,
+  motif      text,
+  mode       text not null default 'bureau',
+  message    text,
+  client_id  uuid references public.cc_clients(id) on delete set null,
+  statut     text not null default 'confirmé' check (statut in ('confirmé','annulé')),
+  annule_le  timestamptz,
+  annule_par text,
+  note       text,
+  jeton      text not null unique default encode(gen_random_bytes(16), 'hex'),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists cc_rdv_plage on public.cc_rendezvous (debut) where statut = 'confirmé';
+alter table public.cc_rendezvous enable row level security;
+drop policy if exists cc_rdv_cabinet on public.cc_rendezvous;
+create policy cc_rdv_cabinet on public.cc_rendezvous for all using (public.tl_est_membre()) with check (public.tl_est_membre());

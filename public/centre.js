@@ -3,7 +3,7 @@
 const cfg=window.CONFIG||{},sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 /* Journal d'activité : chaque création, modification ou suppression faite dans la Gestion est notée (qui, quoi, quand) dans cc_journal.
    Les valeurs sensibles (compte bancaire, NAS, codes) ne sont jamais copiées : seulement les noms des champs changés. */
-const JT={cc_clients:'Fiche client',cc_factures:'Facture',pc_soumissions:'Impôts perso',cc_publications:'Document publié',cc_contrats:'Contrat',cc_dpa_accords:'Accord DPA',cc_acces:'Accès au portail',cc_taches:'Tâche',cc_echeances:'Échéance',cc_demandes:'Demande TPS/TVQ',cc_services:'Questionnaire',cc_messages:'Message au client',cc_lots_dpa:'Lot Desjardins',cc_parametres:'Paramètres'};
+const JT={cc_clients:'Fiche client',cc_factures:'Facture',pc_soumissions:'Impôts perso',cc_publications:'Document publié',cc_contrats:'Contrat',cc_dpa_accords:'Accord DPA',cc_acces:'Accès au portail',cc_taches:'Tâche',cc_echeances:'Échéance',cc_demandes:'Demande TPS/TVQ',cc_services:'Questionnaire',cc_messages:'Message au client',cc_lots_dpa:'Lot Desjardins',cc_parametres:'Paramètres',cc_rendezvous:'Rendez-vous'};
 const JSENS=/compte|transit|institution|nas|code|jeton|specimen|secret|mot_de_passe/i,JACT={insert:'a créé',update:'a modifié',upsert:'a enregistré',delete:'a supprimé'};
 const jFrom=sb.from.bind(sb);
 function jEcrire(t,m,vals,q){try{if(t==='cc_parametres'&&/relances_jour|configuration/.test(JSON.stringify(vals?.cle||'')))return;
@@ -40,7 +40,7 @@ async function load(){const[a,b,c,d,e,f,g,h,k,l,m1,m2,m3,m4,m5,m6]=await Promise
   CLI=a.data||[];DEM=b.data||[];PCS=c.data||[];render()}
 /* Rôles : un employé (« membre ») ne voit pas la facturation, les paiements, la sauvegarde ni la configuration */
 let ADMIN=true,ME=null;const ADM_TABS=['fact','pay','sauv','conf'];
-function render(){if(!ADMIN&&ADM_TABS.includes(TAB))TAB='board';document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.t===TAB);if(ADM_TABS.includes(b.dataset.t))b.hidden=!ADMIN});['board','dem','cli','pay','tache','pc','fact','sauv','dt','conf'].forEach(k=>$('t'+k).hidden=k!==TAB);badge();confBan();({board:rBoard,dem:rDem,cli:rCli,pay:rPay,tache:rTache,pc:rPc,fact:rFact,dt:rDt,conf:rConf,sauv:()=>window.rSauv&&window.rSauv()})[TAB]()}
+function render(){if(!ADMIN&&ADM_TABS.includes(TAB))TAB='board';document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.t===TAB);if(ADM_TABS.includes(b.dataset.t))b.hidden=!ADMIN});['board','dem','cli','pay','tache','pc','fact','sauv','dt','conf','rdv'].forEach(k=>$('t'+k).hidden=k!==TAB);badge();confBan();({board:rBoard,dem:rDem,cli:rCli,pay:rPay,tache:rTache,pc:rPc,rdv:rRdv,fact:rFact,dt:rDt,conf:rConf,sauv:()=>window.rSauv&&window.rSauv()})[TAB]()}
 
 /* ---------- documents à recevoir ---------- */
 function rDem(){const nm=id=>CLI.find(c=>c.id===id)?.nom||'?';
@@ -1085,6 +1085,42 @@ async function relancerFacture(f){const c=CLI.find(x=>x.id===f.client_id)||{},pa
   const ok=await dlgCourriel(c,n>=2?'relance_facture_finale':'relance_facture',{numero:f.numero,montant:fmt(f.total),lien:pay.lien||'',echeance:f.echeance?dl(f.echeance):''},{titre:`Relancer la facture ${f.numero}`,sous:fmt(f.total)});
   if(ok){await sb.from('cc_factures').update({relances:n+1,derniere_relance:new Date().toISOString()}).eq('id',f.id);await load()}}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-frel]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.frel);if(f)relancerFacture(f)});
+/* ---------- rendez-vous en ligne : liste, réglages des disponibilités, lien à partager ---------- */
+let RDV=[],RDVP=false,RDVC=null;
+const RDVDEF={actif:'oui',duree:30,delai_h:24,horizon_j:30,jours:{1:['09:00','17:00'],2:['09:00','17:00'],3:['09:00','17:00'],4:['09:00','17:00'],5:['09:00','16:00']},pause:['12:00','13:00'],motifs:['Déclaration de revenus (particulier)','Démarrage ou incorporation d’une entreprise','Comptabilité ou taxes d’une entreprise','Autre question'],modes:['bureau','telephone','visio'],bloques:[]};
+const RMODES={bureau:'À notre bureau',telephone:'Par téléphone',visio:'En vidéoconférence'};
+const JSEM=[['1','Lundi'],['2','Mardi'],['3','Mercredi'],['4','Jeudi'],['5','Vendredi'],['6','Samedi'],['0','Dimanche']];
+async function rRdv(){const el=$('trdv');const[r1,r2]=await Promise.all([sb.from('cc_rendezvous').select('*').order('debut',{ascending:true}),sb.from('cc_parametres').select('valeur').eq('cle','rdv').maybeSingle()]);
+  if(r1.error){el.innerHTML=`<div class="card"><h2 style="margin-top:0">Rendez-vous</h2><p class="msg err">${/cc_rendezvous|relation|exist/i.test(r1.error.message)?'La prise de rendez-vous n’est pas encore activée : exécutez supabase/gestion_suivi.sql dans Supabase.':esc(r1.error.message)}</p></div>`;return}
+  RDV=r1.data||[];RDVC={...RDVDEF,...(r2.data?.valeur||{})};const now=new Date().toISOString(),L=RDV.filter(r=>RDVP?r.debut<now:r.debut>=now&&r.statut==='confirmé');if(RDVP)L.reverse();
+  const lien=`${SITE}/rdv.html`,quand=r=>new Date(r.debut).toLocaleString('fr-CA',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  el.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Rendez-vous</h2><div class="row" style="gap:6px"><button class="sm${RDVP?'':' pri'}" data-rdvp="0">À venir (${RDV.filter(r=>r.debut>=now&&r.statut==='confirmé').length})</button><button class="sm${RDVP?' pri':''}" data-rdvp="1">Passés et annulés</button></div></div>
+    <p class="sub" style="font-size:14px">Les clients réservent eux-mêmes au <a href="${lien}" target="_blank" rel="noopener">${esc(lien)}</a> <button class="sm" id="rdvCp">Copier le lien</button>. Ils reçoivent une confirmation avec un lien pour annuler; vous recevez un avis par courriel.</p>
+    <div class="scroll"><table><thead><tr><th>Quand</th><th>Personne</th><th>Sujet</th><th>Comment</th><th></th></tr></thead><tbody>${L.map(r=>`<tr${r.statut==='annulé'?' style="opacity:.6"':''}><td style="white-space:nowrap"><strong>${quand(r)}</strong>${r.statut==='annulé'?`<br><span class="pill r">annulé${r.annule_par==='client'?' par le client':''}</span>`:''}</td>
+      <td>${r.client_id&&CLI.some(c=>c.id===r.client_id)?`<a href="#" data-cli="${r.client_id}"><strong>${esc(r.nom)}</strong></a>`:`<strong>${esc(r.nom)}</strong>`}<br><small class="sub">${esc(r.courriel)}${r.telephone?' · '+esc(r.telephone):''}</small>${r.message?`<br><small>${esc(r.message.slice(0,160))}</small>`:''}</td>
+      <td>${esc(r.motif||'—')}</td><td>${esc(RMODES[r.mode]||r.mode)}</td><td>${r.statut==='confirmé'&&r.debut>=now?`<button class="sm danger" data-rdvx="${r.id}">Annuler</button>`:''}</td></tr>`).join('')||`<tr><td colspan="5" class="sub">${RDVP?'Aucun.':'Aucun rendez-vous à venir.'}</td></tr>`}</tbody></table></div></div>
+  ${ADMIN?rdvReglages():''}`}
+function rdvReglages(){const C=RDVC,i=(k,l,v,h='')=>`<label class="f"><b>${l}</b><input data-rdvc="${k}" value="${esc(String(v??''))}">${h?`<small class="sub">${h}</small>`:''}</label>`;
+  return `<div class="card"><h2 style="margin-top:0">Disponibilités</h2><div class="grid"><label class="f"><b>Prise de rendez-vous en ligne</b><select data-rdvc="actif"><option value="oui"${C.actif!=='non'?' selected':''}>Ouverte</option><option value="non"${C.actif==='non'?' selected':''}>Fermée</option></select></label>
+    ${i('duree','Durée d’un rendez-vous (minutes)',C.duree)}${i('delai_h','Délai minimum (heures)',C.delai_h,'Pas de réservation à la dernière minute')}${i('horizon_j','Jusqu’à (jours à l’avance)',C.horizon_j)}</div>
+    <h3>Heures par jour</h3><div style="display:grid;gap:6px;max-width:520px">${JSEM.map(([k,l])=>{const h=C.jours?.[k]||[];return `<div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap"><label class="opt" style="width:130px"><input type="checkbox" data-rdvj="${k}"${h[0]?' checked':''}> ${l}</label><input type="time" data-rdvd="${k}" value="${esc(h[0]||'09:00')}" style="width:150px"> à <input type="time" data-rdva="${k}" value="${esc(h[1]||'17:00')}" style="width:150px"></div>`}).join('')}</div>
+    <div class="grid" style="margin-top:8px">${i('pause0','Pause du midi : début',C.pause?.[0]||'')}${i('pause1','Pause du midi : fin',C.pause?.[1]||'')}</div>
+    <label class="f" style="margin-top:8px"><b>Sujets proposés (un par ligne)</b><textarea data-rdvc="motifs" style="min-height:110px">${esc((C.motifs||[]).join('\n'))}</textarea></label>
+    <div class="row" style="gap:14px;margin-top:8px">${Object.entries(RMODES).map(([k,l])=>`<label class="opt"><input type="checkbox" data-rdvm="${k}"${(C.modes||[]).includes(k)?' checked':''}> ${l}</label>`).join('')}</div>
+    <label class="f" style="margin-top:8px"><b>Journées fermées (vacances, fériés)</b><input data-rdvc="bloques" value="${esc((C.bloques||[]).join(', '))}" placeholder="2026-12-24, 2026-12-25, 2026-12-31"><small class="sub">Dates AAAA-MM-JJ, séparées par des virgules</small></label>
+    <div class="row" style="margin-top:12px"><button class="pri" id="rdvSave">Enregistrer les disponibilités</button><span class="msg" id="rdvM"></span></div></div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-rdvp],[data-rdvx],#rdvSave,#rdvCp');if(!b)return;
+  if(b.dataset.rdvp!=null){RDVP=b.dataset.rdvp==='1';rRdv();return}
+  if(b.id==='rdvCp'){await navigator.clipboard?.writeText(`${SITE}/rdv.html`).catch(()=>{});notify('Lien copié');return}
+  if(b.dataset.rdvx){const r=RDV.find(x=>x.id===b.dataset.rdvx);if(!r||!confirm(`Annuler le rendez-vous de ${r.nom}? Pensez à le prévenir (un courriel vous sera proposé).`))return;
+    const{error}=await sb.from('cc_rendezvous').update({statut:'annulé',annule_le:new Date().toISOString(),annule_par:who()}).eq('id',r.id);if(error){notify(error.message,1);return}
+    const c=CLI.find(x=>x.id===r.client_id)||{nom:r.nom,courriel:r.courriel,type:'particulier'};
+    await dlgCourriel(c,'libre',{},{titre:'Prévenir la personne',to:r.courriel,sous:'rendez-vous annulé'});rRdv();return}
+  if(b.id==='rdvSave'){const g=k=>document.querySelector(`[data-rdvc="${k}"]`)?.value.trim(),C={...RDVC,actif:g('actif'),duree:Math.max(10,+g('duree')||30),delai_h:Math.max(0,+g('delai_h')||0),horizon_j:Math.min(120,Math.max(1,+g('horizon_j')||30)),
+      pause:[g('pause0')||'',g('pause1')||''],motifs:g('motifs').split('\n').map(x=>x.trim()).filter(Boolean),bloques:g('bloques').split(/[,\s]+/).filter(x=>/^\d{4}-\d\d-\d\d$/.test(x)),
+      modes:Object.keys(RMODES).filter(k=>document.querySelector(`[data-rdvm="${k}"]`)?.checked),jours:Object.fromEntries(JSEM.filter(([k])=>document.querySelector(`[data-rdvj="${k}"]`)?.checked).map(([k])=>[k,[document.querySelector(`[data-rdvd="${k}"]`).value,document.querySelector(`[data-rdva="${k}"]`).value]]))};
+    if(!C.modes.length){$('rdvM').textContent='Cochez au moins une façon de se rencontrer.';return}
+    const{error}=await sb.from('cc_parametres').upsert({cle:'rdv',valeur:C,updated_at:new Date().toISOString()});$('rdvM').textContent=error?error.message:'Enregistré.';if(!error){RDVC=C;notify('Disponibilités enregistrées')}}});
 /* ---------- modèles de courriel : écrire au client à partir d'un modèle; modifier les modèles (⚙) ---------- */
 const prenomDe=c=>{const ct=String(c?.contact||'').trim();if(ct)return ct.split(/\s+/)[0];return c?.type==='particulier'?String(c.nom||'').trim().split(/\s+/)[0]:''};
 const varsDe=(c,x={})=>({prenom:prenomDe(c),client:c?.nom||'',date:new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}),annee:String(new Date().getFullYear()-1),...x});

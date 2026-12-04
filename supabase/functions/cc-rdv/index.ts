@@ -1,0 +1,178 @@
+// Fonction serveur « cc-rdv » : prise de rendez-vous en ligne (page publique rdv.html).
+// - { action: "dispos" } : motifs, modes et plages libres des prochains jours (heure de Montréal).
+// - { action: "reserver", debut: "AAAA-MM-JJTHH:MM", nom, courriel, telephone, motif, mode, message } : réserve, confirme au client et avise le cabinet.
+// - { action: "info", jeton } / { action: "annuler", jeton } : voir ou annuler son rendez-vous (lien du courriel de confirmation).
+// Disponibilités : Gestion › Rendez-vous (cc_parametres « rdv »). Secrets : SUPABASE_SERVICE_ROLE_KEY (fourni), SITE_URL, NOTIF_CABINET, envoi de courriel (MS_* ou RESEND_API_KEY).
+// Déployée avec --no-verify-jwt : la page est publique.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
+// ---- Envoi de courriel : Microsoft 365 (boîte Outlook du cabinet) ou, à défaut, Resend ----
+// Microsoft 365 : secrets MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET et COURRIEL_EXPEDITEUR (ex. admin@boujradcpa.com).
+// Le courriel part de cette boîte et apparaît dans ses Éléments envoyés. Resend : secret RESEND_API_KEY.
+// Corps HTML propre (paragraphes, liens) + signature du cabinet avec le logo
+function corpsHtml(text: string) {
+  const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
+  const e = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  const lignes = text.replace(/\r/g, "").trim().split("\n");
+  if ((lignes[lignes.length - 1] || "").trim() === "Boujrad CPA Inc.") { lignes.pop(); while (lignes.length && !lignes[lignes.length - 1].trim()) lignes.pop(); }
+  const lien = (t: string) => e(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#1f3d6e">$1</a>');
+  const paras = lignes.join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
+    const L = p.split("\n"), puces = L.filter((l) => /^[•\-] /.test(l.trim()));
+    if (puces.length && puces.length >= L.length - 1) {
+      const titre = L.length > puces.length ? L[0].trim() : "";
+      const t = titre ? `<p style="margin:0 0 4px;font-weight:700;color:#0b1626">${lien(titre)}</p>` : "";
+      return `${t}<ul style="margin:0 0 14px;padding-left:22px">${puces.map((l) => `<li style="margin:0 0 3px">${lien(l.trim().slice(2))}</li>`).join("")}</ul>`;
+    }
+    return `<p style="margin:0 0 14px">${lien(p).replace(/\n/g, "<br>")}</p>`;
+  }).join("");
+  const nom = Deno.env.get("SIGNATURE_NOM") || "Administration";
+  const tel = Deno.env.get("SIGNATURE_TEL");
+  const mail = (Deno.env.get("COURRIEL_EXPEDITEUR") || "admin@boujradcpa.com").replace(/^.*<|>.*$/g, "").trim();
+  const sig = `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:2px solid #c99d45;padding-top:14px"><tr>
+    <td style="padding:14px 16px 0 0;vertical-align:top"><img src="${site}/logo-courriel.png" width="96" height="38" alt="bCPA." style="display:block;border:0"></td>
+    <td style="padding:12px 0 0 16px;border-left:1px solid #d5deeb;vertical-align:top;font-size:13px;line-height:1.5;color:#41506a">
+      <strong style="color:#0b1626;font-size:14px">${e(nom)}</strong><br><strong style="color:#0b1626">Boujrad CPA Inc.</strong><br>220-672, boulevard des Laurentides<br>Laval (Québec) H7G 2V9<br>
+      ${tel ? e(tel) + "<br>" : ""}<a href="mailto:${e(mail)}" style="color:#1f3d6e">${e(mail)}</a> · <a href="https://www.boujradcpa.com" style="color:#1f3d6e">www.boujradcpa.com</a></td></tr></table>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#0b1626;max-width:640px">${paras}${sig}</div>`;
+}
+
+let jetonMS: { v: string; exp: number } | null = null;
+async function envoyerCourriel(o: { to: string[]; subject: string; text: string; replyTo?: string | null }) {
+  const html = corpsHtml(o.text);
+  const exp = (Deno.env.get("COURRIEL_EXPEDITEUR") || "admin@boujradcpa.com").trim();
+  const adresse = (exp.match(/<([^>]+)>/)?.[1] || exp).trim();
+  const tenant = Deno.env.get("MS_TENANT_ID"), id = Deno.env.get("MS_CLIENT_ID"), secret = Deno.env.get("MS_CLIENT_SECRET");
+  if (tenant && id && secret) {
+    if (!jetonMS || jetonMS.exp < Date.now() + 60000) {
+      const t = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: id, client_secret: secret, scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" }),
+      });
+      const j = await t.json();
+      if (!t.ok) throw new Error("Microsoft (connexion) : " + (j.error_description || j.error || t.status).toString().slice(0, 200));
+      jetonMS = { v: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+    }
+    const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(adresse)}/sendMail`, {
+      method: "POST", headers: { Authorization: `Bearer ${jetonMS.v}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: {
+          subject: o.subject.slice(0, 250), body: { contentType: "HTML", content: html },
+          toRecipients: o.to.map((a) => ({ emailAddress: { address: a } })),
+          ...(o.replyTo ? { replyTo: [{ emailAddress: { address: o.replyTo } }] } : {}),
+        },
+        saveToSentItems: true,
+      }),
+    });
+    if (!r.ok) throw new Error("Microsoft (envoi) : " + (await r.text()).slice(0, 250));
+    return;
+  }
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new Error("service de courriel non configuré (secrets MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET)");
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: exp.includes("<") ? exp : `Boujrad CPA Inc. <${adresse}>`, to: o.to, subject: o.subject.slice(0, 250), text: o.text, html, ...(o.replyTo ? { reply_to: o.replyTo } : {}) }),
+  });
+  if (!r.ok) throw new Error("Resend : " + (await r.text()).slice(0, 200));
+}
+
+const admin = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const site = () => (Deno.env.get("SITE_URL") || "https://app.boujradcpa.com").replace(/\/$/, "");
+const TZ = "America/Toronto";
+const MODES: Record<string, string> = { bureau: "À notre bureau", telephone: "Par téléphone", visio: "En vidéoconférence (Teams)" };
+const DEF = {
+  actif: "oui", duree: 30, delai_h: 24, horizon_j: 30,
+  jours: { "1": ["09:00", "17:00"], "2": ["09:00", "17:00"], "3": ["09:00", "17:00"], "4": ["09:00", "17:00"], "5": ["09:00", "16:00"] } as Record<string, string[]>,
+  pause: ["12:00", "13:00"], motifs: ["Déclaration de revenus (particulier)", "Démarrage ou incorporation d'une entreprise", "Comptabilité ou taxes d'une entreprise", "Autre question"],
+  modes: ["bureau", "telephone", "visio"], bloques: [] as string[],
+};
+// Heure de Montréal → instant UTC (gère l'heure avancée)
+function versUTC(jour: string, hhmm: string): Date {
+  const [y, m, d] = jour.split("-").map(Number), [h, mi] = hhmm.split(":").map(Number), g = Date.UTC(y, m - 1, d, h, mi);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(g)).map((x) => [x.type, x.value]));
+  const vu = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return new Date(g - (vu - g));
+}
+const jourLocal = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const longue = (d: Date) => new Intl.DateTimeFormat("fr-CA", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d).replace(" h ", " h ");
+const min = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+const hh = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+async function config(A: any) {
+  const { data } = await A.from("cc_parametres").select("cle,valeur").in("cle", ["rdv", "cabinet", "courriels"]);
+  const g = (k: string) => (data || []).find((x: any) => x.cle === k)?.valeur || {};
+  return { R: { ...DEF, ...g("rdv") }, cab: g("cabinet"), M: g("courriels") };
+}
+async function plages(A: any, R: any) {
+  const auj = new Date(), dur = +R.duree || 30, debutMin = auj.getTime() + (+R.delai_h || 0) * 3600e3;
+  const fin = new Date(auj.getTime() + (+R.horizon_j || 30) * 864e5);
+  const { data: pris } = await A.from("cc_rendezvous").select("debut,fin").eq("statut", "confirmé").gte("debut", auj.toISOString()).lte("debut", fin.toISOString());
+  const occ = (pris || []).map((x: any) => [new Date(x.debut).getTime(), new Date(x.fin).getTime()]);
+  const out: { jour: string; heures: string[] }[] = [];
+  for (let i = 0; i <= (+R.horizon_j || 30); i++) {
+    const j = jourLocal(new Date(auj.getTime() + i * 864e5));
+    if ((R.bloques || []).includes(j) || out.some((x) => x.jour === j)) continue;
+    const wd = String(new Date(j + "T12:00:00Z").getUTCDay()), h = R.jours?.[wd]; if (!h || !h[0] || !h[1]) continue;
+    const L: string[] = [];
+    for (let m = min(h[0]); m + dur <= min(h[1]); m += dur) {
+      if (R.pause?.[0] && R.pause?.[1] && m < min(R.pause[1]) && m + dur > min(R.pause[0])) continue;
+      const t = versUTC(j, hh(m)).getTime(); if (t < debutMin) continue;
+      if (occ.some(([a, b]: number[]) => t < b && t + dur * 60e3 > a)) continue;
+      L.push(hh(m));
+    }
+    if (L.length) out.push({ jour: j, heures: L });
+  }
+  return out;
+}
+const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
+const MODELE = { objet: "Confirmation de votre rendez-vous — {date}", texte: "Bonjour {prenom},\n\nVotre rendez-vous avec Boujrad CPA Inc. est confirmé :\n\n{liste}\n\nPour annuler ou changer l’heure : {lien}\n\nÀ bientôt!" };
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  try {
+    const A = admin(), b = await req.json().catch(() => ({})), { R, cab, M } = await config(A);
+    if (R.actif === "non" && b.action !== "info" && b.action !== "annuler") return json({ error: "La prise de rendez-vous en ligne n'est pas offerte pour le moment. Écrivez-nous ou appelez-nous." }, 400);
+    if (b.action === "dispos") return json({ duree: +R.duree || 30, motifs: R.motifs || DEF.motifs, modes: (R.modes || DEF.modes).map((k: string) => ({ k, l: MODES[k] || k })), plages: await plages(A, R) });
+
+    if (b.action === "reserver") {
+      if (b.site_web) return json({ ok: true }); // pot de miel anti-robots
+      const nom = String(b.nom || "").trim().slice(0, 120), courriel = String(b.courriel || "").trim().toLowerCase().slice(0, 160), tel = String(b.telephone || "").trim().slice(0, 40);
+      if (!nom || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(courriel)) return json({ error: "Inscrivez votre nom et une adresse courriel valide." }, 400);
+      const [j, h] = String(b.debut || "").split("T"); if (!/^\d{4}-\d\d-\d\d$/.test(j || "") || !/^\d\d:\d\d$/.test(h || "")) return json({ error: "Choisissez une date et une heure." }, 400);
+      const libres = await plages(A, R); if (!libres.some((x) => x.jour === j && x.heures.includes(h))) return json({ error: "Cette plage vient d'être prise. Choisissez-en une autre." }, 409);
+      const { count } = await A.from("cc_rendezvous").select("id", { count: "exact", head: true }).eq("courriel", courriel).eq("statut", "confirmé").gte("debut", new Date().toISOString());
+      if ((count || 0) >= 3) return json({ error: "Vous avez déjà trois rendez-vous à venir. Écrivez-nous pour en ajouter un autre." }, 400);
+      const debut = versUTC(j, h), fin = new Date(debut.getTime() + (+R.duree || 30) * 60e3), mode = (R.modes || DEF.modes).includes(b.mode) ? b.mode : (R.modes || DEF.modes)[0];
+      const { data: cli } = await A.from("cc_clients").select("id").ilike("courriel", courriel).limit(1);
+      const { data: r, error } = await A.from("cc_rendezvous").insert({ debut: debut.toISOString(), fin: fin.toISOString(), nom, courriel, telephone: tel || null, motif: String(b.motif || "").slice(0, 160) || null, mode, message: String(b.message || "").slice(0, 2000) || null, client_id: cli?.[0]?.id || null, statut: "confirmé" }).select().single();
+      if (error) return json({ error: /unique|duplicate/i.test(error.message) ? "Cette plage vient d'être prise. Choisissez-en une autre." : error.message }, 409);
+      const lieu = mode === "bureau" ? `${cab.adresse || "220-672, boulevard des Laurentides"}, ${cab.ville || "Laval (Québec) H7G 2V9"}` : mode === "telephone" ? `Nous vous appellerons au ${tel || "numéro que vous nous indiquerez"}` : "Le lien de la vidéoconférence vous sera envoyé avant le rendez-vous";
+      const quand = longue(debut), liste = `• Quand : ${quand} (${+R.duree || 30} minutes)\n• Comment : ${MODES[mode] || mode}\n• ${mode === "bureau" ? "Où" : "Détail"} : ${lieu}${r.motif ? `\n• Sujet : ${r.motif}` : ""}`;
+      const m = M.rdv_confirmation || MODELE, v = { prenom: nom.split(/\s+/)[0], client: nom, date: quand, liste, lien: `${site()}/rdv.html?r=${r.jeton}` };
+      await envoyerCourriel({ to: [courriel], subject: remplir(m.objet || MODELE.objet, v), text: remplir(m.texte || MODELE.texte, v), replyTo: Deno.env.get("COURRIEL_REPONSE") }).catch(() => {});
+      const notif = Deno.env.get("NOTIF_CABINET");
+      if (notif) await envoyerCourriel({ to: [notif], subject: `Nouveau rendez-vous : ${nom} — ${quand}`, text: `${nom} (${courriel}${tel ? ", " + tel : ""}) a pris rendez-vous.\n\n${liste}${r.message ? `\n\nMessage :\n${r.message}` : ""}\n\nVoir dans Gestion du cabinet › Rendez-vous.` }).catch(() => {});
+      return json({ ok: true, quand, mode: MODES[mode] || mode, lieu, jeton: r.jeton });
+    }
+
+    if (b.action === "info" || b.action === "annuler") {
+      const jeton = String(b.jeton || ""); if (!/^[0-9a-f]{16,64}$/.test(jeton)) return json({ error: "Lien invalide." }, 400);
+      const { data: r } = await A.from("cc_rendezvous").select("*").eq("jeton", jeton).maybeSingle(); if (!r) return json({ error: "Rendez-vous introuvable." }, 404);
+      const info = { quand: longue(new Date(r.debut)), mode: MODES[r.mode] || r.mode, motif: r.motif, statut: r.statut, passe: new Date(r.debut) < new Date() };
+      if (b.action === "info") return json(info);
+      if (r.statut !== "confirmé" || info.passe) return json({ error: "Ce rendez-vous ne peut plus être annulé en ligne." }, 400);
+      await A.from("cc_rendezvous").update({ statut: "annulé", annule_le: new Date().toISOString(), annule_par: "client" }).eq("id", r.id);
+      const notif = Deno.env.get("NOTIF_CABINET");
+      if (notif) await envoyerCourriel({ to: [notif], subject: `Rendez-vous annulé : ${r.nom} — ${info.quand}`, text: `${r.nom} (${r.courriel}) a annulé son rendez-vous du ${info.quand}.` }).catch(() => {});
+      return json({ ok: true, ...info, statut: "annulé" });
+    }
+    return json({ error: "action inconnue" }, 400);
+  } catch (e) {
+    return json({ error: String(e) }, 500);
+  }
+});

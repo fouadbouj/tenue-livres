@@ -35,3 +35,6 @@ jobs:
       # cc-paiement : page de paiement publique (payer.html) et webhook Stripe signé
       - name: Paiement des factures
         run: npx --yes supabase@latest functions deploy cc-paiement --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # cc-rdv : prise de rendez-vous en ligne (page publique rdv.html)
+      - name: Rendez-vous en ligne
+        run: npx --yes supabase@latest functions deploy cc-rdv --project-ref "$PROJET" --no-verify-jwt --use-api --yes
