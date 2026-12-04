@@ -91,7 +91,7 @@ function render(){const y=+$('yr').value;
       ['Jugement ou entente de pension alimentaire et paiements','pension'],['Relevés des biens et revenus étrangers','etranger'],['Certificat pour personne handicapée ou documents de proche aidant','handicap'],['Factures de services de maintien à domicile','aines'],['Reçus des acomptes provisionnels','acomptes']],docs=set=>DL.filter(([,k])=>set.has(k)).map(([t])=>t),L=docs(new Set(F.situ||[])),joint=enCouple(F)&&F.c_client==='Oui',L2=joint?docs(new Set(F.cj_situ||[])):[];
     if(joint&&TYPE==='nouveau')L2.push('Les avis de cotisation de l’an dernier de votre conjoint(e) (ARC et Revenu Québec)');if(joint&&/spécimen/i.test(F.cj_banque||''))L2.push('Un spécimen de chèque du compte de votre conjoint(e)');
     if(F.logement==='Locataire')L.unshift('Relevé 31 remis par votre propriétaire');if(TYPE==='nouveau')L.push('Vos avis de cotisation de l’an dernier (ARC et Revenu Québec)');if(/spécimen/i.test(F.banque||''))L.push('Un spécimen de chèque');
-    $('view').innerHTML=`<div class="card"><h2>${enCouple(F)&&F.c_client==='Oui'?'Les documents de la famille':'Vos documents'} ${y}</h2>
+    ATT=[...L,...L2];$('view').innerHTML=`<div class="card"><h2>${enCouple(F)&&F.c_client==='Oui'?'Les documents de la famille':'Vos documents'} ${y}</h2>
       <div class="alert" role="alert"><strong>IMPORTANT : déposez la totalité de vos documents en une seule fois.</strong>Votre déclaration sera préparée directement à partir des documents déposés. Ne les envoyez pas au fur et à mesure. Si votre dossier n’est pas complet, gardez vos documents et revenez les déposer lorsque vous aurez tout en main : dès la réception, nous commençons le traitement de votre dossier.</div>
       <h3>${joint?'Vos documents':'Documents à prévoir selon vos réponses'}</h3><ul>${L.map(t=>`<li>${esc(t)}</li>`).join('')||'<li>Tous vos feuillets et relevés reçus pour l’année.</li>'}<li>Tout autre feuillet, relevé ou reçu reçu pour l’année.</li></ul>
       ${joint?`<h3>Documents de ${esc(F.c_prenom||'votre conjoint(e)')}</h3><ul>${L2.map(t=>`<li>${esc(t)}</li>`).join('')||'<li>Tous ses feuillets et relevés reçus pour l’année.</li>'}<li>Tout autre feuillet, relevé ou reçu à son nom.</li></ul><p class="sub" style="font-size:14px">Déposez les documents des deux conjoints ensemble ci-dessous. Si possible, nommez les fichiers avec le prénom de la personne (ex. « Marie – T4 »).</p>`:''}
@@ -124,7 +124,18 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='yr'){loadYear
   if(t.dataset.e!=null){F.enfants[+t.dataset.e][t.dataset.ek]=t.type==='checkbox'?t.checked:t.value;return}
   if(t.dataset.k){F[t.dataset.k]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.k==='c_aucun'&&t.checked)CHG.forEach(([k])=>{if(k!=='c_aucun')F[k]=false});else if(t.dataset.k.startsWith('c_')&&t.checked)F.c_aucun=false;
     if(t.type==='checkbox'||t.type==='radio'||t.tagName==='SELECT'){const y=window.scrollY;render();window.scrollTo(0,y)}}});
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+/* Avant d'envoyer : avertissement bien visible (la déclaration est préparée avec ce qui est déposé aujourd'hui) et confirmation */
+let ATT=[];
+function confEnvoi(){let d=document.getElementById('envDlg');if(!d){d=document.createElement('dialog');d.id='envDlg';d.style.cssText='max-width:620px;width:calc(100% - 28px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 10px">Avant d’envoyer : avez-vous <u>tous</u> vos documents?</h2>
+    <div style="background:#fff4d6;border:2px solid #c99d45;border-radius:12px;padding:14px 16px;font-size:16px;line-height:1.5"><strong>Important :</strong> votre déclaration sera préparée à partir des documents que vous déposez aujourd’hui. S’il en manque, attendez de les avoir tous avant d’envoyer : un document reçu après coup peut retarder votre déclaration ou demander une correction.</div>
+    <p style="margin:14px 0 6px"><strong>Vous avez déposé ${FILES.length} document${FILES.length>1?'s':''} :</strong></p><ul style="margin:0 0 8px;max-height:150px;overflow:auto">${FILES.map(f=>`<li>${esc(f.name.replace(/^\d+-/,''))}</li>`).join('')}</ul>
+    ${ATT.length?`<details><summary style="cursor:pointer"><strong>Selon vos réponses, nous attendons notamment :</strong></summary><ul style="margin:6px 0 0">${ATT.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+    <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:16px"><input type="checkbox" id="envOk" style="width:22px;height:22px;margin-top:2px"> <span>Je confirme avoir déposé <strong>tous</strong> mes documents pour cette déclaration.</span></label>
+    <div class="row" style="margin-top:16px;gap:8px;flex-wrap:wrap"><button class="pri" id="sendGo" disabled>Oui, tout est là : envoyer</button><button id="envBack">Il m’en manque : je reviendrai</button></div>`;
+  document.getElementById('envOk').onchange=e=>{document.getElementById('sendGo').disabled=!e.target.checked};document.getElementById('envBack').onclick=()=>d.close();d.showModal()}
+document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;
+  if(b.id==='send'){confEnvoi();return}
   if(b.dataset.type){TYPE=b.dataset.type;if(TYPE==='existant'&&DOS?.profil)F={...DOS.profil,...F};F.courriel=F.courriel||U.email;steps(1);render();return}
   if(b.id==='chType'){TYPE='';render();return}
   if(b.id==='addE'){F.enfants=[...(F.enfants||[]),{lien:'Enfant',garde:'Exclusive (vit avec moi)'}];render();return}
@@ -135,7 +146,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='next2'){if(!FILES.length){$('upM').textContent='Déposez au moins un document.';$('upM').className='msg err';return}steps(3);render();return}
   if(b.id==='back2'){steps(2);render();return}
   if(b.dataset.rm){const{error}=await sb.storage.from('documents').remove([`p/${U.id}/${$('yr').value}/${b.dataset.rm}`]);if(error){$('upM').textContent='Retrait impossible.';return}listFiles();return}
-  if(b.id==='send'){b.disabled=true;$('sM').textContent='Envoi…';const fich=FILES.map(f=>({path:`p/${U.id}/${$('yr').value}/${f.name}`,nom:f.name.replace(/^\d+-/,''),taille:f.metadata?.size||0}));
+  if(b.id==='sendGo'){document.getElementById('envDlg')?.close();b=$('send')||b;b.disabled=true;$('sM').textContent='Envoi…';const fich=FILES.map(f=>({path:`p/${U.id}/${$('yr').value}/${f.name}`,nom:f.name.replace(/^\d+-/,''),taille:f.metadata?.size||0}));
     const{data,error}=await sb.from('pc_soumissions').update({fichiers:fich,statut:'reçue',updated_at:new Date().toISOString()}).eq('id',SOU.id).select().single();
     if(error){$('sM').textContent='Envoi impossible : '+error.message;b.disabled=false;return}SOU=data;sb.functions.invoke(window.CONFIG?.FONCTION_AVIS||'cc-avis',{body:{action:'accuse',type:'impots',ref:SOU.id}}).catch(()=>{});render();window.scrollTo(0,0);notify('Dossier envoyé à Boujrad CPA Inc. Merci!')}});
 document.addEventListener('dragover',e=>{const d=e.target.closest?.('#drop');if(d){e.preventDefault();d.classList.add('over')}});
