@@ -28,3 +28,13 @@ Installation (une fois) :
 
 ### Rappel de paiement automatique
 Après pg_cron et pg_net, exécuter la commande `cron.schedule('cc-avis-rappels', …)` qui se trouve en commentaire à la fin de `supabase/portail_entreprise.sql`. Les avis au cabinet partent vers `NOTIF_CABINET` s'il est défini ; sinon, la notification apparaît seulement dans l'onglet Paiements du Centre clients.
+
+## Gestion du cabinet — ajouts de décembre 2026 (supabase/gestion_suivi.sql)
+- **Modèles de courriel** (`public/courriels.js`, ⚙ › Modèles de courriel) : fiche › Envoyer au client › Courriel.
+- **Relances automatiques** (fonction `cc-rappels`, `{relances:true}`) : factures impayées (jours réglables dans Facturation › Paramètres), MR-69 à signer, autorisations ARC à confirmer. La Gestion lance la tournée une fois par jour.
+- **État de compte** : fiche › Facturation (PDF ou courriel).
+- **Procurations à obtenir** : tableau de bord (ARC et Revenu Québec par client actif).
+- **Famille et sociétés liées, personnes à charge** : fiche (colonnes `liens`, `personnes_charge`).
+- **Lettre de fin de mandat** : Fin de mandat › 3.
+- **Rendez-vous en ligne** : `public/rdv.html` + fonction `cc-rdv` + onglet Rendez-vous (table `cc_rendezvous`, paramètres « rdv »).
+- **Rôles** : administrateur / employé (tl_membres.role : admin / membre), ⚙ › Équipe et rôles. **Journal d'activité** : table `cc_journal`, ⚙ › Journal.
