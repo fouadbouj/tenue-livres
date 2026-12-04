@@ -20,7 +20,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const call=async body=>{const r=await fetch(`${cfg.SUPABASE_URL}/functions/v1/${cfg.FONCTION_RDV||'cc-rdv'}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:cfg.SUPABASE_ANON_KEY,Authorization:'Bearer '+cfg.SUPABASE_ANON_KEY},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok||d.error)throw Object.assign(new Error(d.error||'Erreur'),{code:r.status});return d};
 const jourTxt=j=>{const d=new Date(j+'T12:00');return{s:d.toLocaleDateString('fr-CA',{weekday:'short'}).replace('.',''),n:d.toLocaleDateString('fr-CA',{day:'numeric',month:'short'}).replace('.','')}};
 const jourLong=j=>new Date(j+'T12:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'});
-let D=null,S={motif:'',mode:'',jour:'',heure:''};
+let D=null,S={motif:'',mode:'',jour:'',heure:''},ALERTE='';
 /* --- voir ou annuler un rendez-vous (lien du courriel) --- */
 async function gerer(){try{const r=await call({action:'info',jeton});
   $('box').innerHTML=`<h1>Votre rendez-vous</h1><div class="resume"><strong>${esc(r.quand)}</strong><br>${esc(r.mode)}${r.motif?'<br>'+esc(r.motif):''}</div>
@@ -30,7 +30,7 @@ async function gerer(){try{const r=await call({action:'info',jeton});
 /* --- réserver --- */
 async function charger(){try{D=await call({action:'dispos'});S.mode=S.mode||D.modes[0]?.k||'';afficher()}catch(e){$('box').innerHTML=`<h1>Prendre rendez-vous</h1><p class="sub">${esc(e.message)}</p>`}}
 function afficher(){const P=D.plages||[],J=P.find(x=>x.jour===S.jour);
- $('box').innerHTML=`<h1>Prendre rendez-vous</h1><p class="sub" style="margin:0">Rencontre de ${D.duree} minutes avec un membre de l’équipe de Boujrad CPA, comptables professionnels agréés à Laval. Vous recevez la confirmation par courriel.</p>
+ $('box').innerHTML=`<h1>Prendre rendez-vous</h1>${ALERTE?`<p class="msg err" role="alert" style="margin:0 0 10px;font-weight:600">${esc(ALERTE)}</p>`:''}<p class="sub" style="margin:0">Rencontre de ${D.duree} minutes avec un membre de l’équipe de Boujrad CPA, comptables professionnels agréés à Laval. Vous recevez la confirmation par courriel.</p>
   <div class="etape"><h2>1. Le sujet</h2><div class="choix">${D.motifs.map(m=>`<button type="button" data-motif="${esc(m)}" aria-pressed="${S.motif===m}">${esc(m)}</button>`).join('')}</div></div>
   <div class="etape"><h2>2. Comment</h2><div class="choix">${D.modes.map(m=>`<button type="button" data-mode="${m.k}" aria-pressed="${S.mode===m.k}">${esc(m.l)}</button>`).join('')}</div></div>
   <div class="etape"><h2>3. Le jour</h2>${P.length?`<div class="choix jours">${P.map(p=>{const t=jourTxt(p.jour);return `<button type="button" data-jour="${p.jour}" aria-pressed="${S.jour===p.jour}">${t.s}<small>${t.n}</small></button>`}).join('')}</div>`:'<p class="sub">Aucune plage libre pour le moment. Écrivez-nous et nous trouverons un moment.</p>'}</div>
@@ -45,9 +45,9 @@ function afficher(){const P=D.plages||[],J=P.find(x=>x.jour===S.jour);
  $('f')&&($('f').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));$('go').disabled=true;$('fm').textContent='Réservation…';
   try{const r=await call({action:'reserver',...v,motif:S.motif,mode:S.mode,debut:`${S.jour}T${S.heure}`});
    $('box').innerHTML=`<h1>C’est confirmé!</h1><div class="resume"><strong>${esc(r.quand)}</strong><br>${esc(r.mode)}<br>${esc(r.lieu)}</div><p style="margin-top:14px">Une confirmation vient de vous être envoyée par courriel, avec un lien pour annuler au besoin. À bientôt!</p>`}
-  catch(err){$('fm').textContent=err.message;$('go').disabled=false;if(err.code===409){S.heure='';await charger()}}})}
+  catch(err){if(err.code===409){S.heure='';await charger();ALERTE=err.message;afficher()}else{$('fm').textContent=err.message;$('fm').className='msg err';$('go').disabled=false}}})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-motif],[data-mode],[data-jour],[data-heure]');if(!b||!D)return;
- if(b.dataset.motif!=null)S.motif=b.dataset.motif;if(b.dataset.mode)S.mode=b.dataset.mode;if(b.dataset.jour){S.jour=b.dataset.jour;S.heure=''}if(b.dataset.heure)S.heure=b.dataset.heure;
+ if(b.dataset.motif!=null)S.motif=b.dataset.motif;if(b.dataset.mode)S.mode=b.dataset.mode;if(b.dataset.jour){S.jour=b.dataset.jour;S.heure=''}if(b.dataset.heure)S.heure=b.dataset.heure;ALERTE='';
  const garde=document.querySelector('#f')?Object.fromEntries(new FormData($('f'))):null;afficher();if(garde&&$('f'))for(const[k,v]of Object.entries(garde)){const i=$('f').elements[k];if(i)i.value=v}
  if(b.dataset.jour)document.querySelector('.heures')?.scrollIntoView({behavior:'smooth',block:'nearest'});if(b.dataset.heure)$('f')?.scrollIntoView({behavior:'smooth',block:'nearest'})});
 jeton?gerer():charger()})();

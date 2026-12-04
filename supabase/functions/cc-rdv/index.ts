@@ -150,7 +150,8 @@ Deno.serve(async (req) => {
       const debut = versUTC(j, h), fin = new Date(debut.getTime() + (+R.duree || 30) * 60e3), mode = (R.modes || DEF.modes).includes(b.mode) ? b.mode : (R.modes || DEF.modes)[0];
       const { data: cli } = await A.from("cc_clients").select("id").ilike("courriel", courriel).limit(1);
       const { data: r, error } = await A.from("cc_rendezvous").insert({ debut: debut.toISOString(), fin: fin.toISOString(), nom, courriel, telephone: tel || null, motif: String(b.motif || "").slice(0, 160) || null, mode, message: String(b.message || "").slice(0, 2000) || null, client_id: cli?.[0]?.id || null, statut: "confirmé" }).select().single();
-      if (error) return json({ error: /unique|duplicate/i.test(error.message) ? "Cette plage vient d'être prise. Choisissez-en une autre." : error.message }, 409);
+      if (error) return /unique|duplicate/i.test(error.message) ? json({ error: "Cette plage vient d'être prise. Choisissez-en une autre." }, 409)
+        : json({ error: "La réservation n'a pas pu être enregistrée. Écrivez-nous ou réessayez plus tard.", detail: error.message }, 500);
       const lieu = mode === "bureau" ? `${cab.adresse || "220-672, boulevard des Laurentides"}, ${cab.ville || "Laval (Québec) H7G 2V9"}` : mode === "telephone" ? `Nous vous appellerons au ${tel || "numéro que vous nous indiquerez"}` : "Le lien de la vidéoconférence vous sera envoyé avant le rendez-vous";
       const quand = longue(debut), liste = `• Quand : ${quand} (${+R.duree || 30} minutes)\n• Comment : ${MODES[mode] || mode}\n• ${mode === "bureau" ? "Où" : "Détail"} : ${lieu}${r.motif ? `\n• Sujet : ${r.motif}` : ""}`;
       const m = M.rdv_confirmation || MODELE, v = { prenom: nom.split(/\s+/)[0], client: nom, date: quand, liste, lien: `${site()}/rdv.html?r=${r.jeton}` };
