@@ -1087,7 +1087,7 @@ async function relancerFacture(f){const c=CLI.find(x=>x.id===f.client_id)||{},pa
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-frel]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.frel);if(f)relancerFacture(f)});
 /* ---------- rendez-vous en ligne : liste, réglages des disponibilités, lien à partager ---------- */
 let RDV=[],RDVP=false,RDVC=null;
-const RDVDEF={actif:'oui',duree:30,delai_h:24,horizon_j:30,jours:{1:['09:00','17:00'],2:['09:00','17:00'],3:['09:00','17:00'],4:['09:00','17:00'],5:['09:00','16:00']},pause:['12:00','13:00'],motifs:['Déclaration de revenus (particulier)','Démarrage ou incorporation d’une entreprise','Comptabilité ou taxes d’une entreprise','Autre question'],modes:['bureau','telephone','visio'],bloques:[]};
+const RDVDEF={actif:'oui',duree:30,delai_h:24,horizon_j:30,jours:{1:['09:00','16:00'],2:['09:00','16:00'],3:['09:00','16:00'],4:['09:00','16:00'],5:['09:00','12:00']},pause:['12:00','13:00'],motifs:['Déclaration de revenus (particulier)','Démarrage ou incorporation d’une entreprise','Comptabilité ou taxes d’une entreprise','Autre question'],modes:['bureau','telephone','visio'],bloques:[]};
 const RMODES={bureau:'À notre bureau',telephone:'Par téléphone',visio:'En vidéoconférence'};
 const JSEM=[['1','Lundi'],['2','Mardi'],['3','Mercredi'],['4','Jeudi'],['5','Vendredi'],['6','Samedi'],['0','Dimanche']];
 async function rRdv(){const el=$('trdv');const[r1,r2]=await Promise.all([sb.from('cc_rendezvous').select('*').order('debut',{ascending:true}),sb.from('cc_parametres').select('valeur').eq('cle','rdv').maybeSingle()]);

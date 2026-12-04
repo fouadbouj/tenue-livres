@@ -87,7 +87,7 @@ const TZ = "America/Toronto";
 const MODES: Record<string, string> = { bureau: "À notre bureau", telephone: "Par téléphone", visio: "En vidéoconférence (Teams)" };
 const DEF = {
   actif: "oui", duree: 30, delai_h: 24, horizon_j: 30,
-  jours: { "1": ["09:00", "17:00"], "2": ["09:00", "17:00"], "3": ["09:00", "17:00"], "4": ["09:00", "17:00"], "5": ["09:00", "16:00"] } as Record<string, string[]>,
+  jours: { "1": ["09:00", "16:00"], "2": ["09:00", "16:00"], "3": ["09:00", "16:00"], "4": ["09:00", "16:00"], "5": ["09:00", "12:00"] } as Record<string, string[]>,
   pause: ["12:00", "13:00"], motifs: ["Déclaration de revenus (particulier)", "Démarrage ou incorporation d'une entreprise", "Comptabilité ou taxes d'une entreprise", "Autre question"],
   modes: ["bureau", "telephone", "visio"], bloques: [] as string[],
 };
