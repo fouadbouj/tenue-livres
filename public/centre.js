@@ -457,7 +457,7 @@ function rPc(){const ys=[...new Set(PCS.map(s=>s.annee))].sort((a,b)=>b-a);if(!P
     <div class="row" style="gap:6px;margin:10px 0 4px;flex-wrap:wrap">${PCTAB.map(([k,l,fx])=>{const n=B.filter(fx).length;return `<button class="sm${PCF===k?' pri':''}" data-pcf="${k}">${l}${n&&k!=='tous'?` (${n})`:''}</button>`}).join('')}</div>
     <p class="sub" style="font-size:14px;margin:4px 0">${{recue:'Envoyés par le client. « Commencé » : les documents ont déjà été téléchargés, quelqu’un s’en occupe. Les plus anciens en premier.',paie:'Déclaration terminée : ne pas transmettre tant que la facture n’est pas payée.',ferme:'Terminés et payés.',brouillon:'Le client a commencé à remplir le formulaire du portail mais n’a pas encore cliqué « Envoyer ». Rien à faire de notre côté, sauf une relance au besoin.',tous:'Tous les dossiers de l’année.'}[T[0]]}</p>
     <div class="scroll"><table><thead><tr><th>Client</th><th>Année</th><th>Type</th><th>Statut</th><th>Mis à jour</th><th>Documents</th><th></th></tr></thead><tbody>
-    ${L.map(s=>{const f=s.formulaire||{};return `<tr><td><strong>${esc((f.prenom||'')+' '+(f.nom||''))}</strong>${f.c_client==='Oui'?`<br><span class="pill g">+ conjoint : ${esc(f.c_prenom||'')}</span>`:''}<br><small class="sub">${esc(f.courriel||'')}</small></td><td>${s.annee}</td><td>${s.type==='nouveau'?'Nouveau':'Existant'}</td><td><span class="pill ${s.statut==='reçue'?'g':s.statut==='terminée'?'ok':''}">${s.statut==='en traitement'?'commencé':esc(s.statut)}</span>${pcFac(s)||s.statut==='terminée'?'<br>'+pcPayPill(s):''}</td><td>${dl(s.updated_at)}</td><td>${(s.fichiers||[]).length}</td><td><button class="sm" data-pc="${s.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun dossier ici.</td></tr>'}</tbody></table></div></div><div id="pcD"></div>`}
+    ${L.map(s=>{const f=s.formulaire||{};return `<tr><td><strong>${esc((f.prenom||'')+' '+(f.nom||''))}</strong>${f.c_client==='Oui'?`<br><span class="pill g">+ conjoint : ${esc(f.c_prenom||'')}</span>`:''}<br><small class="sub">${esc(f.courriel||'')}</small>${pcFiche(s)?`<br><a href="#" data-cli="${pcFiche(s).id}" style="font-size:13px">Fiche client</a>`:''}</td><td>${s.annee}</td><td>${s.type==='nouveau'?'Nouveau':'Existant'}</td><td><span class="pill ${s.statut==='reçue'?'g':s.statut==='terminée'?'ok':''}">${s.statut==='en traitement'?'commencé':esc(s.statut)}</span>${pcFac(s)||s.statut==='terminée'?'<br>'+pcPayPill(s):''}</td><td>${dl(s.updated_at)}</td><td>${(s.fichiers||[]).length}</td><td><button class="sm" data-pc="${s.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucun dossier ici.</td></tr>'}</tbody></table></div></div><div id="pcD"></div>`}
 /* « Tout télécharger » met les documents dans un .zip et passe un dossier « reçue » à « en traitement » */
 const PCST=['brouillon','reçue','en traitement','terminée'];
 async function pcStatut(id,st){const s=PCS.find(x=>x.id===id);if(!s||s.statut===st)return;const{error}=await sb.from('pc_soumissions').update({statut:st,updated_at:new Date().toISOString()}).eq('id',id);if(error){notify('Statut non enregistré : '+error.message,1);return false}s.statut=st;s.updated_at=new Date().toISOString();return true}
@@ -483,13 +483,27 @@ function pcLignes(s){const f=s.formulaire||{},cat=catalogue(),an=s.annee,situ=ne
   if([...situ].some(k=>/autonome|entreprise/i.test(k)))add(pr(/autonome/i),`Revenus de travail autonome — ${an}`);
   if([...situ].some(k=>/locati|loyer/i.test(k)))add(pr(/location/i),`Revenus de location — ${an}`);
   return L}
+const cleP=x=>cleNom({nom:x}).split(' ').filter(Boolean).sort().join(' ');
 async function pcClient(s){const f=s.formulaire||{},mail=String(f.courriel||'').trim().toLowerCase(),nomP=[f.prenom,f.nom].filter(Boolean).join(' ').trim();
-  const a=ACC.find(x=>x.user_id===s.user_id&&CLI.some(c=>c.id===x.client_id&&c.type!=='entreprise'));if(a)return CLI.find(c=>c.id===a.client_id);
-  let c=mail&&CLI.find(c=>c.type!=='entreprise'&&String(c.courriel||'').trim().toLowerCase()===mail);
-  if(!c&&nomP)c=CLI.find(c=>c.type!=='entreprise'&&cleNom(c)===cleNom({nom:nomP}));
-  if(!c)c=await nouveauClient(nomP||mail||'Client du portail',f.courriel||null);
+  const part=c=>c.type!=='entreprise';
+  const a=ACC.find(x=>x.user_id===s.user_id&&CLI.some(c=>c.id===x.client_id&&part(c)));if(a)return CLI.find(c=>c.id===a.client_id);
+  let c=mail&&CLI.find(c=>part(c)&&(String(c.courriel||'').trim().toLowerCase()===mail||(c.contacts||[]).some(p=>String(p.courriel||'').trim().toLowerCase()===mail)));
+  if(!c&&nomP)c=CLI.find(c=>part(c)&&(cleP(c.nom)===cleP(nomP)||cleP(c.contact||'')===cleP(nomP)));
+  if(!c){const adr=[f.app?`${f.app}-${f.adresse||''}`:f.adresse].filter(Boolean)[0]||null;
+    const{data,error}=await sb.from('cc_clients').insert({nom:nomP||mail||'Client du portail',contact:nomP||null,courriel:f.courriel||null,telephone:f.tel||null,adresse:adr,ville:f.ville||null,province:f.prov||'QC',code_postal:f.cp||null,
+      contacts:f.c_prenom||f.c_nom?[{nom:[f.c_prenom,f.c_nom].filter(Boolean).join(' '),role:'Conjoint(e)',courriel:f.cj_courriel||'',telephone:f.cj_tel||''}]:[],
+      type:'particulier',statut:'actif',actif:false,tps_tvq:false,ouverture:new Date().toLocaleDateString('fr-CA'),notes:`Fiche créée automatiquement à la réception de la déclaration ${s.annee} déposée dans le portail.`}).select().single();
+    if(error)throw error;CLI.push(data);c=data;c._nouveau=true}
   if(!ACC.some(x=>x.user_id===s.user_id&&x.client_id===c.id)){const r=await sb.from('cc_acces').insert({client_id:c.id,courriel:f.courriel||null,user_id:s.user_id,joint_le:new Date().toISOString()}).select().single();if(!r.error&&r.data)ACC.push(r.data)}
   return c}
+/* Dès qu'un particulier envoie sa déclaration dans le portail : sa fiche client est trouvée (compte, courriel ou nom) et reliée, sinon créée. Fait à l'ouverture de la Gestion. */
+let PCLIE=false;
+async function pcLierFiches(){if(PCLIE)return;PCLIE=true;let crees=0,lies=0;
+  try{for(const s of PCS.filter(s=>s.statut!=='brouillon'&&!ACC.some(x=>x.user_id===s.user_id&&CLI.some(c=>c.id===x.client_id&&c.type!=='entreprise')))){
+      try{const c=await pcClient(s);c._nouveau?crees++:lies++;delete c._nouveau}catch(err){console.warn('fiche portail',err)}}
+    if(crees||lies){notify([crees?`${crees} fiche(s) client créée(s)`:'',lies?`${lies} dossier(s) relié(s) à une fiche existante`:''].filter(Boolean).join(' · ')+' (impôts perso)');await load()}}
+  finally{PCLIE=false}}
+const pcFiche=s=>{const a=ACC.find(x=>x.user_id===s.user_id&&CLI.some(c=>c.id===x.client_id&&c.type!=='entreprise'));return a?CLI.find(c=>c.id===a.client_id):null};
 const lnRow=(l={})=>`<div class="row pfl" style="gap:8px;margin-top:6px"><input data-l="d" value="${esc(l.description||'')}" placeholder="Description" style="flex:1"><input data-l="m" value="${esc(String(l.montant||'').replace('.',','))}" placeholder="Prix avant taxes" inputmode="decimal" style="width:150px"><button class="sm" data-ldel title="Retirer">✕</button></div>`;
 const lnLire=box=>[...box.querySelectorAll('.pfl')].map(r=>({description:r.querySelector('[data-l=d]').value.trim(),montant:F().r2(parseFloat(r.querySelector('[data-l=m]').value.replace(/\s/g,'').replace(',','.'))||0)})).filter(l=>l.description);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ldel],[data-ladd]');if(!b)return;if(b.dataset.ladd!=null){b.closest('dialog').querySelector('.pflBox').insertAdjacentHTML('beforeend',lnRow())}else b.closest('.pfl').remove()});
@@ -1179,7 +1193,7 @@ Les dates relatives (« vendredi », « dans deux semaines ») sont calculées �
       ouvrir_client:{auto:true,titre:()=>'',apercu:()=>'',executer:async a=>{const c=iaCli(a.client_id);if(!c)throw new Error('client introuvable');EDIT=c;FT='fiche';CED=null;TAB='cli';render();window.scrollTo(0,0);return'Fiche ouverte : '+c.nom}}}})}
 async function start(s){const{data:m}=await sb.from('tl_membres').select('role').eq('user_id',s.user.id).maybeSingle();
   if(!m){$('auth').hidden=false;$('aM').textContent='Ce compte n’est pas autorisé dans l’intranet. Les clients utilisent le Portail client.';$('aM').className='msg err';await sb.auth.signOut();return}
-  $('auth').hidden=true;$('app').hidden=false;$('who').hidden=false;$('whoE').textContent=s.user.email;load().then(()=>{if(lireHash()){NAVC=true;try{render()}finally{NAVC=false}}iaInitC()})}
+  $('auth').hidden=true;$('app').hidden=false;$('who').hidden=false;$('whoE').textContent=s.user.email;load().then(()=>{if(lireHash()){NAVC=true;try{render()}finally{NAVC=false}}iaInitC();pcLierFiches()})}
 $('aF').onsubmit=async e=>{e.preventDefault();$('aM').textContent='Connexion…';const{data,error}=await sb.auth.signInWithPassword({email:$('aE').value.trim(),password:$('aP').value});if(error){$('aM').textContent='Courriel ou mot de passe invalide.';$('aM').className='msg err';return}start(data.session)};
 $('out').onclick=()=>sb.auth.signOut().then(()=>location.reload());
 (async()=>{const{data:{session}}=await sb.auth.getSession();session?start(session):$('auth').hidden=false})();
