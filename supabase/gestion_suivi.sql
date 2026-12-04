@@ -68,7 +68,11 @@ create table if not exists public.cc_rendezvous (
   jeton      text not null unique default encode(gen_random_bytes(16), 'hex'),
   created_at timestamptz not null default now()
 );
-create unique index if not exists cc_rdv_plage on public.cc_rendezvous (debut) where statut = 'confirmé';
+alter table public.cc_rendezvous add column if not exists conseiller   text;   -- adresse Microsoft 365 de la personne qui reçoit le rendez-vous
+alter table public.cc_rendezvous add column if not exists evenement_id text;   -- événement créé dans son agenda Outlook
+alter table public.cc_rendezvous add column if not exists lien_visio   text;   -- lien Teams
+drop index if exists public.cc_rdv_plage;
+create unique index if not exists cc_rdv_plage2 on public.cc_rendezvous (debut, coalesce(conseiller, '')) where statut = 'confirmé';
 alter table public.cc_rendezvous enable row level security;
 drop policy if exists cc_rdv_cabinet on public.cc_rendezvous;
 create policy cc_rdv_cabinet on public.cc_rendezvous for all using (public.tl_est_membre()) with check (public.tl_est_membre());
