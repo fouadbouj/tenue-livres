@@ -55,3 +55,4 @@ a.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;paddi
 /* mobile : onglets qui ne se chevauchent pas, barre du haut compacte */
 .tabs button{flex:0 0 auto}
 @media (max-width:640px){.top .brand span,#whoE{display:none}.top .who{gap:8px;font-size:13px}.top .who a{white-space:nowrap}.top button{padding:4px 10px}}
+@media (max-width:460px){.top .in{padding:10px 12px!important;gap:8px!important}.top .who{gap:7px!important;font-size:12px!important}.top .who button{padding:6px 9px;font-size:12px}.top .brand img.wm{height:20px}}
