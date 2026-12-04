@@ -1,4 +1,5 @@
-// Fonction serveur « cc-rappels » : rappels automatiques du Centre clients (TPS/TVQ).
+// Fonction serveur « cc-rappels » : rappels automatiques du Centre clients (TPS/TVQ) et relances (factures impayées, MR-69, ARC).
+// - { relances: true } (membre connecté) : relances du jour; la Gestion l'appelle une fois par jour.
 // - { sommaire: true } : envoie au cabinet (NOTIF_CABINET) la liste des échéances du mois (cron le 1er du mois).
 // - Appel automatique quotidien (pg_cron) avec l'en-tête x-cron-secret = CRON_SECRET :
 //   crée les demandes des périodes terminées et envoie le premier courriel, puis un rappel aux 7 jours (3 rappels au plus).
@@ -149,6 +150,66 @@ Boujrad CPA Inc.`;
 }
 
 
+// ---- Relances automatiques : factures impayées, procurations MR-69 à signer, autorisations ARC à confirmer ----
+// Textes : modèles de courriel du cabinet (cc_parametres « courriels »), sinon ces textes par défaut (mêmes clés que public/courriels.js).
+const MODELES_DEF: Record<string, { objet: string; texte: string }> = {
+  relance_facture: { objet: "Rappel : facture {numero}", texte: "Bonjour {prenom},\n\nSauf erreur de notre part, la facture {numero} de {montant} n’a pas encore été payée.\n\nVous pouvez la payer en ligne, par carte de crédit ou par virement Interac, au {lien}\n\nSi le paiement a déjà été fait, merci de ne pas tenir compte de ce message.\n\nMerci et bonne journée," },
+  relance_facture_finale: { objet: "Dernier rappel : facture {numero}", texte: "Bonjour {prenom},\n\nMalgré nos rappels, la facture {numero} de {montant} est toujours impayée.\n\nMerci de la régler dès que possible au {lien}. Si vous éprouvez une difficulté, répondez simplement à ce courriel : nous trouverons une solution ensemble.\n\nMerci de votre collaboration," },
+  relance_mr69: { objet: "Rappel : procuration Revenu Québec à signer", texte: "Bonjour {prenom},\n\nLa procuration pour Revenu Québec (MR-69) qui nous permet de vous représenter n’est pas encore signée.\n\nElle se signe en quelques secondes dans votre portail client : {lien}\n\nMerci et bonne journée," },
+  relance_arc: { objet: "Rappel : autorisation à confirmer dans Mon dossier (ARC)", texte: "Bonjour {prenom},\n\nNous avons soumis la demande d’autorisation qui nous permet de vous représenter auprès de l’Agence du revenu du Canada. Il vous reste à la confirmer.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier) de l’ARC.\n2. Ouvrez « Autorisations en attente » (ou la notification de demande de représentant).\n3. Confirmez la demande de Boujrad CPA Inc.\n\nCela prend une minute. Merci!" },
+};
+const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
+const argent = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(v).replace(/[  ]/g, " ");
+const prenomDe = (c: any) => { const ct = String(c?.contact || "").trim(); if (ct) return ct.split(/\s+/)[0]; return c?.type === "particulier" ? String(c?.nom || "").trim().split(/\s+/)[0] : ""; };
+const jours = (d: string | null | undefined, auj: Date) => (d ? (auj.getTime() - new Date(d).getTime()) / 864e5 : 9999);
+
+export async function relances(admin: any) {
+  const auj = new Date(), site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
+  const { data: pr } = await admin.from("cc_parametres").select("cle,valeur").in("cle", ["facturation", "courriels"]);
+  const P = (pr || []).find((x: any) => x.cle === "facturation")?.valeur || {}, M = { ...MODELES_DEF, ...((pr || []).find((x: any) => x.cle === "courriels")?.valeur || {}) };
+  const R = P.relances || {};
+  const out = { factures: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
+  const envoi = async (c: any, cle: string, v: Record<string, string>, note: string) => {
+    const m = M[cle] || MODELES_DEF[cle]; const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
+    await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars), text: remplir(m.texte, vars), replyTo: Deno.env.get("COURRIEL_REPONSE") });
+    await admin.from("cc_notes").insert({ client_id: c.id, type: "courriel", texte: note, auteur: "Relance automatique" });
+  };
+  // 1. Factures envoyées et impayées : relances aux jours choisis après l'envoi (par défaut 7, 14 et 30)
+  if (R.actif !== "non") {
+    const J = [R.j1, R.j2, R.j3].map((x: any, i: number) => +x || [7, 14, 30][i]);
+    const { data: fs } = await admin.from("cc_factures").select("*, cc_clients(*)").eq("mode", "autre").in("statut", ["à payer", "rejetée"]).not("envoye_le", "is", null).lt("relances", 3);
+    for (const f of fs || []) {
+      const c = f.cc_clients; const n = f.relances || 0;
+      if (!c?.courriel || (c.statut || "actif") === "inactif" || jours(f.envoye_le, auj) < J[n] || jours(f.derniere_relance, auj) < 3) continue;
+      try {
+        await envoi(c, n >= 2 ? "relance_facture_finale" : "relance_facture", { numero: f.numero, montant: argent(+f.total), lien: `${site}/payer.html?f=${f.jeton}`, echeance: f.echeance ? longue(f.echeance) : "" },
+          `${n >= 2 ? "Dernier rappel" : "Relance " + (n + 1)} de la facture ${f.numero} (${argent(+f.total)}) envoyé(e) à ${c.courriel}`);
+        await admin.from("cc_factures").update({ relances: n + 1, derniere_relance: auj.toISOString() }).eq("id", f.id); out.factures++;
+      } catch (e) { out.erreurs.push(`${f.numero} : ${String(e)}`); }
+    }
+  }
+  // 2. Procurations MR-69 publiées et pas encore signées : rappel aux 7 jours, 4 fois au plus
+  if (R.procurations !== "non") {
+    const { data: ps } = await admin.from("cc_publications").select("*, cc_clients(*)").eq("signature_requise", true).is("signe_le", null).lt("relances", 4);
+    for (const p of ps || []) {
+      const c = p.cc_clients; if (!c?.courriel || (c.statut || "actif") === "inactif" || !/MR-69|procuration/i.test(`${p.titre} ${p.type}`)) continue;
+      if (jours(p.created_at, auj) < 7 || jours(p.derniere_relance, auj) < 7) continue;
+      try { await envoi(c, "relance_mr69", { lien: `${site}/portail.html` }, `Rappel : procuration MR-69 à signer, envoyé à ${c.courriel}`); await admin.from("cc_publications").update({ relances: (p.relances || 0) + 1, derniere_relance: auj.toISOString() }).eq("id", p.id); out.mr69++; }
+      catch (e) { out.erreurs.push(`MR-69 ${c.nom} : ${String(e)}`); }
+    }
+    // 3. Autorisation ARC demandée, pas encore confirmée par le client : rappel aux 7 jours, 4 fois au plus
+    const { data: cs } = await admin.from("cc_clients").select("*").neq("statut", "inactif");
+    for (const c of cs || []) {
+      const k = c.checklist || {}; if (!k.arcDemande || k.procARC || !c.courriel || (k.arcRel || 0) >= 4) continue;
+      if (!k.arcRelLe) { await admin.from("cc_clients").update({ checklist: { ...k, arcRelLe: auj.toISOString() } }).eq("id", c.id); continue; } // le compte à rebours part de la première tournée
+      if (jours(k.arcRelLe, auj) < 7) continue;
+      try { await envoi(c, "relance_arc", {}, `Rappel : autorisation ARC à confirmer, envoyé à ${c.courriel}`); await admin.from("cc_clients").update({ checklist: { ...k, arcRel: (k.arcRel || 0) + 1, arcRelLe: auj.toISOString() } }).eq("id", c.id); out.arc++; }
+      catch (e) { out.erreurs.push(`ARC ${c.nom} : ${String(e)}`); }
+    }
+  }
+  return out;
+}
+
 // ---- Sommaire mensuel des échéances du cabinet (même calcul que l'onglet Échéancier du Centre clients) ----
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const court = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -258,6 +319,9 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // Relances (factures, MR-69, ARC) : demandées par la Gestion une fois par jour, ou faites par la tournée automatique
+    if (body.relances) return json({ ok: true, ...(await relances(admin)) });
+
     // Sommaire mensuel des échéances (cron du 1er du mois, ou bouton du Centre clients)
     if (body.sommaire) return json({ ok: true, ...(await sommaire(admin)) });
 
@@ -284,7 +348,8 @@ Deno.serve(async (req) => {
         } catch (e) { erreurs.push(`${c.nom} : ${String(e)}`); }
       }
     }
-    return json({ ok: true, crees, envoyes, erreurs });
+    const rel = await relances(admin).catch((e) => ({ erreur: String(e) }));
+    return json({ ok: true, crees, envoyes, erreurs, relances: rel });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
