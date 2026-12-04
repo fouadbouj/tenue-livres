@@ -452,7 +452,7 @@ function rPc(){const ys=[...new Set(PCS.map(s=>s.annee))].sort((a,b)=>b-a);if(!P
     <div class="row"><span class="pill g">${L.filter(s=>s.statut==='reçue').length} à traiter</span><span class="pill">${L.filter(s=>s.statut==='en traitement').length} en traitement</span><span class="pill">${L.filter(s=>s.statut==='brouillon').length} en cours de remplissage</span></div></div>
     <p class="sub" style="font-size:14px">Les clients créent leur compte sur le portail (boujradcpa.com → Connexion → Portail client), remplissent le formulaire et déposent leurs documents.</p>
     <div class="scroll"><table><thead><tr><th>Client</th><th>Année</th><th>Type</th><th>Statut</th><th>Mis à jour</th><th>Documents</th><th></th></tr></thead><tbody>
-    ${L.map(s=>{const f=s.formulaire||{};return `<tr><td><strong>${esc((f.prenom||'')+' '+(f.nom||''))}</strong>${f.c_client==='Oui'?`<br><span class="pill g">+ conjoint : ${esc(f.c_prenom||'')}</span>`:''}<br><small class="sub">${esc(f.courriel||'')}</small></td><td>${s.annee}</td><td>${s.type==='nouveau'?'Nouveau':'Existant'}</td><td><span class="pill ${s.statut==='reçue'?'g':s.statut==='terminée'?'ok':''}">${esc(s.statut)}</span></td><td>${dl(s.updated_at)}</td><td>${(s.fichiers||[]).length}</td><td><button class="sm" data-pc="${s.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucune soumission.</td></tr>'}</tbody></table></div></div><div id="pcD"></div>`}
+    ${L.map(s=>{const f=s.formulaire||{};return `<tr><td><strong>${esc((f.prenom||'')+' '+(f.nom||''))}</strong>${f.c_client==='Oui'?`<br><span class="pill g">+ conjoint : ${esc(f.c_prenom||'')}</span>`:''}<br><small class="sub">${esc(f.courriel||'')}</small></td><td>${s.annee}</td><td>${s.type==='nouveau'?'Nouveau':'Existant'}</td><td><span class="pill ${s.statut==='reçue'?'g':s.statut==='terminée'?'ok':''}">${esc(s.statut)}</span>${pcFac(s)||s.statut==='terminée'?'<br>'+pcPayPill(s):''}</td><td>${dl(s.updated_at)}</td><td>${(s.fichiers||[]).length}</td><td><button class="sm" data-pc="${s.id}">Ouvrir</button></td></tr>`}).join('')||'<tr><td colspan="7" class="sub">Aucune soumission.</td></tr>'}</tbody></table></div></div><div id="pcD"></div>`}
 /* « Tout télécharger » met les documents dans un .zip et passe un dossier « reçue » à « en traitement » */
 const PCST=['brouillon','reçue','en traitement','terminée'];
 async function pcStatut(id,st){const s=PCS.find(x=>x.id===id);if(!s||s.statut===st)return;const{error}=await sb.from('pc_soumissions').update({statut:st,updated_at:new Date().toISOString()}).eq('id',id);if(error){notify('Statut non enregistré : '+error.message,1);return false}s.statut=st;s.updated_at=new Date().toISOString();return true}
@@ -467,6 +467,81 @@ async function pcZip(id,btn){const s=PCS.find(x=>x.id===id);const F=s?.fichiers|
     const blob=await Z.generateAsync({type:'blob'}),f=s.formulaire||{},a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nomFic(`${[f.nom,f.prenom].filter(Boolean).join(' ')||'Client'} - impôts ${s.annee}.zip`);document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
     if(s.statut==='reçue'&&await pcStatut(id,'en traitement')){notify(`${F.length} document(s) téléchargé(s) · dossier passé « en traitement »`);pcRefaire(id)}else notify(`${F.length} document(s) téléchargé(s)`)}
   catch(err){notify('Téléchargement impossible : '+err.message,1)}finally{if(btn.isConnected){btn.disabled=false;btn.textContent=lbl}}}
+/* Dossier d'impôts « terminée » : confirmation, puis facture « à approuver » reliée au dossier (lignes devinées du formulaire, prix du catalogue).
+   À l'approbation (Facturation), le client reçoit UN courriel : déclaration prête + facture + paiement exigé avant la transmission + mode d'emploi TaxFolder. */
+const pcFac=s=>FAC.find(f=>f.soumission_id===s.id&&f.statut!=='annulée');
+const pcPayPill=s=>{const f=pcFac(s);if(!f)return s.statut==='terminée'?'<span class="pill">sans facture</span>':'';
+  return f.statut==='payée'?`<span class="pill ok">✓ Payée · prêt à transmettre</span>`:f.statut==='à approuver'?`<span class="pill g">Facture à approuver</span>`:`<span class="pill r">Non payée · ne pas transmettre</span>`};
+function pcLignes(s){const f=s.formulaire||{},cat=catalogue(),an=s.annee,situ=new Set([...(f.situ||[]),...(f.c_client==='Oui'?f.cj_situ||[]:[])]),L=[];
+  const pr=re=>cat.find(x=>re.test(x.d));const add=(x,txt)=>L.push({description:x?`${x.d} — ${an}`:txt,montant:x?.m?String(x.m):''});
+  add(f.c_client==='Oui'?pr(/couple/i):pr(/particulier/i),`Déclaration de revenus ${an}`);
+  if([...situ].some(k=>/autonome|entreprise/i.test(k)))add(pr(/autonome/i),`Revenus de travail autonome — ${an}`);
+  if([...situ].some(k=>/locati|loyer/i.test(k)))add(pr(/location/i),`Revenus de location — ${an}`);
+  return L}
+async function pcClient(s){const f=s.formulaire||{},mail=String(f.courriel||'').trim().toLowerCase(),nomP=[f.prenom,f.nom].filter(Boolean).join(' ').trim();
+  const a=ACC.find(x=>x.user_id===s.user_id&&CLI.some(c=>c.id===x.client_id&&c.type!=='entreprise'));if(a)return CLI.find(c=>c.id===a.client_id);
+  let c=mail&&CLI.find(c=>c.type!=='entreprise'&&String(c.courriel||'').trim().toLowerCase()===mail);
+  if(!c&&nomP)c=CLI.find(c=>c.type!=='entreprise'&&cleNom(c)===cleNom({nom:nomP}));
+  if(!c)c=await nouveauClient(nomP||mail||'Client du portail',f.courriel||null);
+  if(!ACC.some(x=>x.user_id===s.user_id&&x.client_id===c.id)){const r=await sb.from('cc_acces').insert({client_id:c.id,courriel:f.courriel||null,user_id:s.user_id,joint_le:new Date().toISOString()}).select().single();if(!r.error&&r.data)ACC.push(r.data)}
+  return c}
+const lnRow=(l={})=>`<div class="row pfl" style="gap:8px;margin-top:6px"><input data-l="d" value="${esc(l.description||'')}" placeholder="Description" style="flex:1"><input data-l="m" value="${esc(String(l.montant||'').replace('.',','))}" placeholder="Prix avant taxes" inputmode="decimal" style="width:150px"><button class="sm" data-ldel title="Retirer">✕</button></div>`;
+const lnLire=box=>[...box.querySelectorAll('.pfl')].map(r=>({description:r.querySelector('[data-l=d]').value.trim(),montant:F().r2(parseFloat(r.querySelector('[data-l=m]').value.replace(/\s/g,'').replace(',','.'))||0)})).filter(l=>l.description);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ldel],[data-ladd]');if(!b)return;if(b.dataset.ladd!=null){b.closest('dialog').querySelector('.pflBox').insertAdjacentHTML('beforeend',lnRow())}else b.closest('.pfl').remove()});
+function dlgPcFin(s,note){const f=s.formulaire||{},qui=[f.prenom,f.nom].filter(Boolean).join(' ')+(f.c_client==='Oui'?` et ${f.c_prenom||''}`:''),deja=pcFac(s);
+  let d=$('pfDlg');if(!d){d=document.createElement('dialog');d.id='pfDlg';d.style.cssText='max-width:720px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 6px">Êtes-vous sûr d’avoir terminé ce dossier?</h2><p style="margin:0 0 12px">Déclaration ${s.annee} de <strong>${esc(qui)}</strong>.</p>
+    ${deja?`<p class="sub">Une facture existe déjà pour ce dossier (${esc(deja.numero||'')}, ${esc(deja.statut)}) : aucune nouvelle facture ne sera créée.</p>`:`<h3 style="margin:8px 0 2px">Facture à préparer</h3><p class="sub" style="font-size:14px;margin:0">Elle sera « à approuver » dans Facturation : rien n’est envoyé au client avant l’approbation. Prix avant taxes, modifiables.</p>
+    <div class="pflBox">${pcLignes(s).map(lnRow).join('')}</div><button class="sm" data-ladd style="margin-top:6px">+ Ligne</button>
+    <p class="sub" style="font-size:14px;margin:12px 0 0">À l’approbation, le client recevra un seul courriel : sa déclaration est prête, la facture, le <strong>paiement exigé avant la transmission</strong> et comment signer et retrouver ses copies dans TaxFolder.</p>`}
+    <div class="row" style="margin-top:16px;gap:8px"><button class="pri" id="pfOk">Oui, le dossier est terminé</button><button id="pfX">Annuler</button><span class="msg" id="pfM"></span></div>`;
+  $('pfX').onclick=()=>d.close();
+  $('pfOk').onclick=async()=>{const b=$('pfOk');b.disabled=true;$('pfM').textContent='Enregistrement…';
+    try{if(!deja){const lignes=lnLire(d);if(!lignes.length)throw new Error('ajoutez au moins une ligne à la facture');
+        const c=await pcClient(s),tax=F().taxes(lignes.reduce((t,l)=>t+l.montant,0),true),auj=new Date().toLocaleDateString('fr-CA');
+        const{error}=await sb.from('cc_factures').insert({client_id:c.id,lignes,...tax,mode:'autre',statut:'à approuver',echeance:auj,date:auj,emetteur:emetteur(),soumission_id:s.id,envoi:{type:'impots',annee:s.annee,prenom:f.prenom||'',couple:f.c_client==='Oui'}});
+        if(error)throw new Error(/check|statut|soumission_id|envoi|column/i.test(error.message)?'la base de données n’est pas à jour : exécutez supabase/impots_facture.sql dans Supabase':error.message)}
+      const{error}=await sb.from('pc_soumissions').update({statut:'terminée',note_cabinet:note,updated_at:new Date().toISOString()}).eq('id',s.id);if(error)throw error;
+      d.close();notify(deja?'Dossier terminé':'Dossier terminé · facture à approuver dans Facturation');await load();TAB='pc';render();pcOpen(s.id)}
+    catch(err){$('pfM').textContent='Impossible : '+(err.message||err);b.disabled=false}};
+  d.showModal()}
+/* Approuver une facture préparée : prix modifiables, puis la fenêtre « Vérifier et envoyer » avec le courriel de fin de dossier */
+function msgImpots(f,c,pay){const e=f.envoi||{},nb=e.couple?'vos déclarations de revenus':'votre déclaration de revenus',sing=!e.couple;
+  return `Bonjour${e.prenom?' '+e.prenom:''},
+
+Bonne nouvelle : ${nb} ${e.annee||''} ${sing?'est terminée':'sont terminées'}.
+
+Avant de ${sing?'la':'les'} transmettre aux gouvernements, nous avons besoin de deux choses de votre part.
+
+1. Le paiement de la facture ci-jointe (${f.numero}, ${F().money(f.total).replace(/ | /g,' ')} taxes incluses). ${sing?'Votre déclaration est transmise':'Vos déclarations sont transmises'} seulement après la réception du paiement.
+${[pay.lien&&pay.carte?`• Carte de crédit : payez en ligne en toute sécurité au ${pay.lien}`:'',pay.interac?`• Virement Interac : envoyez le montant à ${pay.interac} en indiquant le numéro de facture ${f.numero} dans le message${pay.interacNote?' ('+pay.interacNote+')':''}`:''].filter(Boolean).join('\n')||'• Communiquez avec nous pour le mode de paiement'}
+
+2. Votre signature électronique des autorisations de transmission (fédéral et Québec), dans TaxFolder.
+
+TaxFolder est notre plateforme sécurisée. Vous allez recevoir un courriel de TaxFolder. Pour y entrer :
+• Ouvrez ce courriel et cliquez sur le lien qu’il contient.
+• La première fois, créez votre mot de passe. Les fois suivantes, connectez-vous avec votre adresse courriel et ce mot de passe.
+• Signez les documents indiqués.
+• Téléchargez vos copies de déclaration et gardez-les en lieu sûr.
+
+Vous ne trouvez pas le courriel de TaxFolder? Vérifiez vos courriels indésirables. Vous n’arrivez pas à vous connecter? Répondez simplement à ce courriel : nous vous aiderons.
+
+Merci de votre confiance!
+
+Boujrad CPA Inc.`}
+function dlgApprouver(f){const c=CLI.find(x=>x.id===f.client_id)||{};let d=$('pfDlg');if(!d){d=document.createElement('dialog');d.id='pfDlg';d.style.cssText='max-width:720px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 6px">Approuver la facture ${esc(f.numero||'')}</h2><p style="margin:0 0 8px">${esc(c.nom||'')}${f.envoi?.type==='impots'?` · déclaration ${esc(String(f.envoi.annee||''))}`:''}</p><p class="sub" style="font-size:14px;margin:0">Prix avant taxes, modifiables. Ensuite, vous vérifiez le courriel avant l’envoi.</p>
+    <div class="pflBox">${(f.lignes||[]).map(lnRow).join('')}</div><button class="sm" data-ladd style="margin-top:6px">+ Ligne</button>
+    <label class="row" style="gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="paT"${+f.tps>0||!(f.lignes||[]).length?' checked':''}> TPS et TVQ</label>
+    <div class="row" style="margin-top:16px;gap:8px"><button class="pri" id="paOk">Approuver et vérifier le courriel</button><button id="paX">Annuler</button><span class="msg" id="paM"></span></div>`;
+  $('paX').onclick=()=>d.close();
+  $('paOk').onclick=async()=>{const lignes=lnLire(d).filter(l=>l.montant>0);if(!lignes.length||lnLire(d).some(l=>!l.montant)){$('paM').textContent='Chaque ligne doit avoir un prix.';return}$('paOk').disabled=true;
+    const auj=new Date().toLocaleDateString('fr-CA'),t=F().taxes(lignes.reduce((s,l)=>s+l.montant,0),$('paT').checked);
+    const{data,error}=await sb.from('cc_factures').update({lignes,...t,statut:'à payer',date:auj,echeance:auj}).eq('id',f.id).select().single();if(error){$('paM').textContent=error.message;$('paOk').disabled=false;return}
+    d.close();await load();const g=FAC.find(x=>x.id===f.id)||data;const pay=payInfo(g);
+    await dlgEnvoiFacture(g,g.envoi?.type==='impots'?{objet:`${g.envoi.couple?'Vos déclarations de revenus '+g.envoi.annee+' sont prêtes':'Votre déclaration de revenus '+g.envoi.annee+' est prête'} — facture ${g.numero}`,texte:msgImpots(g,c,pay)}:{});render()};
+  d.showModal()}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-fappr]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.fappr);if(f)dlgApprouver(f)});
 async function pcOpen(id){const s=PCS.find(x=>x.id===id);if(!s)return;const f=s.formulaire||{};
   const kv=Object.entries(LAB).filter(([k])=>f[k]!=null&&f[k]!=='').map(([k,l])=>`<dt>${esc(l)}</dt><dd>${esc(f[k])}</dd>`).join('');
   const sit=(f.situ||[]).join(', ');const chg=Object.entries(CHGL).filter(([k])=>f[k]).map(([,l])=>l).join(', ');
@@ -589,7 +664,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,a[d
   if(b.id==='cCancel'){EDIT=null;CED=null;rCli();return}
   if(b.dataset.pczip){pcZip(b.dataset.pczip,b);return}
   if(b.dataset.pc){pcOpen(b.dataset.pc);return}if(b.id==='pcX'){$('pcD').innerHTML='';return}
-  if(b.id==='pcSave'){const{error}=await sb.from('pc_soumissions').update({statut:$('pcS').value,note_cabinet:$('pcN').value.trim()||null,updated_at:new Date().toISOString()}).eq('id',b.dataset.id);$('pcM').textContent=error?error.message:'Enregistré.';if(!error){notify('Dossier mis à jour');const id=b.dataset.id;await load();TAB='pc';render();pcOpen(id)}}});
+  if(b.id==='pcSave'){const s0=PCS.find(x=>x.id===b.dataset.id);if(s0&&$('pcS').value==='terminée'&&s0.statut!=='terminée'){dlgPcFin(s0,$('pcN').value.trim()||null);return}const{error}=await sb.from('pc_soumissions').update({statut:$('pcS').value,note_cabinet:$('pcN').value.trim()||null,updated_at:new Date().toISOString()}).eq('id',b.dataset.id);$('pcM').textContent=error?error.message:'Enregistré.';if(!error){notify('Dossier mis à jour');const id=b.dataset.id;await load();TAB='pc';render();pcOpen(id)}}});
 
 
 /* ---------- facturation et débits préautorisés ---------- */
@@ -598,7 +673,7 @@ const F=()=>window.FACTURE;
 const fmt=v=>F().money(v);
 const acOf=id=>ACCD.filter(a=>a.client_id===id).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
 const acActif=id=>ACCD.find(a=>a.client_id===id&&a.statut==='actif');
-const STF={'à prélever':'g','transmise':'g','payée':'ok','rejetée':'r','à payer':'r','annulée':''};
+const STF={'à approuver':'g','à prélever':'g','transmise':'g','payée':'ok','rejetée':'r','à payer':'r','annulée':''};
 /* identité du cabinet : Intranet › Paramètres du cabinet (repli sur les anciennes valeurs) */
 const emetteur=()=>({nom:CAB.nom||'Boujrad CPA Inc.',adresse:CAB.adresse||'220-672, boulevard des Laurentides',ville:CAB.ville||'Laval (Québec) H7G 2V9',tps:CAB.tps||PAR.tps||'',tvq:CAB.tvq||PAR.tvq||'',courriel:CAB.courrielFact||CAB.courriel||PAR.courriel||'',telephone:CAB.telephone||''});
 const nomC=id=>CLI.find(c=>c.id===id)?.nom||'?';
@@ -648,12 +723,12 @@ async function genererFichier(){const p=PAR,need=[['organisme',/^\d{10}$/,'numé
 function telecharger(nom,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=nom;document.body.appendChild(a);a.click();a.remove()}
 
 /* -- factures -- */
-function vFac(){const flt={ouvertes:f=>['à prélever','transmise','rejetée','à payer'].includes(f.statut),impayees:f=>['rejetée','à payer'].includes(f.statut),payees:f=>f.statut==='payée',toutes:()=>true}[FF];
+function vFac(){const flt={appr:f=>f.statut==='à approuver',ouvertes:f=>['à prélever','transmise','rejetée','à payer'].includes(f.statut),impayees:f=>['rejetée','à payer'].includes(f.statut),payees:f=>f.statut==='payée',toutes:()=>true}[FF];
   const L=FAC.filter(flt).sort((a,b)=>(b.numero||'').localeCompare(a.numero||''));
-  $('fvBody').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row" style="gap:6px">${[['ouvertes','En cours'],['impayees','Impayées'],['payees','Payées'],['toutes','Toutes']].map(([k,l])=>`<button class="sm${FF===k?' pri':''}" data-ff="${k}">${l}</button>`).join('')}</div><button class="pri" data-fnew="">+ Nouvelle facture</button></div>
+  $('fvBody').innerHTML=`<div class="row" style="justify-content:space-between"><div class="row" style="gap:6px">${[['appr',`À approuver${FAC.some(f=>f.statut==='à approuver')?` (${FAC.filter(f=>f.statut==='à approuver').length})`:''}`],['ouvertes','En cours'],['impayees','Impayées'],['payees','Payées'],['toutes','Toutes']].map(([k,l])=>`<button class="sm${FF===k?' pri':''}" data-ff="${k}">${l}</button>`).join('')}</div><button class="pri" data-fnew="">+ Nouvelle facture</button></div>
     <div id="fnBox"></div><div class="scroll" style="margin-top:12px">${facTable(L,1)}</div>`}
 const facTable=(L,cli)=>`<table><thead><tr><th>Facture</th>${cli?'<th>Client</th>':''}<th>Description</th><th class="r">Total</th><th>Paiement</th><th>Statut</th><th></th></tr></thead><tbody>${L.map(f=>`<tr><td><strong>${esc(f.numero||'')}</strong><br><small class="sub">${dl(f.date)}</small></td>${cli?`<td><a href="#" data-cli="${f.client_id}">${esc(nomC(f.client_id))}</a></td>`:''}<td>${esc((f.lignes||[]).map(l=>l.description).join(' · ')).slice(0,90)}</td><td class="r">${fmt(f.total)}</td><td>${f.mode==='dpa'?'Débit préautorisé':f.paye_par==='carte'?'Carte de crédit':f.paye_par==='interac'?'Interac':'Interac ou carte'}${f.echeance&&f.mode==='autre'?`<br><small class="sub">dû le ${dl(f.echeance)}</small>`:''}${f.envoye_le?`<br><small class="sub">envoyée le ${dl(f.envoye_le)}</small>`:''}</td>
-  <td><span class="pill ${STF[f.statut]}">${esc(f.statut)}</span>${f.paye_le?`<br><small class="sub">${dl(f.paye_le)}</small>`:''}</td><td><div class="row" style="gap:6px"><button class="sm" data-fprint="${f.id}">Voir</button>${f.mode==='autre'&&['à payer','rejetée'].includes(f.statut)?`<button class="sm" data-fsend="${f.id}">${f.envoye_le?'Renvoyer':'Envoyer'}</button>`:''}${['transmise','à payer','rejetée','à prélever'].includes(f.statut)?`<button class="sm pri" data-fst="${f.id}" data-v="payée">Payée</button>`:''}${f.statut==='transmise'?`<button class="sm danger" data-fst="${f.id}" data-v="rejetée">Débit refusé</button>`:''}${f.statut==='rejetée'&&acActif(f.client_id)?`<button class="sm" data-fst="${f.id}" data-v="à prélever">Reprélever</button>`:''}${['à prélever','à payer','rejetée'].includes(f.statut)?`<button class="sm danger" data-fst="${f.id}" data-v="annulée">Annuler</button>`:''}</div></td></tr>`).join('')||`<tr><td colspan="${cli?7:6}" class="sub">Aucune facture.</td></tr>`}</tbody></table>`;
+  <td><span class="pill ${STF[f.statut]}">${esc(f.statut)}</span>${f.paye_le?`<br><small class="sub">${dl(f.paye_le)}</small>`:''}</td><td><div class="row" style="gap:6px"><button class="sm" data-fprint="${f.id}">Voir</button>${f.statut==='à approuver'?`<button class="sm pri" data-fappr="${f.id}">Approuver</button><button class="sm danger" data-fst="${f.id}" data-v="annulée">Annuler</button>`:''}${f.mode==='autre'&&['à payer','rejetée'].includes(f.statut)?`<button class="sm" data-fsend="${f.id}">${f.envoye_le?'Renvoyer':'Envoyer'}</button>`:''}${['transmise','à payer','rejetée','à prélever'].includes(f.statut)?`<button class="sm pri" data-fst="${f.id}" data-v="payée">Payée</button>`:''}${f.statut==='transmise'?`<button class="sm danger" data-fst="${f.id}" data-v="rejetée">Débit refusé</button>`:''}${f.statut==='rejetée'&&acActif(f.client_id)?`<button class="sm" data-fst="${f.id}" data-v="à prélever">Reprélever</button>`:''}${['à prélever','à payer','rejetée'].includes(f.statut)?`<button class="sm danger" data-fst="${f.id}" data-v="annulée">Annuler</button>`:''}</div></td></tr>`).join('')||`<tr><td colspan="${cli?7:6}" class="sub">Aucune facture.</td></tr>`}</tbody></table>`;
 function facForm(cid){const c=CLI.find(x=>x.id===cid);return `<div class="card" style="box-shadow:none;border:1px solid var(--line);margin-top:12px"><h3 style="margin-top:0">Nouvelle facture</h3><div class="grid">
   <label class="f"><b class="req">Client</b><select id="fnC"><option value="__nouveau">+ Nouveau client…</option>${CLI.map(x=>`<option value="${x.id}"${x.id===cid?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>
   <label class="f fnNv" hidden><b class="req">Nom du nouveau client</b><input id="fnNom"></label><label class="f fnNv" hidden><b class="req">Courriel du nouveau client</b><input id="fnMail" type="email"></label>
@@ -688,15 +763,15 @@ async function envoyerFacture(f,to,objet,texte){const c=CLI.find(x=>x.id===f.cli
   await load();notify(`Facture ${f.numero} envoyée à ${to}`)}
 /* Vérifier avant d'envoyer : la facture telle que le client la recevra, le courriel (destinataire modifiable, objet, message), puis « Envoyer ».
    Utilisée partout : facture créée par l'assistant IA, nouvelle facture, bouton « Envoyer » de la liste. Annuler = la facture reste créée, non envoyée. */
-function dlgEnvoiFacture(f){return new Promise(fin=>{const c=CLI.find(x=>x.id===f.client_id)||{},pay=payInfo(f);
+function dlgEnvoiFacture(f,o={}){return new Promise(fin=>{const c=CLI.find(x=>x.id===f.client_id)||{},pay=payInfo(f);
   let d=$('feDlg');if(!d){d=document.createElement('dialog');d.id='feDlg';d.style.cssText='max-width:1100px;width:calc(100% - 32px);border:0;border-radius:16px;padding:20px';document.body.appendChild(d)}
   d.innerHTML=`<h2 style="margin:0 0 4px">Vérifier et envoyer la facture ${esc(f.numero||'')}</h2><p class="sub" style="margin:0 0 10px;font-size:14px">${esc(c.nom||'')} · total <strong>${fmt(f.total)}</strong>. Le PDF ci-dessous est joint au courriel.</p>
     <div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start">
       <iframe id="feF" sandbox="allow-same-origin" style="width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>
       <div><label class="f"><b>À</b><input id="feTo" type="email" value="${esc(c.courriel||'')}" placeholder="courriel du client"></label>
         <label class="row" style="gap:6px;align-items:center;margin:6px 0 0;font-size:14px" id="feMajL" hidden><input type="checkbox" id="feMaj" checked> Enregistrer ce courriel dans la fiche du client</label>
-        <label class="f" style="margin-top:8px"><b>Objet</b><input id="feS" value="${esc(`Facture ${f.numero} — Boujrad CPA Inc.`)}"></label>
-        <label class="f" style="margin-top:8px"><b>Message</b><textarea id="feT" style="min-height:300px;font-size:14px">${esc(F().courrielFacture(f,c,pay))}</textarea></label>
+        <label class="f" style="margin-top:8px"><b>Objet</b><input id="feS" value="${esc(o.objet||`Facture ${f.numero} — Boujrad CPA Inc.`)}"></label>
+        <label class="f" style="margin-top:8px"><b>Message</b><textarea id="feT" style="min-height:300px;font-size:14px">${esc(o.texte||F().courrielFacture(f,c,pay))}</textarea></label>
         <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
         <div class="row" style="margin-top:10px;gap:8px"><button class="pri" id="feGo">Envoyer</button><button id="feX">Ne pas envoyer maintenant</button><span class="msg" id="feM"></span></div></div></div>`;
   $('feF').srcdoc=F().factureHtml(f,c);

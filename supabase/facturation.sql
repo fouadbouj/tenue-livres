@@ -88,7 +88,7 @@ drop policy if exists cc_lot_cabinet on public.cc_lots_dpa;
 create policy cc_par_cabinet on public.cc_parametres  for all using (public.tl_est_membre()) with check (public.tl_est_membre());
 create policy cc_dpa_cabinet on public.cc_dpa_accords for all using (public.tl_est_membre()) with check (public.tl_est_membre());
 create policy cc_fac_cabinet on public.cc_factures    for all using (public.tl_est_membre()) with check (public.tl_est_membre());
-create policy cc_fac_client  on public.cc_factures    for select using (statut <> 'annulée' and client_id in (select public.pc_mes_entreprises()));
+create policy cc_fac_client  on public.cc_factures    for select using (statut not in ('annulée','à approuver') and client_id in (select public.pc_mes_entreprises()));
 create policy cc_lot_cabinet on public.cc_lots_dpa    for all using (public.tl_est_membre()) with check (public.tl_est_membre());
 
 -- Le client signe l'accord de DPA dans son portail (avec le contrat). Les renseignements bancaires ne sont jamais relus par le client.

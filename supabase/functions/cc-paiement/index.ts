@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
 
     const { action, jeton } = await req.json();
     const f = await facture(jeton);
-    if (!f || f.statut === "annulée") return json({ error: "Facture introuvable." }, 404);
+    if (!f || f.statut === "annulée" || f.statut === "à approuver") return json({ error: "Facture introuvable." }, 404);
     const { data: par } = await admin().from("cc_parametres").select("valeur").eq("cle", "facturation").maybeSingle();
     const P = (par?.valeur || {}) as Record<string, string>;
     const carte = !!Deno.env.get("STRIPE_SECRET_KEY") && P.carte === "oui";
