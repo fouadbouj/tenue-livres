@@ -3,7 +3,7 @@
 const notify=(m,err)=>{let t=document.getElementById('ntf');if(!t){t=document.createElement('div');t.id='ntf';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=(err?'':'✓ ')+m;t.className=(err?'err ':'')+'on';clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),4500)};
 const cfg=window.CONFIG||{},sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let U=null,DOS=null,SOU=null,F={},TYPE='',STEP=1,FILES=[];
+let U=null,DOS=null,SOU=null,F={},TYPE='',STEP=1,FILES=[],DERN='';
 const now=new Date(),Y0=now.getMonth()>=10?now.getFullYear():now.getFullYear()-1;
 
 /* ---------- définition des formulaires ---------- */
@@ -84,7 +84,7 @@ function render(){const y=+$('yr').value;
     <p>${(SOU.fichiers||[]).length} document(s) déposé(s). Nous communiquerons avec vous si un renseignement manque.</p>${SOU.note_cabinet?`<div class="info">${esc(SOU.note_cabinet)}</div>`:''}
     <p class="sub" style="margin-top:12px">Vous avez oublié un document? Communiquez avec nous avant de le déposer, pour que votre déclaration ne soit pas déjà transmise.</p></div>`;return}
   if(!TYPE){steps(1);$('view').innerHTML=`<div class="card"><h2>Bienvenue</h2><p class="sub">Choisissez votre situation pour l’année ${y}.</p>
-    <div class="choice"><button data-type="nouveau"><strong>Nouveau client</strong><span>C’est la première fois que Boujrad CPA prépare votre déclaration.</span></button><button data-type="existant"${DOS?' aria-pressed="true"':''}><strong>Client existant</strong><span>Nous avons déjà préparé votre déclaration : indiquez seulement ce qui a changé.</span></button></div></div>`;return}
+    <div class="choice"><button data-type="nouveau"${(DERN||(DOS?'existant':''))==='nouveau'?' aria-pressed="true"':''}><strong>Nouveau client</strong><span>C’est la première fois que Boujrad CPA prépare votre déclaration.</span></button><button data-type="existant"${(DERN||(DOS?'existant':''))==='existant'?' aria-pressed="true"':''}><strong>Client existant</strong><span>Nous avons déjà préparé votre déclaration : indiquez seulement ce qui a changé.</span></button></div></div>`;return}
   if(STEP===1){const S_=sections(TYPE);let h=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${TYPE==='nouveau'?'Formulaire nouveau client':'Formulaire client existant'} · ${y}</h2><button class="sm" id="chType">Changer</button></div>
     <p class="sub" style="margin-top:6px">Les champs marqués d’un astérisque sont requis. Vos réponses sont enregistrées à chaque étape.</p>`;
     if(TYPE==='existant')h+=`<h3>Qu’est-ce qui a changé depuis votre dernière déclaration?</h3><div class="opts">${CHG.map(([k,l])=>`<label class="opt"><input type="checkbox" data-k="${k}"${F[k]?' checked':''}> ${l}</label>`).join('')}</div>`;
@@ -146,7 +146,7 @@ function confEnvoi(){let d=document.getElementById('envDlg');if(!d){d=document.c
 document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;
   if(b.id==='send'){confEnvoi();return}
   if(b.dataset.type){TYPE=b.dataset.type;if(TYPE==='existant'&&DOS?.profil)F={...DOS.profil,...F};F.courriel=F.courriel||U.email;steps(1);render();return}
-  if(b.id==='chType'){TYPE='';render();return}
+  if(b.id==='chType'){DERN=TYPE;TYPE='';render();return}
   if(b.id==='addE'){F.enfants=[...(F.enfants||[]),{lien:'Enfant',garde:'Exclusive (vit avec moi)'}];render();return}
   if(b.dataset.delE!=null){F.enfants.splice(+b.dataset.delE,1);render();return}
   if(b.id==='next1'){const E=errors();if(E.length){$('fErr').innerHTML=E.slice(0,8).map(esc).join('<br>');return}b.disabled=true;$('sv').textContent='Enregistrement…';
