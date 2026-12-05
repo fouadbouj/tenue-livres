@@ -20,7 +20,9 @@ sb.from=t=>{const q=jFrom(t);if(!JT[t])return q;for(const m of ['insert','update
   q[m]=(...a)=>{const r=o.apply(q,a);try{const ot=r.then.bind(r);r.then=(ok,ko)=>ot(res=>{if(!res?.error)jEcrire(t,m,a[0],r);return ok?ok(res):res},ko)}catch(e){}return r}}return q};
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const SITE=cfg.APP_URL||location.origin,dl=x=>x?new Date((x.length===10?x+'T12:00':x)).toLocaleDateString('fr-CA',{day:'numeric',month:'short',year:'numeric'}):'—';
+/* Dates : un seul formateur et un cache (toLocaleDateString recrée un formateur à chaque appel, très lent sur 10 000 dates) */
+const DLF=new Intl.DateTimeFormat('fr-CA',{day:'numeric',month:'short',year:'numeric'}),DLC=new Map(),MLF=new Intl.DateTimeFormat('fr-CA',{month:'long',year:'numeric',timeZone:'UTC'});
+const SITE=cfg.APP_URL||location.origin,dl=x=>{if(!x)return'—';let r=DLC.get(x);if(r===undefined){const d=new Date(x.length===10?x+'T12:00':x);r=isNaN(d)?'Invalid Date':DLF.format(d);if(DLC.size>20000)DLC.clear();DLC.set(x,r)}return r};
 let PCM=[],SVC=[],ACC=[],PUB=[],MSG=[],CLI=[],DEM=[],PCS=[],TAB=location.hash==='#paiements'?'pay':location.hash==='#services'?'dt':'board',PAYF='',NEWPAY=new Set(),EDIT=null,FILT='ouvertes',PCY='';
 const notify=(m,err)=>{let t=document.getElementById('ntf');if(!t){t=document.createElement('div');t.id='ntf';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=(err?'':'✓ ')+m;t.className=(err?'err ':'')+'on';clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),4200)};
 window.CCsb=sb;window.CCnotify=(m,e)=>notify(m,e);
@@ -34,7 +36,13 @@ function periodes(c,auj=new Date()){const M=+String(c.fin_exercice).slice(0,2)||
     out.push({periode:`${pas===1?'M':pas===3?'T':'A'}-${iso(fin)}`,debut:iso(new Date(Date.UTC(y,m-pas,1))),fin:iso(fin),echeance:iso(pas===12?finMois(y,m+3):finMois(y,m+1))})}return out}
 const STP={'à envoyer':'g','envoyée':'g','reçue':'ok','apportée au bureau':'ok','annulée':''};
 
-async function load(){const[a,b,c,d,e,f,g,h,k,l,m1,m2,m3,m4,m5,m6]=await Promise.all([sb.from('cc_clients').select('*').order('nom'),sb.from('cc_demandes').select('*').order('fin',{ascending:false}),sb.from('pc_soumissions').select('*').order('updated_at',{ascending:false}),sb.from('cc_acces').select('*'),sb.from('cc_publications').select('*').order('created_at',{ascending:false}),sb.from('cc_messages').select('*').order('created_at'),sb.from('cc_contrats').select('*'),sb.from('cc_taches').select('*'),sb.from('cc_notes').select('*').order('created_at',{ascending:false}),sb.from('cc_echeances').select('*'),sb.from('cc_dpa_accords').select('*'),sb.from('cc_factures').select('*'),sb.from('cc_lots_dpa').select('*'),sb.from('cc_parametres').select('*'),sb.from('cc_services').select('*').order('created_at',{ascending:false}),sb.from('pc_messages').select('*').order('created_at',{ascending:false})]);PCM=(m6.data||[]).filter(x=>!x.traite_le);
+/* Supabase renvoie au plus 1000 lignes par requête : on lit par tranches de 1000 pour ne jamais perdre de données quand le cabinet grandit */
+async function tout(mk){let out=[];for(let i=0;;i+=1000){const q=mk(),r=q.range?await q.range(i,i+999):await q;if(r.error)return r;const L=r.data||[];out=out.concat(L);if(!q.range||L.length!==1000||i>=200000)return{data:out,error:null}}}
+/* Un seul rechargement à la fois : les appels rapprochés (plusieurs clics) sont regroupés en un seul rechargement de plus */
+let LDP=null,LDA=false;
+function load(){if(LDP){LDA=true;return LDP}LDP=(async()=>{try{do{LDA=false;await load0()}while(LDA)}finally{LDP=null}})();return LDP}
+async function load0(){const T=(t,o,asc)=>tout(()=>{const q=sb.from(t).select('*');return o?q.order(o,{ascending:!!asc}):q});
+  const[a,b,c,d,e,f,g,h,k,l,m1,m2,m3,m4,m5,m6]=await Promise.all([T('cc_clients','nom',1),T('cc_demandes','fin'),T('pc_soumissions','updated_at'),T('cc_acces'),T('cc_publications','created_at'),T('cc_messages','created_at',1),T('cc_contrats'),T('cc_taches'),T('cc_notes','created_at'),T('cc_echeances'),T('cc_dpa_accords'),T('cc_factures'),T('cc_lots_dpa'),T('cc_parametres'),T('cc_services','created_at'),T('pc_messages','created_at')]);PCM=(m6.data||[]).filter(x=>!x.traite_le);
   ACC=d.data||[];PUB=e.data||[];MSG=f.data||[];CTR=g.data||[];TCH=h.data||[];NOT=k.data||[];ECH=l.data||[];ACCD=m1.data||[];FAC=m2.data||[];LOTS=m3.data||[];SVC=m5.data||[];MDLP=(m4.data||[]).find(x=>x.cle==='courriels')?.valeur||{};window.COURRIELS?.charger(MDLP);PAR=(m4.data||[]).find(x=>x.cle==='facturation')?.valeur||{};REPR=(m4.data||[]).find(x=>x.cle==='representant')?.valeur||{};CAB=(m4.data||[]).find(x=>x.cle==='cabinet')?.valeur||{};CONF=(m4.data||[]).find(x=>x.cle==='configuration')?.valeur||{};SAUVP=(m4.data||[]).find(x=>x.cle==='sauvegarde')?.valeur||null;
   if(a.error){$('tdem').innerHTML=`<div class="card"><p class="msg err">Lecture impossible : ${esc(a.error.message)}. Avez-vous exécuté le fichier supabase/portail_centre.sql?</p></div>`;return}
   CLI=a.data||[];DEM=b.data||[];PCS=c.data||[];render()}
@@ -400,7 +408,9 @@ function rTache(){const auj=new Date().toLocaleDateString('fr-CA'),L=TCH.filter(
 /* ---------- échéancier du cabinet ---------- */
 const ymd=d=>d.toISOString().slice(0,10),fMois=(y,m)=>new Date(Date.UTC(y,m,0));
 function plusMois(fe,n){const[y,m,d]=fe.split('-').map(Number),fin=fMois(y,m).getUTCDate()===d;return fin?ymd(fMois(y,m+n)):ymd(new Date(Date.UTC(y,m-1+n,Math.min(d,fMois(y,m+n).getUTCDate()))))}
-function obligations(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inactif'||st==='prospect')return out;const add=(cle,type,titre,date,info)=>out.push({cle,type,titre,date,info,client_id:c.id});
+/* Les obligations ne dépendent que de la fiche : cache par client, invalidé dès que la fiche change */
+const OBC=new Map();function obligations(c,y1,y2){const sig=JSON.stringify(c)+'|'+y1+'|'+y2,h=OBC.get(c.id);if(h&&h.sig===sig)return h.out;const out=obligations0(c,y1,y2);OBC.set(c.id,{sig,out});return out}
+function obligations0(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inactif'||st==='prospect')return out;const add=(cle,type,titre,date,info)=>out.push({cle,type,titre,date,info,client_id:c.id});
   const mmdd=c.fin_exercice||'12-31';
   for(let y=y1-1;y<=y2;y++){
     if(c.type!=='particulier'){const fe=`${y}-${mmdd}`;
@@ -416,13 +426,17 @@ function obligations(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inactif
         add('dma:'+an,'REQ','Déclaration de mise à jour annuelle — Registraire des entreprises',dt,(jum?(soc?`Jumelée à la CO-17 de l’exercice terminé le ${dl(fe)} : cocher la ligne 39 si rien n’a changé, sinon la produire dans Mon bureau`:`Jumelée à la TP-1 ${y} (ligne 436)`):(soc?`Période du 15 mai au 15 novembre ${an}`:`Période du 1er janvier au 15 juin ${an}`))+(R.id?` · clicSÉQUR : ${R.id}`:'')+' · en retard : pénalité de 50 % des droits annuels')}
       else add('t1ind:'+y,'T1/TP-1','Production des déclarations T1 et TP-1 (travailleur autonome)',`${y+1}-06-15`,`Année ${y} · solde payable le 30 avril`)}
     else add('t1:'+y,'T1/TP-1','Déclarations T1 et TP-1 et paiement du solde',`${y+1}-04-30`,`Année ${y}`);
-    if(c.employeur){for(let m=1;m<=12;m++)add(`das:${y}-${String(m).padStart(2,'0')}`,'DAS','Remise des retenues à la source (DAS)',`${y}-${String(m+1>12?1:m+1).padStart(2,'0')}-15`.replace(/^\d{4}/,m===12?y+1:y),`Paies de ${new Date(Date.UTC(y,m-1,15)).toLocaleDateString('fr-CA',{month:'long',year:'numeric'})}`);
+    if(c.employeur){for(let m=1;m<=12;m++)add(`das:${y}-${String(m).padStart(2,'0')}`,'DAS','Remise des retenues à la source (DAS)',`${y}-${String(m+1>12?1:m+1).padStart(2,'0')}-15`.replace(/^\d{4}/,m===12?y+1:y),`Paies de ${MLF.format(new Date(Date.UTC(y,m-1,15)))}`);
       add('t4:'+y,'Relevés','Feuillets T4 et relevés RL-1 (et sommaires)',ymd(fMois(y+1,2)),`Année ${y}`);add('cnesst:'+y,'Relevés','Déclaration des salaires CNESST',`${y+1}-03-15`,`Année ${y}`)}}
   const dep=c.depuis||c.ouverture;return out.filter(o=>!dep||o.date>=dep)}
 let EM=new Date().toLocaleDateString('fr-CA').slice(0,7);
-function etatOb(o){const f=ECH.find(e=>e.client_id===o.client_id&&e.cle===o.cle);if(f)return{ok:1,txt:`Fait le ${dl(f.fait_le)}`};
-  if(o.type==='REQ'){const fa=CLI.find(c=>c.id===o.client_id)?.registre?.fait;if(fa&&fa<=o.date&&fa>plusMois(o.date,-10))return{ok:1,txt:`Produite le ${dl(fa)}`}}
-  if(o.type==='TPS/TVQ'){const fin=o.cle.slice(4),p=PUB.find(p=>p.client_id===o.client_id&&p.periode_fin===fin&&p.montant>0);if(p?.paye_le)return{ok:1,txt:'Payé par le client'};if(p)return{txt:'Déclaration publiée, paiement à confirmer'};const d=DEM.find(d=>d.client_id===o.client_id&&d.fin===fin);if(d)return{txt:['reçue','apportée au bureau'].includes(d.statut)?'Documents reçus':'Documents : '+d.statut}}
+/* Index pour etatOb (évite de parcourir ECH, PUB et DEM pour chacune des milliers d'obligations); reconstruits quand load() remplace les tableaux */
+let IXO={};function ixo(){if(IXO.E===ECH&&IXO.P===PUB&&IXO.D===DEM&&IXO.C===CLI)return IXO;const E=new Map(),P=new Map(),D=new Map(),C=new Map();
+  for(const e of ECH){const k=e.client_id+'|'+e.cle;if(!E.has(k))E.set(k,e)}for(const p of PUB)if(p.montant>0){const k=p.client_id+'|'+p.periode_fin;if(!P.has(k))P.set(k,p)}
+  for(const d of DEM){const k=d.client_id+'|'+d.fin;if(!D.has(k))D.set(k,d)}for(const c of CLI)if(!C.has(c.id))C.set(c.id,c);return IXO={E:ECH,P:PUB,D:DEM,C:CLI,e:E,p:P,d:D,c:C}}
+function etatOb(o){const X=ixo(),f=X.e.get(o.client_id+'|'+o.cle);if(f)return{ok:1,txt:`Fait le ${dl(f.fait_le)}`};
+  if(o.type==='REQ'){const fa=X.c.get(o.client_id)?.registre?.fait;if(fa&&fa<=o.date&&fa>plusMois(o.date,-10))return{ok:1,txt:`Produite le ${dl(fa)}`}}
+  if(o.type==='TPS/TVQ'){const fin=o.cle.slice(4),p=X.p.get(o.client_id+'|'+fin);if(p?.paye_le)return{ok:1,txt:'Payé par le client'};if(p)return{txt:'Déclaration publiée, paiement à confirmer'};const d=X.d.get(o.client_id+'|'+fin);if(d)return{txt:['reçue','apportée au bureau'].includes(d.statut)?'Documents reçus':'Documents : '+d.statut}}
   return{}}
 /* ---------- configuration du cabinet : guide pas à pas des informations obligatoires ---------- */
 const okMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v||''),okTps=v=>/^\d{9}\s*RT\s*\d{4}$/i.test(v||''),okTvq=v=>/^\d{10}\s*TQ\s*\d{4}$/i.test(v||''),okNe=v=>/^\d{9}$/.test(String(v||'').replace(/\s/g,''));
