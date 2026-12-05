@@ -60,3 +60,6 @@ a.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;paddi
 @media (max-width:640px){.top .brand span,#whoE{display:none}.top .who{gap:8px;font-size:13px}.top .who a{white-space:nowrap}.top button{padding:4px 10px}}
 @media (max-width:460px){.top .in{padding:10px 12px!important;gap:8px!important}.top .who{gap:7px!important;font-size:12px!important}.top .who button{padding:6px 9px;font-size:12px}.top .brand img.wm{height:20px}}
 #view .grid>label.f{justify-content:flex-end}
+
+/* Textes d'exemple dans les champs : pâles et en italique, pour ne jamais être confondus avec une valeur inscrite */
+input::placeholder,textarea::placeholder{color:#a7afbc;font-style:italic;opacity:1}
