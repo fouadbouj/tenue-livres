@@ -156,11 +156,15 @@ async function plages(A: any, R: any) {
   const out: { jour: string; heures: string[] }[] = [];
   for (let i = 0; i <= (+R.horizon_j || 30); i++) {
     const j = jourLocal(new Date(auj.getTime() + i * 864e5));
-    if ((R.bloques || []).includes(j) || out.some((x) => x.jour === j)) continue;
-    const wd = String(new Date(j + "T12:00:00Z").getUTCDay()), h = R.jours?.[wd]; if (!h || !h[0] || !h[1]) continue;
+    // Journée fermée (réglages ou calendrier), heures propres à cette journée, créneaux fermés à la main
+    const sp = R.special?.[j];
+    if ((R.bloques || []).includes(j) || sp === "ferme" || out.some((x) => x.jour === j)) continue;
+    const wd = String(new Date(j + "T12:00:00Z").getUTCDay()), h = sp?.h || R.jours?.[wd]; if (!h || !h[0] || !h[1]) continue;
+    const fermes = new Set<string>(R.fermes?.[j] || []);
     const L: string[] = [];
     for (let m = min(h[0]); m + dur <= min(h[1]); m += dur) {
       if (R.pause?.[0] && R.pause?.[1] && m < min(R.pause[1]) && m + dur > min(R.pause[0])) continue;
+      if (fermes.has(hh(m))) continue;
       const t = versUTC(j, hh(m)).getTime(); if (t < debutMin) continue;
       if (parPers ? !libres(parPers, t, dur).length : occ.some(([a, b]: number[]) => t < b && t + dur * 60e3 > a)) continue;
       L.push(hh(m));
