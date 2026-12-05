@@ -63,3 +63,7 @@ a.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;paddi
 
 /* Textes d'exemple dans les champs : pâles et en italique, pour ne jamais être confondus avec une valeur inscrite */
 input::placeholder,textarea::placeholder{color:#a7afbc;font-style:italic;opacity:1}
+
+/* Sections repliables (échéancier) */
+details.bsec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}details.bsec>summary::-webkit-details-marker{display:none}details.bsec>summary::before{content:'▸';font-size:16px;color:var(--muted,#5b6475);transition:transform .15s}details.bsec[open]>summary::before{transform:rotate(90deg)}details.bcli>summary{list-style:none}details.bcli>summary::-webkit-details-marker{display:none}details.bcli>summary::before{content:'▸ ';color:#5b6475}details.bcli[open]>summary::before{content:'▾ '}
+@media (prefers-reduced-motion:reduce){details.bsec>summary::before{transition:none}}
