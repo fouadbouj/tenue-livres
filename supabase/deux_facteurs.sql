@@ -116,4 +116,12 @@ revoke all on function public.cc_secret_lire(uuid) from public, anon, authentica
 grant execute on function public.cc_secret_ecrire(uuid, text, text) to service_role;
 grant execute on function public.cc_secret_lire(uuid) to service_role;
 
+-- 4. Demandes de documents : statut « traitée » (documents reçus et traités par le cabinet)
+alter table public.cc_demandes drop constraint if exists cc_demandes_statut_check;
+alter table public.cc_demandes add constraint cc_demandes_statut_check check (statut in ('à envoyer','envoyée','reçue','apportée au bureau','traitée','annulée'));
+
+-- 5. Fiche client : fréquence des DAS et fin d'exercice TPS/TVQ (déjà fait si clients_das.sql a été exécuté)
+alter table public.cc_clients add column if not exists das_frequence    text not null default 'mensuelle';
+alter table public.cc_clients add column if not exists tps_fin_exercice text;
+
 notify pgrst, 'reload schema';

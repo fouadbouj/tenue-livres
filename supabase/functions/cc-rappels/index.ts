@@ -124,11 +124,11 @@ async function envoyer(admin: any, c: Client, d: { id: string; periode: string; 
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
   const code = await codeInvitation(admin, c);
   const lien = `${site}/portail.html?depot=${d.id}${code ? `&invite=${code}` : ""}`;
-  const rappel = d.rappels > 0 ? "Rappel : " : "";
+  const rappel = d.rappels >= 3 ? "Dernier rappel : " : d.rappels > 0 ? "Rappel : " : "";
   const sujet = `${rappel}documents pour vos déclarations de TPS/TVQ — période du ${longue(d.debut)} au ${longue(d.fin)}`;
   const texte = `Bonjour${c.contact ? " " + c.contact : ""},
 
-${d.rappels > 0 ? "Nous n'avons pas encore reçu vos documents. " : ""}Afin de préparer les déclarations de TPS et de TVQ de ${c.nom} pour la période du ${longue(d.debut)} au ${longue(d.fin)}${d.echeance ? ` (date limite de production : ${longue(d.echeance)})` : ""}, merci de nous transmettre :
+${d.rappels >= 3 ? "Dernier rappel : nous n'avons toujours pas reçu vos documents et la date limite approche. " : d.rappels > 0 ? "Nous n'avons pas encore reçu vos documents. " : ""}Afin de préparer les déclarations de TPS et de TVQ de ${c.nom} pour la période du ${longue(d.debut)} au ${longue(d.fin)}${d.echeance ? ` (date limite de production : ${longue(d.echeance)})` : ""}, merci de nous transmettre${d.rappels >= 2 ? " dès que possible" : ` au plus tard le ${longue(iso(new Date(new Date(d.fin + "T12:00:00Z").getTime() + 10 * 864e5)))}`} :
 
 ${c.documents}
 
@@ -339,8 +339,15 @@ Deno.serve(async (req) => {
       if (!c.courriel) continue;
       const { data: dem } = await admin.from("cc_demandes").select("*").eq("client_id", c.id).in("statut", ["à envoyer", "envoyée"]);
       for (const d of dem || []) {
+        // Calendrier : demande le 1er du mois suivant la fin de période (documents attendus le 10), rappel le 10,
+        // un autre vers le 17, puis un dernier 7 jours avant la date limite de production. 4 envois au plus.
+        if (d.rappels >= 4) continue;
+        const plus = (iso0: string, n: number) => { const x = new Date(iso0 + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x; };
+        const j1 = plus(d.fin, 1), j2 = plus(d.fin, 10), j4 = d.echeance ? plus(d.echeance, -7) : plus(d.fin, 24);
+        const j3 = new Date(Math.max(plus(d.fin, 17).getTime(), j2.getTime() + 3 * 864e5));
+        const prevu = [j1, j2, j4 < j3 ? new Date(j3.getTime() + 3 * 864e5) : j3, j4 < j3 ? new Date(j3.getTime() + 6 * 864e5) : j4][d.rappels];
         const jours = d.dernier_rappel ? (auj.getTime() - new Date(d.dernier_rappel).getTime()) / 864e5 : 999;
-        if (d.statut === "envoyée" && (jours < 7 || d.rappels >= 4)) continue;
+        if (auj < prevu || jours < 2) continue;
         try {
           await envoyer(admin, c, d);
           await admin.from("cc_demandes").update({ statut: "envoyée", rappels: d.rappels + 1, dernier_rappel: auj.toISOString() }).eq("id", d.id);
