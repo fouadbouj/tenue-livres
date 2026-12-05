@@ -537,7 +537,7 @@ function rBoard(){const[y,m]=EM.split('-').map(Number),deb=`${EM}-01`,fin=ymd(fM
   const nm=new Date(Date.UTC(y,m-1,15)).toLocaleDateString('fr-CA',{month:'long',year:'numeric'});
   /* Retards regroupés par client */
   const parCli=[...retard.reduce((M,o)=>M.set(o.client_id,[...(M.get(o.client_id)||[]),o]),new Map())].sort((a,b)=>b[1].length-a[1].length||nom(a[0]).localeCompare(nom(b[0])));
-  const nProc=CLI.filter(c=>(c.statut||'actif')==='actif'&&!c.checklist?.procNA).map(procEtat).filter(x=>!x.arc.ok||!x.rq.ok).length,nQ=SVC.filter(x=>x.statut==='reçue').length,nImp=FAC.filter(f=>['rejetée','à payer'].includes(f.statut)).length,nSansDpa=CLI.filter(c=>(c.statut||'actif')==='actif'&&!acActif(c.id)).length;
+  const nProc=CLI.filter(c=>(c.statut||'actif')==='actif'&&!c.checklist?.procNA).map(procEtat).filter(x=>!x.arc.ok||!x.rq.ok).length,nQ=SVC.filter(x=>x.statut==='reçue').length,nImp=FAC.filter(f=>['rejetée','à payer'].includes(f.statut)).length,nSansDpa=CLI.filter(c=>(c.statut||'actif')==='actif'&&c.type!=='particulier'&&!acActif(c.id)).length;
   const sec=(k,titre,n,corps,o={})=>`<details class="card bsec" data-sec="${k}"${bOuvert(k,o.def)?' open':''}${o.style?` style="${o.style}"`:''}><summary><h2 style="margin:0;display:inline;font-size:20px${o.color?';color:'+o.color:''}">${titre}</h2> <span class="pill${o.pill?' '+o.pill:''}" style="margin-left:6px">${n}</span></summary><div style="margin-top:12px">${corps}</div></details>`;
   $('tboard').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div class="row" style="align-items:center;gap:8px"><button class="sm" data-em="-1">←</button><h2 style="margin:0;text-transform:capitalize">${nm}</h2><button class="sm" data-em="1">→</button>${EM!==auj.slice(0,7)?'<button class="sm" data-em="0">Mois courant</button>':''}</div><div class="row" style="gap:6px"><button class="sm" id="bMail">Envoyer le sommaire du mois par courriel</button><button class="sm" id="bPrint">Imprimer</button></div></div><div class="msg" id="bM"></div>
     <div class="kpis">${[['mois','Échéances du mois',mois.length],['mois','Faites',mois.filter(o=>etatOb(o).ok).length],['retard','En retard (mois précédents)',retard.length],['@tache','Tâches dues',tch.length]].map(([k,l,v])=>`<button type="button" class="kpi" data-bgo="${k}" style="text-align:left;cursor:pointer;border:0;font:inherit"><b>${v}</b><span>${l}</span></button>`).join('')}</div>
@@ -850,7 +850,7 @@ function vPrel(){if(!FD)FD=prochainJour(+(PAR.jour||1));const per=FD.slice(0,7),
     return{a,pre,avant,autreJour,fm,extra,ok:!pre&&!avant&&!autreJour}});
   const ok=rows.filter(r=>r.ok),aFact=ok.filter(r=>!r.fm),pret=ok.filter(r=>r.fm?.statut==='à prélever'||r.extra.length);
   const total=pret.reduce((s,r)=>s+(r.fm?.statut==='à prélever'?+r.fm.total:0)+r.extra.reduce((x,f)=>x+ +f.total,0),0);
-  const sans=CLI.filter(c=>(c.statut||'actif')==='actif'&&!acActif(c.id));
+  const sans=CLI.filter(c=>(c.statut||'actif')==='actif'&&c.type!=='particulier'&&!acActif(c.id));  // pas de DPA pour les particuliers
   const bus=joursOuvrables(auj,FD),days=(new Date(FD)-new Date(auj))/864e5;
   $('fvBody').innerHTML=`<div class="row" style="align-items:flex-end;gap:12px"><label class="f"><b>Date du prélèvement</b><input type="date" id="fdD" value="${FD}"></label>
     <div class="sub" style="font-size:14px;padding-bottom:10px">Facturation de ${F().MOIS(per)} · accords au ${jr}${jr===1?'er':'e'} du mois</div></div>
