@@ -101,6 +101,39 @@ async function destinataires(admin: SupabaseClient, cli: { id: string; courriel:
   return [...set].filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
 }
 
+
+// ---- Trousse de test (⚙ › Trousse de test) : adresses choisies par le cabinet, client d'essai ----
+// deno-lint-ignore no-explicit-any
+async function trousseTest(A: any) {
+  const { data } = await A.from("cc_parametres").select("valeur").eq("cle", "test").maybeSingle();
+  const v = data?.valeur || {};
+  const to = [...new Set((v.courriels || []).map((x: unknown) => String(x).trim().toLowerCase()))].filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x as string)).slice(0, 5) as string[];
+  let cli: any = null;
+  if (v.client_id) cli = (await A.from("cc_clients").select("*").eq("id", v.client_id).maybeSingle()).data;
+  return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
+}
+// deno-lint-ignore no-explicit-any
+async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
+const ACCUSE_DEF = { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous avons bien reçu {quoi}. Merci!\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nBonne journée," };
+// deno-lint-ignore no-explicit-any
+function texteDPA(cli: any, k: any, acc2: any) {
+  const ttc = Math.round(acc2.montant * 1.14975 * 100) / 100;
+  return `Bonjour${cli.contact ? " " + cli.contact : ""},
+
+Nous confirmons votre contrat de services ${k?.numero || ""} et votre accord de débits préautorisés (DPA ${acc2.categorie === "personnel" ? "personnel" : "d'entreprise"}) :
+
+- Titulaire du compte : ${acc2.titulaire}
+- Institution ${acc2.institution}, transit ${acc2.transit}, compte se terminant par ${String(acc2.compte).slice(-3)}
+- Montant : ${money(ttc)} par mois (${money(+acc2.montant)} plus TPS et TVQ), le ${acc2.jour} de chaque mois (ou le jour ouvrable suivant)
+- Premier débit : ${longue(acc2.debut)}${acc2.renonce_preavis ? "\n- Vous avez renoncé au délai de 10 jours avant le premier débit." : ""}
+
+Une facture est déposée dans votre portail client avant chaque débit. Vous pouvez modifier ou révoquer cet accord en tout temps sur préavis écrit de 10 jours. Vous avez certains droits de recours si un débit n'est pas conforme à l'accord, par exemple le droit d'en obtenir le remboursement. Pour plus d'information sur vos droits, communiquez avec votre institution financière ou consultez www.paiements.ca.
+
+Une copie du contrat et de l'accord est disponible en tout temps dans votre portail client.
+
+Boujrad CPA Inc.`;
+}
+
 // deno-lint-ignore no-explicit-any
 function message(p: any, cli: any, rappel: boolean, jours: number | null = null) {
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
@@ -236,7 +269,7 @@ Deno.serve(async (req) => {
       const { data: deja } = await admin.from("cc_accuses").select("envoye_le").eq("user_id", user.id).eq("cle", cle).gte("envoye_le", new Date(Date.now() - 2 * 3600e3).toISOString()).maybeSingle();
       if (deja) return json({ ok: true, deja: true });
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
-      const m = pr?.valeur?.accuse_reception || { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous avons bien reçu {quoi}. Merci!\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nBonne journée," };
+      const m = pr?.valeur?.accuse_reception || ACCUSE_DEF;
       const v: Record<string, string> = { prenom, quoi, lien: `${Deno.env.get("SITE_URL") || "https://app.boujradcpa.com"}/portail.html` };
       const r = (t: string) => t.replace(/\{(\w+)\}/g, (x, k) => (v[k] != null && v[k] !== "" ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,");
       await courriel([to], r(m.objet || "Nous avons bien reçu vos documents"), r(m.texte || ""));
@@ -257,6 +290,29 @@ Deno.serve(async (req) => {
           `${qui} a rempli le questionnaire « ${s.titre} » dans le portail client.\n\nDocuments déposés : ${n}\nCompte du portail : ${user.email}\nReçu le : ${new Date(s.recu_le).toLocaleString("fr-CA", { timeZone: "America/Toronto" })}\n\nVoir les réponses : ${site}/centre.html#services`);
       }
       return json({ ok: true });
+    }
+
+    // Trousse de test : tous les courriels que ce module peut envoyer à un client, d'un coup, aux adresses de test (sans attendre les dates)
+    if (body.action === "test") {
+      if (!(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      const { to, cli } = await trousseTest(admin);
+      if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
+      const T = "[TEST] ", ymdT = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
+      const base = { titre: "Déclaration de TPS/TVQ", periode: "1er octobre au 31 décembre 2026", montant: 1234.56, organisme: "Revenu Québec", echeance: ymdT(7), instructions: "" };
+      const L: { sujet: string; texte: string }[] = [
+        message({ titre: "Procuration Revenu Québec (MR-69)", type: "Procuration Revenu Québec (MR-69)", signature_requise: true }, cli, false),
+        message({ titre: "Contrat de services", signature_requise: true, contrat_id: "essai" }, cli, false),
+        message({ titre: "États financiers 2025", montant: 0, organisme: "Aucun paiement" }, cli, false),
+        message({ ...base, echeance: ymdT(14) }, cli, false),
+        message(base, cli, true, 7), message(base, cli, true, 1), message(base, cli, true, 0), message(base, cli, true, -3),
+      ];
+      const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
+      const ma = pr?.valeur?.accuse_reception || ACCUSE_DEF, va: Record<string, string> = { prenom: String(cli.contact || "").split(/\s+/)[0], quoi: "vos 3 document(s) pour " + cli.nom, lien: `${Deno.env.get("SITE_URL") || "https://app.boujradcpa.com"}/portail.html` };
+      const ra = (t: string) => t.replace(/\{(\w+)\}/g, (x, k) => (va[k] != null && va[k] !== "" ? va[k] : x)).replace(/Bonjour ,/, "Bonjour,");
+      L.push({ sujet: ra(ma.objet || ACCUSE_DEF.objet), texte: ra(ma.texte || ACCUSE_DEF.texte) });
+      L.push({ sujet: "Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.", texte: texteDPA(cli, { numero: "C-ESSAI" }, { categorie: "entreprise", titulaire: cli.nom, institution: "815", transit: "00000", compte: "0000000", montant: 100, jour: 15, debut: ymdT(20), renonce_preavis: false }) });
+      for (const m of L) await courriel(to, T + m.sujet, m.texte);
+      return json({ ok: true, envoyes: L.length, a: to });
     }
 
     const { data: p } = await admin.from("cc_publications").select("*, cc_clients(*)").eq("id", body.publication_id).maybeSingle();
@@ -299,22 +355,7 @@ Deno.serve(async (req) => {
       const { data: acc2 } = await admin.from("cc_dpa_accords").select("*").eq("contrat_id", p.contrat_id).eq("statut", "actif").maybeSingle();
       if (acc2) {
         const to = await destinataires(admin, p.cc_clients);
-        const ttc = Math.round(acc2.montant * 1.14975 * 100) / 100;
-        if (to.length) await courriel(to, `Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.`,
-          `Bonjour${p.cc_clients.contact ? " " + p.cc_clients.contact : ""},
-
-Nous confirmons votre contrat de services ${k?.numero || ""} et votre accord de débits préautorisés (DPA ${acc2.categorie === "personnel" ? "personnel" : "d'entreprise"}) :
-
-- Titulaire du compte : ${acc2.titulaire}
-- Institution ${acc2.institution}, transit ${acc2.transit}, compte se terminant par ${String(acc2.compte).slice(-3)}
-- Montant : ${money(ttc)} par mois (${money(+acc2.montant)} plus TPS et TVQ), le ${acc2.jour} de chaque mois (ou le jour ouvrable suivant)
-- Premier débit : ${longue(acc2.debut)}${acc2.renonce_preavis ? "\n- Vous avez renoncé au délai de 10 jours avant le premier débit." : ""}
-
-Une facture est déposée dans votre portail client avant chaque débit. Vous pouvez modifier ou révoquer cet accord en tout temps sur préavis écrit de 10 jours. Vous avez certains droits de recours si un débit n'est pas conforme à l'accord, par exemple le droit d'en obtenir le remboursement. Pour plus d'information sur vos droits, communiquez avec votre institution financière ou consultez www.paiements.ca.
-
-Une copie du contrat et de l'accord est disponible en tout temps dans votre portail client.
-
-Boujrad CPA Inc.`);
+        if (to.length) await courriel(to, `Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.`, texteDPA(p.cc_clients, k, acc2));
       }
       return json({ ok: true });
     }

@@ -48,7 +48,7 @@ async function load0(){const T=(t,o,asc)=>tout(()=>{const q=sb.from(t).select('*
   CLI=a.data||[];DEM=b.data||[];PCS=c.data||[];render()}
 /* Rôles : un employé (« membre ») ne voit pas la facturation, les paiements, la sauvegarde ni la configuration */
 let ADMIN=true,ME=null;const ADM_TABS=['fact','pay','sauv','conf'];
-function render(){if(TAB==='sauv'){TAB='conf';BOPEN.confsauvCard=true}if(!ADMIN&&ADM_TABS.includes(TAB))TAB='board';document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.t===TAB);if(ADM_TABS.includes(b.dataset.t))b.hidden=!ADMIN});['board','dem','cli','pay','tache','pc','fact','sauv','dt','conf','rdv'].forEach(k=>$('t'+k).hidden=k!==TAB);badge();confBan();({board:rBoard,dem:rDem,cli:rCli,pay:rPay,tache:rTache,pc:rPc,rdv:rRdv,fact:rFact,dt:rDt,conf:rConf,sauv:()=>window.rSauv&&window.rSauv()})[TAB]()}
+function render(){if(TAB==='sauv'){TAB='conf';BOPEN.confsauvCard=true}if(!ADMIN&&ADM_TABS.includes(TAB))TAB='board';document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.t===TAB);if(ADM_TABS.includes(b.dataset.t))b.hidden=!ADMIN});['board','dem','cli','pay','tache','pc','fact','dt','conf','rdv'].forEach(k=>$('t'+k).hidden=k!==TAB);badge();confBan();({board:rBoard,dem:rDem,cli:rCli,pay:rPay,tache:rTache,pc:rPc,rdv:rRdv,fact:rFact,dt:rDt,conf:rConf,sauv:()=>window.rSauv&&window.rSauv()})[TAB]()}
 
 /* ---------- documents à recevoir ---------- */
 function rDem(){const nm=id=>CLI.find(c=>c.id===id)?.nom||'?';
@@ -114,7 +114,7 @@ function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d
   const k=['ne','idgroupe','idrep'].some(x=>REPR[x]);
   d.innerHTML=`<h2 style="margin:0 0 6px">Demande de représentant — ${esc(c.nom)}</h2>${k?'':'<div class="alert" style="margin:8px 0">Le numéro d’entreprise du cabinet n’est pas encore inscrit : ajoutez-le dans Facturation › Paramètres › Représentant auprès des gouvernements, sinon le courriel contiendra « [identifiant du cabinet] ».</div>'}
     <label class="f"><b>À</b><input id="rdTo" type="email" value="${esc(c.courriel||'')}"></label>
-    <label class="f" style="margin-top:8px"><b>Objet</b><input id="rdS" value="Autoriser Boujrad CPA comme représentant auprès de l’ARC"></label>
+    <label class="f" style="margin-top:8px"><b>Objet</b><input id="rdS" value="${esc(REP_SUJ)}"></label>
     <label class="f" style="margin-top:8px"><b>Message</b><textarea id="rdT" style="min-height:300px;font-size:14px">${esc(repTexte(c))}</textarea></label>
     <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
     <div class="row" style="margin-top:12px"><button class="pri" id="rdGo">Envoyer</button><button id="rdX">Annuler</button><span class="msg" id="rdM"></span></div>`;
@@ -196,7 +196,8 @@ Nous la transmettons ensuite à Revenu Québec. Vous pouvez retirer cette procur
 Vous avez une question? Répondez simplement à ce courriel.
 
 Merci!`}
-function trDialogue(c,mode,o,b){const T={trousse:['Trousse d’accueil','Bienvenue chez Boujrad CPA Inc. — l’accès à votre portail client',trTexte(c,o)],relance:['Relance','Rappel : votre accès au portail client — Boujrad CPA Inc.',trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)','Votre procuration Revenu Québec à signer — Boujrad CPA Inc.',mrTexte(c,o)]}[mode];
+const TR_SUJ={trousse:'Bienvenue chez Boujrad CPA Inc. — l’accès à votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Autoriser Boujrad CPA comme représentant auprès de l’ARC';
+function trDialogue(c,mode,o,b){const T={trousse:['Trousse d’accueil',TR_SUJ.trousse,trTexte(c,o)],relance:['Relance',TR_SUJ.relance,trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)',TR_SUJ.mr69,mrTexte(c,o)]}[mode];
   let d=$('trDlg');if(!d){d=document.createElement('dialog');d.id='trDlg';d.style.cssText='max-width:680px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
   d.innerHTML=`<h2 style="margin:0 0 6px">${T[0]} — ${esc(c.nom)}</h2><label class="f"><b>À</b><input id="trTo" type="email" value="${esc(c.courriel||'')}"></label>
     <label class="f" style="margin-top:8px"><b>Objet</b><input id="trS" value="${esc(T[1])}"></label>
@@ -483,6 +484,7 @@ function confEtapes(){const P=PAR||{},R=REPR||{},C_=CONF||{};
 function confBan(){const el=$('confBan');if(!el)return;const E=confEtapes().filter(e=>e.oblig),n=E.filter(e=>e.ok).length;
   el.innerHTML=n<E.length&&TAB!=='conf'?`<div class="alert" style="margin:0 0 12px;display:flex;gap:12px;align-items:center;justify-content:space-between;background:#fbf4e4;border-color:var(--gold);color:#5c430c"><span><strong>Configuration du cabinet : ${n} étape${n>1?'s':''} sur ${E.length}.</strong> Quelques informations sont nécessaires pour vos factures, vos courriels et vos clients.</span><button class="sm pri" data-confgo="1">Continuer la configuration</button></div>`:''}
 function rConf(){sb.from('cc_parametres').select('valeur').eq('cle','sauvegarde').maybeSingle().then(({data})=>{if(!!data!==!!SAUVP){SAUVP=data?.valeur||null;if(TAB==='conf'){rConf();confBan()}}}).catch(()=>{});const L=confEtapes(),E=L.filter(e=>e.oblig),n=E.filter(e=>e.ok).length;const val=(src,k)=>esc((src==='par'?PAR:REPR)[k]||'');
+  {const ts=$('tsauv'),tc=$('tconf');if(ts&&tc.contains(ts)){ts.hidden=true;tc.after(ts)}}
   $('tconf').innerHTML=`<div id="cEtat"></div><div class="card" id="cfgCard"><h2 style="margin-top:0">Configuration du cabinet</h2><p class="sub">Les informations nécessaires au bon fonctionnement : factures, courriels, portail client, sauvegardes. ${n===E.length?'<strong style="color:#1d7a4f">✓ Tout ce qui est obligatoire est fait.</strong>':`${n} sur ${E.length} étapes obligatoires faites.`}</p>
     <div style="height:8px;background:var(--soft);border-radius:8px;overflow:hidden;margin:6px 0 16px"><div style="height:100%;width:${Math.round(n/E.length*100)}%;background:var(--gold)"></div></div>
     ${L.map((e,i)=>`<div data-step="${e.k}" style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;${e.ok?'background:#f1faf4':''}">
@@ -490,14 +492,14 @@ function rConf(){sb.from('cc_parametres').select('valeur').eq('cle','sauvegarde'
       <p class="sub" style="font-size:14px;margin:4px 0 8px">${esc(e.why)}</p>
       ${e.f?`<div class="grid">${e.f.map(([src,k,l,ph,chk,h])=>`<label class="f"><b>${esc(l)}</b><input data-conf="${src}:${k}" value="${val(src,k)}"${chk&&val(src,k)&&!chk((src==='par'?PAR:REPR)[k])?' style="border-color:#c0392b"':''}>${h?`<small class="sub">${esc(h)}</small>`:''}</label>`).join('')}</div><div class="row" style="margin-top:8px"><button class="sm pri" data-confsave="${e.k}">Enregistrer</button><span class="msg" id="confM_${e.k}"></span></div>`:''}
       ${e.lien?`<button class="sm${e.ok?'':' pri'}" data-conflien="${e.lien[0]}|${e.lien[1]||''}">${esc(e.lien[2])}</button> `:''}${e.lienExt?`<a class="btn sm" href="${e.lienExt[0]}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:8px">${esc(e.lienExt[1])} ↗</a> `:''}${e.btn?`<button class="sm${e.ok?'':' pri'}" id="${e.btn[0]}">${esc(e.btn[1])}</button><span class="msg" id="confM_mail" style="margin-left:8px"></span> `:''}${!e.ok&&e.fait?`<button class="sm" data-confflag="${e.k}:fait">${esc(e.fait)}</button> `:''}${!e.ok&&e.non?`<button class="sm" data-confflag="${e.k}:non">${esc(e.non)}</button>`:''}
-    </div>`).join('')}</div>${window.COURRIELS?modelesCarte():''}<div class="card" id="dfCard"><h2 style="margin-top:0">Double authentification</h2><p class="sub">Chargement…</p></div><div class="card" id="ciaCard"><h2 style="margin-top:0">Courriels → tâches (IA)</h2><p class="sub">Chargement…</p></div><div class="card" id="eqCard"><h2 style="margin-top:0">Équipe et rôles</h2><p class="sub">Chargement…</p></div><div class="card" id="jrCard"><h2 style="margin-top:0">Journal d’activité</h2><p class="sub">Chargement…</p></div><div class="card" id="parCard"><h2 style="margin-top:0">Facturation : prix des services, taxes et paiements</h2><div id="fvBody"></div></div><div class="card" id="rdvCard"><h2 style="margin-top:0">Rendez-vous en ligne : disponibilités</h2><p class="sub">Chargement…</p></div><div class="card" id="relCard"><h2 style="margin-top:0">Relances automatiques</h2><div id="relBody"></div><div class="row" style="margin-top:12px"><button class="pri" id="relSave">Enregistrer les relances</button></div></div><div class="card" id="sauvCard"><h2 style="margin-top:0">Sauvegarde</h2><div id="sauvBody"></div></div>`;
+    </div>`).join('')}</div>${window.COURRIELS?modelesCarte():''}<div class="card" id="dfCard"><h2 style="margin-top:0">Double authentification</h2><p class="sub">Chargement…</p></div><div class="card" id="ciaCard"><h2 style="margin-top:0">Courriels → tâches (IA)</h2><p class="sub">Chargement…</p></div><div class="card" id="eqCard"><h2 style="margin-top:0">Équipe et rôles</h2><p class="sub">Chargement…</p></div><div class="card" id="jrCard"><h2 style="margin-top:0">Journal d’activité</h2><p class="sub">Chargement…</p></div><div class="card" id="parCard"><h2 style="margin-top:0">Facturation : prix des services, taxes et paiements</h2><div id="fvBody"></div></div><div class="card" id="rdvCard"><h2 style="margin-top:0">Rendez-vous en ligne : disponibilités</h2><p class="sub">Chargement…</p></div><div class="card" id="relCard"><h2 style="margin-top:0">Relances automatiques</h2><div id="relBody"></div><div class="row" style="margin-top:12px"><button class="pri" id="relSave">Enregistrer les relances</button></div></div><div class="card" id="sauvCard"><h2 style="margin-top:0">Sauvegarde</h2><div id="sauvBody"></div></div><div class="card" id="testCard"><h2 style="margin-top:0">Trousse de test des courriels</h2><p class="sub">Chargement…</p></div>`;
   sb.from('cc_parametres').select('valeur').eq('cle','rdv').maybeSingle().then(({data})=>{RDVC={...RDVDEF,...(data?.valeur||{})};const el=$('rdvCard');if(el)el.innerHTML=rdvReglages().replace(/^<div class="card">/,'<div>')}).catch(()=>{});
   {const tf=$('tfact');if(tf)tf.innerHTML=''}FV='par';vPar();
   /* relances : sorties de la facturation vers « Les automatisations » (même enregistrement) */
   {const fb=$('fvBody'),h=[...(fb?.querySelectorAll('h3')||[])].find(x=>/Relances automatiques/.test(x.textContent)),rb=$('relBody');if(h&&rb){const L=[];let n=h;while(n&&!n.querySelector?.('#parSave')&&n.id!=='parSave'){L.push(n);n=n.nextElementSibling}L.slice(1).forEach(x=>rb.appendChild(x));h.remove()}}
   /* sauvegarde : la section existante s'affiche dans ⚙ */
   {const ts=$('tsauv'),sb_=$('sauvBody');if(ts&&sb_){sb_.appendChild(ts);ts.hidden=false;window.rSauv&&window.rSauv()}}
-  confReplier();confGroupes();confEtat();dfCharger();ciaCharger();eqCharger();jrCharger()}
+  confReplier();confGroupes();confEtat();testCharger();dfCharger();ciaCharger();eqCharger();jrCharger()}
 /* ⚙ : chaque carte se replie (titre cliquable), état mémorisé dans ce navigateur; la configuration reste ouverte tant qu'elle n'est pas complète */
 function confReplier(){const T=$('tconf');if(!T)return;[...T.children].filter(x=>x.classList.contains('card')).forEach((c,i)=>{const h=c.querySelector('h2');if(!h)return;
   const k='conf'+(c.id||i),d=document.createElement('details');d.className='card bsec';d.dataset.sec=k;d.open=bOuvert(k,i===0&&!/Tout ce qui est obligatoire est fait/.test(c.textContent));
@@ -814,7 +816,7 @@ setInterval(async()=>{if($('app').hidden||document.hidden)return;const{data}=awa
 const reopen=async()=>{const id=EDIT?.id;await load();EDIT=CLI.find(c=>c.id===id)||null;TAB='cli';render()};
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!EDIT?.id)return;const c=EDIT;
   if(b.id==='aNew'){const{error}=await sb.from('cc_acces').insert({client_id:c.id,courriel:$('aCo').value.trim()||null});if(error){$('aMsg').textContent=error.message;return}await reopen();notify('Code d’accès créé : copiez l’invitation pour le client');return}
-  if(b.dataset.inv){const a=ACC.find(x=>x.id===b.dataset.inv);const lien=`${SITE}/portail.html?invite=${a.code}`;const txt=`Bonjour,\n\nVotre espace Entreprise pour ${c.nom} est prêt sur le portail client de Boujrad CPA Inc. Vous pourrez y déposer vos documents, consulter vos déclarations et les montants à payer, et nous écrire.\n\n1. Ouvrez ${lien}\n2. Créez votre compte (ou connectez-vous).\n3. Votre code d’invitation : ${a.code}\n\nCordialement,\nBoujrad CPA Inc.`;
+  if(b.dataset.inv){const a=ACC.find(x=>x.id===b.dataset.inv);const txt=invTexte(c,a.code);
     try{await navigator.clipboard.writeText(txt);b.textContent='Copiée';notify('Invitation copiée : collez-la dans un courriel au client')}catch(err){prompt('Copiez l’invitation :',txt)}return}
   if(b.dataset.accdel){await sb.from('cc_acces').delete().eq('id',b.dataset.accdel);reopen();return}
   if(b.id==='pGo'){const titre=$('pT').value.trim();if(!titre){$('pMsg').textContent='Titre requis.';return}b.disabled=true;$('pMsg').textContent='Publication…';const fich=[];
@@ -1092,6 +1094,18 @@ let DTC='',DTM='incorporation',DTE=false,MOV={},DTQ=true,DTV=null,DTF='';
 const QL=()=>window.QUEST?.liste||{},enLigne=()=>DTQ&&!!QL()[DTM],LIEN='{LIEN DU QUESTIONNAIRE}';
 const SST={'envoyée':['g','Envoyé, pas encore ouvert'],'en cours':['g','En cours de remplissage'],'reçue':['ok','Reçu — à traiter'],'traitée':['','Traité'],'annulée':['','Annulé']};
 const svcUrl=s=>`${SITE}/portail.html?service=${s.jeton}`;
+const invTexte=(c,code)=>{const lien=`${SITE}/portail.html?invite=${code}`;return `Bonjour,\n\nVotre espace Entreprise pour ${c.nom} est prêt sur le portail client de Boujrad CPA Inc. Vous pourrez y déposer vos documents, consulter vos déclarations et les montants à payer, et nous écrire.\n\n1. Ouvrez ${lien}\n2. Créez votre compte (ou connectez-vous).\n3. Votre code d’invitation : ${code}\n\nCordialement,\nBoujrad CPA Inc.`};
+const svcRappelTexte=(s,ct)=>`Bonjour${ct?' '+ct:''},
+
+Petit rappel : votre questionnaire « ${s.titre} » n’est pas encore terminé. Vous pouvez le remplir et déposer les pièces demandées dans votre portail client :
+
+${svcUrl(s)}
+
+Vos réponses déjà saisies sont conservées.
+
+Cordialement,
+
+Boujrad CPA Inc.`;
 function dtBody(){const m=window.MODELES.liste.find(x=>x.id===DTM),c=CLI.find(x=>x.id===DTC);
   if(enLigne())return{sujet:`${QL()[DTM].nom} — questionnaire à remplir${c?` — ${c.nom}`:''}`,texte:window.QUEST.courriel(DTM,c,LIEN)};
   const o=MOV[DTM];if(o)return{sujet:o.sujet,texte:o.corps.replace('{CONTACT}',c?.contact?' '+c.contact:'')};return{sujet:m.sujet+(c?` — ${c.nom}`:''),texte:window.MODELES.texte(m,c)}}
@@ -1143,17 +1157,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.dataset.svl){try{await navigator.clipboard.writeText(svcUrl(S_(b.dataset.svl)));notify('Lien copié : collez-le dans un courriel ou un texto')}catch(err){prompt('Lien du questionnaire',svcUrl(S_(b.dataset.svl)))}return}
   if(b.dataset.svx){if(!confirm('Annuler ce questionnaire? Le lien ne fonctionnera plus.'))return;if(await svcSet(S_(b.dataset.svx),{statut:'annulée'},'Questionnaire annulé'))rDt();return}
   if(b.dataset.svr){const s=S_(b.dataset.svr),cl=CLI.find(x=>x.id===s.client_id),ct=cl?.contact||s.contact;b.disabled=true;
-    try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to:s.courriel,subject:`Rappel : ${s.titre} — questionnaire à remplir`,text:`Bonjour${ct?' '+ct:''},
-
-Petit rappel : votre questionnaire « ${s.titre} » n’est pas encore terminé. Vous pouvez le remplir et déposer les pièces demandées dans votre portail client :
-
-${svcUrl(s)}
-
-Vos réponses déjà saisies sont conservées.
-
-Cordialement,
-
-Boujrad CPA Inc.`});await svcSet(s,{relance_le:new Date().toISOString()},`Rappel envoyé à ${s.courriel}`);rDt()}catch(err){notify('Envoi impossible : '+err.message,1);b.disabled=false}return}
+    try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to:s.courriel,subject:`Rappel : ${s.titre} — questionnaire à remplir`,text:svcRappelTexte(s,ct)});await svcSet(s,{relance_le:new Date().toISOString()},`Rappel envoyé à ${s.courriel}`);rDt()}catch(err){notify('Envoi impossible : '+err.message,1);b.disabled=false}return}
   if(b.hasAttribute('data-svt')){if(await svcSet(cur(),{statut:'traitée',traite_le:new Date().toISOString()},'Questionnaire marqué comme traité'))rSvc(cur());return}
   if(b.hasAttribute('data-svat')){if(await svcSet(cur(),{statut:'reçue',traite_le:null},'Remis à traiter'))rSvc(cur());return}
   if(b.hasAttribute('data-svo')){if(!confirm('Rouvrir le questionnaire pour que le client le complète ou le corrige? Il pourra le renvoyer avec le même lien.'))return;if(await svcSet(cur(),{statut:'en cours'},'Questionnaire rouvert pour le client')){DTV=null;rDt()}return}
@@ -1698,7 +1702,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rdvm
   if(b.dataset.rdvc2){const[j,t]=b.dataset.rdvc2.split('|');await rdvSauver(C=>{const L=new Set(C.fermes[j]||[]);L.has(t)?L.delete(t):L.add(t);C.fermes[j]=[...L].sort()});return}});
 
 /* ⚙ : trois blocs (le cabinet, l'équipe et la sécurité, les automatisations) et un résumé de l'état du cabinet en haut */
-function confGroupes(){const T=$('tconf');if(!T)return;const G=[['Le cabinet',['cfgCard','parCard','rdvCard','mdlCard']],['L’équipe et la sécurité',['eqCard','dfCard','sauvCard','jrCard']],['Les automatisations',['ciaCard','relCard']]];
+function confGroupes(){const T=$('tconf');if(!T)return;const G=[['Le cabinet',['cfgCard','parCard','rdvCard','mdlCard']],['L’équipe et la sécurité',['eqCard','dfCard','sauvCard','jrCard']],['Les automatisations',['ciaCard','relCard']],['Essais',['testCard']]];
   G.forEach(([t,ids])=>{const h=document.createElement('h2');h.className='cgrp';h.textContent=t;T.appendChild(h);ids.forEach(id=>{const d=T.querySelector(`[data-sec="conf${id}"]`);if(d)T.appendChild(d)})})}
 async function confEtat(){const el=$('cEtat');if(!el)return;const E=confEtapes().filter(e=>e.oblig),okCfg=E.every(e=>e.ok);
   const[r2,ia,rdv]=await Promise.all([sb.rpc('tl_2fa_etat').then(r=>r,()=>({})),sb.from('cc_parametres').select('valeur').eq('cle','courriels_ia').maybeSingle().then(r=>r,()=>({})),sb.from('cc_parametres').select('valeur').eq('cle','rdv').maybeSingle().then(r=>r,()=>({}))]);
@@ -1711,4 +1715,45 @@ async function confEtat(){const el=$('cEtat');if(!el)return;const E=confEtapes()
     [!!(rdv?.data?.valeur?.conseillers||[]).length,(rdv?.data?.valeur?.conseillers||[]).length?'Agendas des conseillers inscrits':'Agendas Outlook non reliés','rdvCard']];
   el.innerHTML=`<div class="card" style="padding:14px 18px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><strong style="margin-right:6px">État du cabinet</strong>${L.map(([ok,t,id])=>`<button class="sm" data-cetat="${id}" style="border-color:${ok?'#9fd3b4':'#f0b9b4'};background:${ok?'#eef8f2':'#fdf1f0'}">${ok?'✓':'⚠'} ${esc(t)}</button>`).join('')}</div></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cetat],#relSave');if(!b)return;if(b.id==='relSave'){$('parSave')?.click();return}const d=document.querySelector(`[data-sec="conf${b.dataset.cetat}"]`);if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}});
+
+/* ⚙ › Trousse de test : adresses choisies par le cabinet (jamais inscrites dans le code), client d'essai,
+   et envoi en lot de tous les courriels qu'un client peut recevoir, sans attendre les dates (objet préfixé « [TEST] »). */
+let TST={courriels:[],client_id:null};
+async function testCharger(){const el=$('testCard');if(!el)return;const{data}=await sb.from('cc_parametres').select('valeur').eq('cle','test').maybeSingle().then(r=>r,()=>({}));TST={courriels:[],client_id:null,...(data?.valeur||{})};
+  const c=CLI.find(x=>x.id===TST.client_id);
+  el.innerHTML=`<h2 style="margin-top:0">Trousse de test des courriels</h2><p class="sub" style="font-size:14px">Recevez d’un coup tous les courriels qu’un client peut recevoir (demandes, rappels, factures, avis de paiement, rendez-vous…), pour les relire. Rien n’est envoyé à vos clients : tout part aux adresses ci-dessous, avec « [TEST] » au début de l’objet.</p>
+  <label class="f"><b>Adresses de test (une par ligne, 5 au plus)</b><textarea id="tstMails" style="min-height:70px" autocomplete="off">${esc((TST.courriels||[]).join('\n'))}</textarea></label>
+  <div class="row" style="margin-top:8px"><button id="tstSave">Enregistrer les adresses</button></div>
+  <h3 style="margin:18px 0 6px">Client d’essai</h3>
+  ${c?`<p style="margin:0 0 8px">✓ <strong>${esc(c.nom)}</strong> (${esc(c.courriel||'sans courriel')}). Utilisez-le pour essayer les vrais parcours : demandes, factures, portail… Les courriels arrivent à son adresse.</p><div class="row"><button class="sm" data-tstouvrir>Ouvrir la fiche</button></div>`
+     :`<p class="sub" style="font-size:14px;margin:0 0 8px">Une fiche « Entreprise Essai inc. » avec des valeurs d’exemple et la première adresse de test, sans les champs obligatoires à remplir.</p><div class="row"><button data-tstcli>Créer le client d’essai</button></div>`}
+  <h3 style="margin:18px 0 6px">Envoi en lot</h3><div class="row"><button class="pri" id="tstGo">Envoyer tous les courriels de test</button><span class="msg" id="tstM"></span></div>`}
+const tstAdr=()=>[...new Set(($('tstMails')?.value||'').split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
+function tstClient(){const c=CLI.find(x=>x.id===TST.client_id);return{nom:'Entreprise Essai inc.',contact:'Prénom',courriel:TST.courriels[0]||'',type:'entreprise',...(c||{})}}
+function tstListe(){const c=tstClient(),L=[],ex=`${SITE}/portail.html?service=essai`,inv=`${SITE}/portail.html?invite=ESSAI123`,auj=new Date().toLocaleDateString('fr-CA');
+  const add=(s,t,pj)=>L.push({s,t,pj});
+  for(const m of window.MODELES?.liste||[]){const q=QL()[m.id];if(q)add(`${q.nom} — questionnaire à remplir — ${c.nom}`,window.QUEST.courriel(m.id,c,ex));else add(m.sujet,window.MODELES.texte(m,c))}
+  add('Rappel : Ouverture de dossier — questionnaire à remplir',svcRappelTexte({titre:'Ouverture de dossier',jeton:'essai'},c.contact));
+  add(TR_SUJ.trousse,trTexte(c,{invite:inv,code:'ESSAI123',quest:ex,mr69:true}));add(TR_SUJ.relance,trTexte(c,{invite:inv,code:'ESSAI123'}));add(TR_SUJ.mr69,mrTexte(c,{invite:inv,code:'ESSAI123'}));
+  add(REP_SUJ,repTexte(c));add('Votre accès au portail client — Boujrad CPA Inc.',invTexte(c,'ESSAI123'));
+  const SRV=['libre','relance_facture','relance_facture_finale','relance_mr69','relance_arc','accuse_reception','rdv_confirmation'],v={prenom:String(c.contact||'').split(/\s+/)[0],client:c.nom,numero:'F-ESSAI-001',montant:F().money(287.44),lien:`${SITE}/payer.html?f=essai`,echeance:DLF?DLF.format(new Date(Date.now()+30*864e5)):'',annee:String(new Date().getFullYear()-1),date:new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}),jours:'30',liste:'• Facture F-ESSAI-001 du '+auj+' : 287,44 $'};
+  for(const m of window.COURRIELS?.liste()||[])if(!SRV.includes(m.cle)&&m.texte)add(window.COURRIELS.remplir(m.objet||m.nom,v),window.COURRIELS.remplir(m.texte,v)+'\n\nBoujrad CPA Inc.');
+  const lignes=[{description:'Tenue de livres — décembre 2026',montant:250},{description:'Frais du Registraire des entreprises (exemple)',montant:0.01,nt:true}].slice(0,1),f={numero:'F-ESSAI-001',date:auj,echeance:new Date(Date.now()+30*864e5).toLocaleDateString('fr-CA'),lignes,...F().taxesL(lignes),emetteur:emetteur(),jeton:'essai',mode:'autre',statut:'à payer'};
+  L.push({s:`Facture ${f.numero} — Boujrad CPA Inc.`,facture:f,c});return L}
+document.addEventListener('click',async e=>{const b=e.target.closest('#tstSave,[data-tstcli],[data-tstouvrir],#tstGo');if(!b)return;const M=$('tstM');
+  if(b.id==='tstSave'||b.id==='tstGo'){const A=tstAdr();if(A.some(x=>!okMail(x))){notify('Adresse invalide : '+A.find(x=>!okMail(x)),1);return}if(A.length>5){notify('5 adresses au plus',1);return}
+    if(A.join()!==(TST.courriels||[]).join()){TST.courriels=A;const{error}=await sb.from('cc_parametres').upsert({cle:'test',valeur:TST});if(error){notify('Enregistrement impossible : '+error.message,1);return}if(b.id==='tstSave'){notify('Adresses de test enregistrées');return}}else if(b.id==='tstSave'){notify('Adresses de test enregistrées');return}}
+  if(b.hasAttribute('data-tstouvrir')){EDIT=CLI.find(c=>c.id===TST.client_id);FT='fiche';CED=null;TAB='cli';render();window.scrollTo(0,0);return}
+  if(b.hasAttribute('data-tstcli')){if(!TST.courriels?.length){notify('Enregistrez d’abord au moins une adresse de test',1);return}b.disabled=true;const auj=new Date().toLocaleDateString('fr-CA');
+    const{data:c,error}=await sb.from('cc_clients').insert({nom:'Entreprise Essai inc.',type:'entreprise',forme:'Société par actions',contact:'Prénom',courriel:TST.courriels[0],telephone:'450 000-0000',adresse:'1, rue de l’Essai, Laval (Québec) H7G 0A0',statut:'actif',actif:false,tps_tvq:false,frequence:'trimestrielle',fin_exercice:'12-31',ouverture:auj,depuis:auj}).select().single();
+    if(error){notify('Création impossible : '+error.message,1);b.disabled=false;return}
+    TST.client_id=c.id;await sb.from('cc_parametres').upsert({cle:'test',valeur:TST});await sb.from('cc_notes').insert({client_id:c.id,type:'note',texte:'Client d’essai (⚙ › Trousse de test). À supprimer quand les essais seront terminés.',auteur:who()});
+    notify('Client d’essai créé');await load();testCharger();return}
+  if(b.id==='tstGo'){if(!TST.courriels?.length){notify('Inscrivez au moins une adresse de test',1);return}const L=tstListe(),nS=10+7+1,tot=L.length+nS;
+    if(!confirm(`${tot} courriels de test vont partir${TST.courriels.length>1?`, chacun à ces ${TST.courriels.length} adresses`:''} : ${TST.courriels.join(', ')}. Continuer?`))return;b.disabled=true;let n=0;const err=[];
+    for(const x of L){M.textContent=`Envoi ${++n} sur ${tot}…`;try{
+      if(x.facture){const pay=payInfo(x.facture),pdf=await F().facturePdf(x.facture,x.c,pay);for(const to of TST.courriels)await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:'[TEST] '+x.s,text:F().courrielFacture(x.facture,x.c,pay),attachments:[{filename:`Facture-${x.facture.numero}.pdf`,content:pdf,contentType:'application/pdf'}]})}
+      else for(const to of TST.courriels)await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:'[TEST] '+x.s,text:x.t})}catch(er){err.push(x.s+' : '+er.message)}}
+    for(const[f_,body,lib]of[['cc-avis',{action:'test'},'avis de paiement et documents'],['cc-rappels',{test:true},'demandes TPS/TVQ et relances'],['cc-rdv',{action:'test'},'rendez-vous']]){M.textContent=`Envoi : ${lib}…`;try{const r=await fn(f_,body);n+=r?.envoyes||0}catch(er){err.push(lib+' : '+er.message)}}
+    b.disabled=false;M.textContent=err.length?`${err.length} erreur(s) : ${err.slice(0,3).join(' · ')}`:`✓ Courriels de test envoyés.`;M.className='msg'+(err.length?' err':'');notify(err.length?'Envoi terminé avec des erreurs':'Courriels de test envoyés',err.length?1:0)}});
 })();

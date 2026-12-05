@@ -120,9 +120,9 @@ async function codeInvitation(admin: any, c: Client): Promise<string | null> {
 }
 
 // deno-lint-ignore no-explicit-any
-async function envoyer(admin: any, c: Client, d: { id: string; periode: string; debut: string; fin: string; echeance: string | null; rappels: number }) {
+async function envoyer(admin: any, c: Client, d: { id: string; periode: string; debut: string; fin: string; echeance: string | null; rappels: number }, o?: { to: string[]; prefixe: string; code: string | null }) {
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
-  const code = await codeInvitation(admin, c);
+  const code = o ? o.code : await codeInvitation(admin, c);
   const lien = `${site}/portail.html?depot=${d.id}${code ? `&invite=${code}` : ""}`;
   const rappel = d.rappels >= 3 ? "Dernier rappel : " : d.rappels > 0 ? "Rappel : " : "";
   const sujet = `${rappel}documents pour vos déclarations de TPS/TVQ — période du ${longue(d.debut)} au ${longue(d.fin)}`;
@@ -146,9 +146,23 @@ Vous pouvez aussi les déposer à notre bureau : 220-672, boulevard des Laurenti
 Merci!
 
 Boujrad CPA Inc.`;
-  await envoyerCourriel({ to: [c.courriel!], subject: sujet, text: texte, replyTo: Deno.env.get("COURRIEL_REPONSE") });
+  await envoyerCourriel({ to: o ? o.to : [c.courriel!], subject: (o ? o.prefixe : "") + sujet, text: texte, replyTo: Deno.env.get("COURRIEL_REPONSE") });
 }
 
+
+
+// ---- Trousse de test (⚙ › Trousse de test) : adresses choisies par le cabinet, client d'essai ----
+// deno-lint-ignore no-explicit-any
+async function trousseTest(A: any) {
+  const { data } = await A.from("cc_parametres").select("valeur").eq("cle", "test").maybeSingle();
+  const v = data?.valeur || {};
+  const to = [...new Set((v.courriels || []).map((x: unknown) => String(x).trim().toLowerCase()))].filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x as string)).slice(0, 5) as string[];
+  let cli: any = null;
+  if (v.client_id) cli = (await A.from("cc_clients").select("*").eq("id", v.client_id).maybeSingle()).data;
+  return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
+}
+// deno-lint-ignore no-explicit-any
+async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
 
 // ---- Relances automatiques : factures impayées, procurations MR-69 à signer, autorisations ARC à confirmer ----
 // Textes : modèles de courriel du cabinet (cc_parametres « courriels »), sinon ces textes par défaut (mêmes clés que public/courriels.js).
@@ -307,6 +321,26 @@ Deno.serve(async (req) => {
       if (!user) return json({ error: "non connecté" }, 401);
       const { data: m } = await sb.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle();
       if (!m) return json({ error: "non autorisé" }, 403);
+    }
+
+    // Trousse de test : demandes de documents TPS/TVQ (première, rappel, dernier rappel) et relances (facture, MR-69, ARC)
+    if (body.test) {
+      const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
+      if (!user || !(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      const { to, cli } = await trousseTest(admin);
+      if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
+      const c = { ...cli, documents: cli.documents || "• Relevés bancaires et de cartes de crédit de la période\n• Factures de ventes et d'achats\n• Reçus de dépenses" } as Client;
+      const d = { id: "essai", periode: "T4-2026", debut: "2026-10-01", fin: "2026-12-31", echeance: "2027-01-31", rappels: 0 };
+      let n = 0;
+      for (const r of [0, 1, 3]) { await envoyer(admin, c, { ...d, rappels: r }, { to, prefixe: "[TEST] ", code: r === 0 ? "ESSAI123" : null }); n++; }
+      const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
+      const M = { ...MODELES_DEF, ...(pr?.valeur || {}) }, site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
+      const v = { prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
+      for (const k of ["relance_facture", "relance_facture_finale", "relance_mr69", "relance_arc"]) {
+        const m = M[k] || MODELES_DEF[k], vv = k === "relance_mr69" ? { ...v, lien: `${site}/portail.html` } : v;
+        await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet, vv), text: remplir(m.texte, vv), replyTo: Deno.env.get("COURRIEL_REPONSE") }); n++;
+      }
+      return json({ ok: true, envoyes: n, a: to });
     }
 
     // Envoi manuel d'une demande précise

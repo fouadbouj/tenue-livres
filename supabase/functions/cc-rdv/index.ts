@@ -176,11 +176,38 @@ async function plages(A: any, R: any) {
 const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
 const MODELE = { objet: "Confirmation de votre rendez-vous — {date}", texte: "Bonjour {prenom},\n\nVotre rendez-vous avec Boujrad CPA Inc. est confirmé :\n\n{liste}\n\nPour annuler ou changer l’heure : {lien}\n\nÀ bientôt!" };
 
+
+// ---- Trousse de test (⚙ › Trousse de test) : adresses choisies par le cabinet, client d'essai ----
+// deno-lint-ignore no-explicit-any
+async function trousseTest(A: any) {
+  const { data } = await A.from("cc_parametres").select("valeur").eq("cle", "test").maybeSingle();
+  const v = data?.valeur || {};
+  const to = [...new Set((v.courriels || []).map((x: unknown) => String(x).trim().toLowerCase()))].filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x as string)).slice(0, 5) as string[];
+  let cli: any = null;
+  if (v.client_id) cli = (await A.from("cc_clients").select("*").eq("id", v.client_id).maybeSingle()).data;
+  return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
+}
+// deno-lint-ignore no-explicit-any
+async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const A = admin(), b = await req.json().catch(() => ({})), { R, cab, M } = await config(A);
-    if (R.actif === "non" && b.action !== "info" && b.action !== "annuler") return json({ error: "La prise de rendez-vous en ligne n'est pas offerte pour le moment. Écrivez-nous ou appelez-nous." }, 400);
+    if (R.actif === "non" && b.action !== "info" && b.action !== "annuler" && b.action !== "test") return json({ error: "La prise de rendez-vous en ligne n'est pas offerte pour le moment. Écrivez-nous ou appelez-nous." }, 400);
+    // Trousse de test : confirmation de rendez-vous (aux adresses de test, réservé aux administrateurs)
+    if (b.action === "test") {
+      const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
+      if (!user || !(await estAdmin(A, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      const { to, cli } = await trousseTest(A);
+      if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
+      const debut = new Date(Date.now() + 3 * 864e5), quand = longue(debut);
+      const lieu = `${cab.adresse || "220-672, boulevard des Laurentides"}, ${cab.ville || "Laval (Québec) H7G 2V9"}`;
+      const liste = `• Quand : ${quand} (${+R.duree || 30} minutes)\n• Comment : ${MODES.bureau}\n• Où : ${lieu}\n• Sujet : ${(R.motifs || DEF.motifs)[0]}`;
+      const m = M.rdv_confirmation || MODELE, v = { prenom: String(cli.contact || "").split(/\s+/)[0], client: cli.nom, date: quand, liste, lien: `${site()}/rdv.html?r=essai` };
+      await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet || MODELE.objet, v), text: remplir(m.texte || MODELE.texte, v), replyTo: Deno.env.get("COURRIEL_REPONSE") });
+      return json({ ok: true, envoyes: 1, a: to });
+    }
     if (b.action === "dispos") return json({ duree: +R.duree || 30, motifs: R.motifs || DEF.motifs, modes: (R.modes || DEF.modes).map((k: string) => ({ k, l: MODES[k] || k })), plages: (await plages(A, R)).plages });
 
     if (b.action === "reserver") {
