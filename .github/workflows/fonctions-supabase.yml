@@ -38,3 +38,6 @@ jobs:
       # cc-rdv : prise de rendez-vous en ligne (page publique rdv.html)
       - name: Rendez-vous en ligne
         run: npx --yes supabase@latest functions deploy cc-rdv --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # cc-courriels : courriels → tâches (IA); vérifie elle-même l'appelant (membre connecté ou secret des tâches programmées)
+      - name: Courriels vers tâches (IA)
+        run: npx --yes supabase@latest functions deploy cc-courriels --project-ref "$PROJET" --no-verify-jwt --use-api --yes
