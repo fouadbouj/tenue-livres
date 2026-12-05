@@ -109,7 +109,9 @@ const automatique = (m: Courriel) => {
 };
 const gouvernement = (a: string) => /(revenuquebec\.ca|cra-arc\.gc\.ca|canada\.ca|cnesst\.gouv\.qc\.ca|registreentreprises\.gouv\.qc\.ca|gouv\.qc\.ca)$/i.test(a);
 
-async function analyser(admin: ReturnType<typeof createClient>) {
+async function analyser(admin: ReturnType<typeof createClient>, opt: { depuis?: string } = {}) {
+  // Rattrapage (« depuis » une date) : courriels déjà dans la boîte de réception, sans brouillon de réponse (ils sont vieux)
+  const rattrapage = !!opt.depuis && !isNaN(Date.parse(opt.depuis));
   const { data: p } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels_ia").maybeSingle();
   const R = (p?.valeur || {}) as { actif?: boolean; boites?: { adresse: string; nom?: string }[] };
   if (!R.actif || !R.boites?.length) return { ok: true, message: "désactivé", traites: 0 };
@@ -128,6 +130,7 @@ async function analyser(admin: ReturnType<typeof createClient>) {
   const liste = clients.slice(0, 900).map((c, i) => `${i}|${c.nom}|${c.contact || ""}`).join("\n");
 
   const bilan: { boite: string; traites: number; taches: number; erreur?: string }[] = [];
+  const t0 = Date.now(); let reste = false; // limite de temps d'une fonction : on s'arrête à ~100 s, un autre clic continue
   for (const b of R.boites) {
     const boite = b.adresse.trim().toLowerCase(), nom = b.nom || boite;
     const st = { boite, traites: 0, taches: 0 } as { boite: string; traites: number; taches: number; erreur?: string };
@@ -135,13 +138,14 @@ async function analyser(admin: ReturnType<typeof createClient>) {
     try {
       const { data: der } = await admin.from("cc_courriels_ia").select("recu_le").eq("boite", boite).order("recu_le", { ascending: false }).limit(1).maybeSingle();
       // Premier passage : seulement les courriels des 2 dernières heures (on ne remonte pas tout l'historique)
-      const depuis = der?.recu_le ? new Date(der.recu_le) : new Date(Date.now() - 2 * 3600e3);
-      const q = `/users/${encodeURIComponent(boite)}/mailFolders/inbox/messages?$filter=receivedDateTime gt ${depuis.toISOString()}&$orderby=receivedDateTime asc&$top=${MAX_PAR_BOITE}` +
+      const depuis = rattrapage ? new Date(opt.depuis!) : der?.recu_le ? new Date(der.recu_le) : new Date(Date.now() - 2 * 3600e3);
+      const q = `/users/${encodeURIComponent(boite)}/mailFolders/inbox/messages?$filter=receivedDateTime gt ${depuis.toISOString()}&$orderby=receivedDateTime asc&$top=${rattrapage ? 100 : MAX_PAR_BOITE}` +
         `&$select=id,subject,from,receivedDateTime,body,conversationId,webLink,categories,internetMessageHeaders`;
       const res = await graph(q, { prefer: 'outlook.body-content-type="text"' });
       for (const m of (res?.value || []) as Courriel[]) {
         const { data: deja } = await admin.from("cc_courriels_ia").select("id").eq("boite", boite).eq("message_id", m.id).maybeSingle();
         if (deja) continue;
+        if (Date.now() - t0 > 100e3) { reste = true; break; }
         const exp = (m.from?.emailAddress?.address || "").toLowerCase();
         const base = { boite, message_id: m.id, conversation_id: m.conversationId, recu_le: m.receivedDateTime, expediteur: exp, objet: (m.subject || "").slice(0, 300) };
         st.traites++;
@@ -171,7 +175,7 @@ async function analyser(admin: ReturnType<typeof createClient>) {
             }
             await graph(`/users/${encodeURIComponent(boite)}/messages/${encodeURIComponent(m.id)}`, { method: "PATCH", body: JSON.stringify({ categories: [...new Set([...(m.categories || []), ETIQUETTE])] }) });
           }
-          if (d.reponse && (d.type === "tache" || d.type === "info") && !gouvernement(exp)) {
+          if (!rattrapage && d.reponse && (d.type === "tache" || d.type === "info") && !gouvernement(exp)) {
             const html = d.reponse.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
             await graph(`/users/${encodeURIComponent(boite)}/messages/${encodeURIComponent(m.id)}/createReply`, { method: "POST", body: JSON.stringify({ comment: html }) });
             brouillon = true;
@@ -187,7 +191,7 @@ async function analyser(admin: ReturnType<typeof createClient>) {
       console.error("boîte", boite, e);
     }
   }
-  return { ok: true, bilan };
+  return { ok: true, bilan, reste };
 }
 
 async function archiver(admin: ReturnType<typeof createClient>, tacheId: string) {
@@ -222,7 +226,7 @@ Deno.serve(async (req) => {
       if (!corps.tache_id) return json({ error: "tâche manquante" }, 400);
       return json(await archiver(admin, corps.tache_id));
     }
-    return json(await analyser(admin));
+    return json(await analyser(admin, { depuis: corps.depuis }));
   } catch (e) {
     console.error(e);
     return json({ error: String((e as Error).message || e) }, 500);
