@@ -67,3 +67,4 @@ input::placeholder,textarea::placeholder{color:#a7afbc;font-style:italic;opacity
 /* Sections repliables (échéancier) */
 details.bsec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}details.bsec>summary::-webkit-details-marker{display:none}details.bsec>summary::before{content:'▸';font-size:16px;color:var(--muted,#5b6475);transition:transform .15s}details.bsec[open]>summary::before{transform:rotate(90deg)}details.bcli>summary{list-style:none}details.bcli>summary::-webkit-details-marker{display:none}details.bcli>summary::before{content:'▸ ';color:#5b6475}details.bcli[open]>summary::before{content:'▾ '}
 @media (prefers-reduced-motion:reduce){details.bsec>summary::before{transition:none}}
+.bsin>h2:first-child{display:none}.bsin{box-shadow:none!important;border:0!important;padding:0!important}button.sm.warn{border-color:#c99d45;background:#fff7e6}

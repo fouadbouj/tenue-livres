@@ -7,6 +7,9 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const dLong=x=>x?new Date(String(x).slice(0,10)+'T12:00').toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}):'____________';
 const MOIS=p=>{const[y,m]=p.split('-').map(Number);return new Date(Date.UTC(y,m-1,15)).toLocaleDateString('fr-CA',{month:'long',year:'numeric',timeZone:'UTC'})};
 function taxes(st,taxable=true){st=r2(st);const tps=taxable?r2(st*TPS):0,tvq=taxable?r2(st*TVQ):0;return{sous_total:st,tps,tvq,total:r2(st+tps+tvq)}}
+/* Lignes avec frais non taxables (ex. frais du Registraire des entreprises) : taxes seulement sur les honoraires; sous_total = honoraires taxables */
+function taxesL(lignes,taxable=true){const nt=r2((lignes||[]).filter(l=>l.nt).reduce((s,l)=>s+ +l.montant,0)),t=taxes((lignes||[]).filter(l=>!l.nt).reduce((s,l)=>s+ +l.montant,0),taxable);return{...t,total:r2(t.total+nt)}}
+const fraisNT=f=>r2((f.lignes||[]).filter(l=>l.nt).reduce((s,l)=>s+ +l.montant,0));
 
 /* ---------- facture ---------- */
 function factureHtml(f,c){const e=f.emetteur||{};
@@ -19,8 +22,8 @@ function factureHtml(f,c){const e=f.emetteur||{};
   <div class="hd"><div><div class="logo">bCPA<i>.</i></div><div><strong>${esc(e.nom||'Boujrad CPA Inc.')}</strong><br>${esc(e.adresse||'220-672, boulevard des Laurentides')}<br>${esc(e.ville||'Laval (Québec) H7G 2V9')}${e.courriel?'<br>'+esc(e.courriel):''}</div></div>
   <div><h1>FACTURE</h1><table style="margin-top:8px;width:auto;margin-left:auto"><tr><td>Numéro</td><td class="r"><strong>${esc(f.numero||'(à l’enregistrement)')}</strong></td></tr><tr><td>Date</td><td class="r">${dLong(f.date)}</td></tr>${f.mode==='autre'&&f.echeance?`<tr><td>Payable au plus tard le</td><td class="r">${dLong(f.echeance)}</td></tr>`:''}</table></div></div>
   <p style="margin-top:18px"><strong>Facturé à :</strong><br>${esc(c.nom)}${c.adresse?'<br>'+esc(c.adresse):''}${c.ville?'<br>'+esc(c.ville)+(c.code_postal?' '+esc(c.code_postal):''):''}</p>
-  <table><thead><tr><th>Description</th><th class="r">Montant</th></tr></thead><tbody>${(f.lignes||[]).map(l=>`<tr><td>${esc(l.description)}</td><td class="r">${money(l.montant)}</td></tr>`).join('')}</tbody></table>
-  <table class="tot" style="width:320px;margin-left:auto"><tr><td>Sous-total</td><td class="r">${money(f.sous_total)}</td></tr><tr><td>TPS (5 %)${e.tps?`<br><span class="muted">${esc(e.tps)}</span>`:''}</td><td class="r">${money(f.tps)}</td></tr><tr><td>TVQ (9,975 %)${e.tvq?`<br><span class="muted">${esc(e.tvq)}</span>`:''}</td><td class="r">${money(f.tvq)}</td></tr><tr class="g"><td>Total</td><td class="r">${money(f.total)}</td></tr></table>
+  <table><thead><tr><th>Description</th><th class="r">Montant</th></tr></thead><tbody>${(f.lignes||[]).map(l=>`<tr><td>${esc(l.description)}${l.nt?' <span class="muted">(non taxable)</span>':''}</td><td class="r">${money(l.montant)}</td></tr>`).join('')}</tbody></table>
+  <table class="tot" style="width:320px;margin-left:auto"><tr><td>${fraisNT(f)?'Honoraires':'Sous-total'}</td><td class="r">${money(f.sous_total)}</td></tr><tr><td>TPS (5 %)${e.tps?`<br><span class="muted">${esc(e.tps)}</span>`:''}</td><td class="r">${money(f.tps)}</td></tr><tr><td>TVQ (9,975 %)${e.tvq?`<br><span class="muted">${esc(e.tvq)}</span>`:''}</td><td class="r">${money(f.tvq)}</td></tr>${fraisNT(f)?`<tr><td>Frais gouvernementaux (non taxables)</td><td class="r">${money(fraisNT(f))}</td></tr>`:''}<tr class="g"><td>Total</td><td class="r">${money(f.total)}</td></tr></table>
   <div class="box">${f.mode==='dpa'?`<strong>Paiement par débit préautorisé.</strong> Le montant de ${money(f.total)} ${f.statut==='payée'?`a été prélevé${f.paye_le?' le '+dLong(f.paye_le):''}`:'sera prélevé dans votre compte'} conformément à votre accord de débits préautorisés. Aucune action n’est requise de votre part.`:`<strong>Modalités de paiement :</strong> ${f.statut==='payée'?`payée${f.paye_le?' le '+dLong(f.paye_le):''}. Merci!`:`payable${f.echeance?' au plus tard le '+dLong(f.echeance):' sur réception'} par virement Interac ou bancaire, en indiquant le numéro de facture.`}`}</div>
   ${f.note?`<p class="muted">${esc(f.note)}</p>`:''}<p class="muted" style="margin-top:24px">Merci de votre confiance. Pour toute question, écrivez-nous dans la section « Messages » de votre portail client.</p></body></html>`}
 
@@ -70,8 +73,8 @@ async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,
   const info=[['Numéro',f.numero||''],['Date',dLong(f.date)],...(f.mode!=='dpa'&&f.echeance?[(f.echeance<=f.date?['Payable','sur réception']:['Payable au plus tard le',dLong(f.echeance)])]:[])];info.forEach(([a,b],i)=>{doc.text(a,W-M-150,92+i*14,{align:'right'});doc.setFont('helvetica','bold');doc.text(b,W-M,92+i*14,{align:'right'});doc.setFont('helvetica','normal')});
   doc.setDrawColor(...or);doc.setLineWidth(2);doc.line(M,138,W-M,138);
   doc.setFont('helvetica','bold');doc.text('Facturé à :',M,162);doc.setFont('helvetica','normal');doc.text([c.nom||'',c.adresse||'',[c.ville,c.code_postal].filter(Boolean).join(' '),c.courriel||''].filter(Boolean),M,176);
-  doc.autoTable({startY:230,margin:{left:M,right:M},head:[['Description',{content:'Montant',styles:{halign:'right'}}]],body:(f.lignes||[]).map(l=>[l.description,m$(l.montant)]),styles:{fontSize:10,cellPadding:6},headStyles:{fillColor:[242,244,248],textColor:17},columnStyles:{1:{halign:'right',cellWidth:110}}});
-  let y=doc.lastAutoTable.finalY+8;const tot=[['Sous-total',m$(f.sous_total)],[`TPS (5 %)${e.tps?' — '+e.tps:''}`,m$(f.tps)],[`TVQ (9,975 %)${e.tvq?' — '+e.tvq:''}`,m$(f.tvq)]];
+  doc.autoTable({startY:230,margin:{left:M,right:M},head:[['Description',{content:'Montant',styles:{halign:'right'}}]],body:(f.lignes||[]).map(l=>[l.description+(l.nt?' (non taxable)':''),m$(l.montant)]),styles:{fontSize:10,cellPadding:6},headStyles:{fillColor:[242,244,248],textColor:17},columnStyles:{1:{halign:'right',cellWidth:110}}});
+  let y=doc.lastAutoTable.finalY+8;const tot=[[fraisNT(f)?'Honoraires':'Sous-total',m$(f.sous_total)],[`TPS (5 %)${e.tps?' — '+e.tps:''}`,m$(f.tps)],[`TVQ (9,975 %)${e.tvq?' — '+e.tvq:''}`,m$(f.tvq)],...(fraisNT(f)?[['Frais gouvernementaux (non taxables)',m$(fraisNT(f))]]:[])];
   tot.forEach(([a,b])=>{y+=16;doc.text(a,W-M-120,y,{align:'right'});doc.text(b,W-M,y,{align:'right'})});y+=8;doc.setLineWidth(1);doc.setDrawColor(17,17,17);doc.line(W-M-260,y,W-M,y);y+=16;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Total',W-M-120,y,{align:'right'});doc.text(m$(f.total),W-M,y,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(10);y+=34;
   const lignesPay=f.mode==='dpa'?[`Paiement par débit préautorisé : ${m$(f.total)} ${f.statut==='payée'?'prélevé':'sera prélevé'} conformément à votre accord.`]:f.statut==='payée'?[`Facture payée${f.paye_le?' le '+dLong(f.paye_le):''}. Merci!`]:
@@ -98,5 +101,5 @@ N’hésitez pas à nous écrire si vous avez des questions.
 Merci de votre confiance!
 
 Boujrad CPA Inc.`}
-window.FACTURE={TPS,TVQ,r2,taxes,money,MOIS,factureHtml,accordHtml,fichier005,jul,facturePdf,courrielFacture,libsPdf};
+window.FACTURE={TPS,TVQ,r2,taxes,taxesL,fraisNT,money,MOIS,factureHtml,accordHtml,fichier005,jul,facturePdf,courrielFacture,libsPdf};
 })();
