@@ -77,6 +77,7 @@ function loginUI(){return new Promise(done=>{const d=document.createElement('div
   d.querySelector('#aNew').onclick=async()=>{if(!E()||Pw().length<8){M('Entrez votre courriel et un mot de passe d’au moins 8 caractères.',1);return}const{data,error}=await sb.auth.signUp({email:E(),password:Pw()});if(error){M(/registered|exists/i.test(error.message)?'Ce compte existe déjà : cliquez sur « Se connecter ».':'Création impossible : '+error.message,1);return}if(data.session){d.remove();done();return}M('Compte créé. Ouvrez le courriel de confirmation de Supabase (vérifiez les pourriels), cliquez sur le lien, puis revenez cliquer sur « Se connecter ».')};
   d.querySelector('#aLink').onclick=async()=>{if(!E()){M('Entrez votre courriel.',1);return}const{error}=await sb.auth.signInWithOtp({email:E(),options:{emailRedirectTo:location.href.split('#')[0]}});M(error?error.message:'Lien envoyé : ouvrez-le dans ce navigateur.',!!error)};})}
 async function boot(){let{data:{session}}=await sb.auth.getSession();if(!session){await loginUI();({data:{session}}=await sb.auth.getSession())}
+  if(window.deuxFacteurs)await window.deuxFacteurs(sb);
   const{data:m}=await sb.from('tl_membres').select('role').eq('user_id',session.user.id).maybeSingle();
   window.tlFichiers={
     envoyer:async(path,f)=>{const{error}=await sb.storage.from('documents').upload(path,f,{contentType:f.type||undefined,upsert:false});if(error)throw new Error(error.message);return path},

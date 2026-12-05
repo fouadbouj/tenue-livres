@@ -7,7 +7,7 @@ let ROLE='membre',MOI='',CAB={};
 const CHAMPS=[['nom','Nom légal du cabinet','Boujrad CPA Inc.',1],['neq','NEQ','1234567890'],['ne','Numéro d’entreprise (ARC)','123456789'],['tps','Numéro de TPS','123456789 RT0001',1],['tvq','Numéro de TVQ','1234567890 TQ0001',1],
   ['adresse','Adresse','220-672, boulevard des Laurentides',1],['ville','Ville, province et code postal','Laval (Québec) H7G 2V9',1],['telephone','Téléphone principal','450 000-0000'],['telephone2','Autre téléphone (sans frais, cellulaire…)',''],
   ['courriel','Courriel général','info@boujradcpa.com',1],['courrielFact','Courriel de facturation','admin@boujradcpa.com'],['site','Site Web','boujradcpa.com']];
-async function start(s){MOI=s.user.email;const{data:m}=await sb.from('tl_membres').select('role').eq('user_id',s.user.id).maybeSingle();
+async function start(s){MOI=s.user.email;$('auth').hidden=true;if(window.deuxFacteurs)await window.deuxFacteurs(sb);const{data:m}=await sb.from('tl_membres').select('role').eq('user_id',s.user.id).maybeSingle();
   $('auth').hidden=true;$('who').hidden=false;$('whoE').textContent=MOI;
   if(!m){$('app').hidden=false;$('home').innerHTML=`<h1>Accès en attente</h1><p class="sub">Le compte ${esc(MOI)} n’est pas encore autorisé. Demandez à l’administrateur du cabinet de vous inviter.</p>`;return}
   ROLE=m.role||'membre';$('app').hidden=false;$('tPar').hidden=ROLE!=='admin';

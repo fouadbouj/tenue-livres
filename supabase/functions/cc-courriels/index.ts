@@ -149,7 +149,9 @@ async function analyser(admin: ReturnType<typeof createClient>, opt: { depuis?: 
         const exp = (m.from?.emailAddress?.address || "").toLowerCase();
         const base = { boite, message_id: m.id, conversation_id: m.conversationId, recu_le: m.receivedDateTime, expediteur: exp, objet: (m.subject || "").slice(0, 300) };
         st.traites++;
-        if (exp === boite || automatique(m) && !gouvernement(exp)) { await admin.from("cc_courriels_ia").insert({ ...base, decision: "ignore", resume: "Envoi automatique ou infolettre" }); continue; }
+        const systeme = (Deno.env.get("COURRIEL_EXPEDITEUR") || "admin@boujradcpa.com").replace(/^.*<|>.*$/g, "").trim().toLowerCase();
+        // Courriels envoyés par le système du cabinet (codes de connexion, avis) : jamais analysés
+        if (exp === boite || exp === systeme || automatique(m) && !gouvernement(exp)) { await admin.from("cc_courriels_ia").insert({ ...base, decision: "ignore", resume: "Envoi automatique ou infolettre" }); continue; }
         try {
           const ids = parAdresse.get(exp) || [];
           const connu = ids.length === 1 ? ids[0] : null;
