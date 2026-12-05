@@ -32,8 +32,9 @@ async function jeton() {
   return jetonMS.v;
 }
 async function graph(chemin: string, init: RequestInit & { prefer?: string } = {}) {
-  const h: Record<string, string> = { Authorization: `Bearer ${await jeton()}`, "Content-Type": "application/json" };
-  if (init.prefer) h.Prefer = init.prefer;
+  // IdType="ImmutableId" : l'identifiant d'un courriel ne change plus quand il est déplacé (archivé, classé) : les liens restent valides
+  const h: Record<string, string> = { Authorization: `Bearer ${await jeton()}`, "Content-Type": "application/json", Prefer: 'IdType="ImmutableId"' };
+  if (init.prefer) h.Prefer = `${init.prefer}, IdType="ImmutableId"`;
   const r = await fetch(`https://graph.microsoft.com/v1.0${chemin}`, { ...init, headers: { ...h, ...(init.headers as Record<string, string> || {}) } });
   if (!r.ok) {
     const t = await r.text();
@@ -224,6 +225,19 @@ Deno.serve(async (req) => {
       if (user) autorise = !!(await admin.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle()).data;
     }
     if (!autorise) return json({ error: "non autorisé" }, 401);
+    // Lien à jour vers le courriel d'une tâche (le courriel a pu être déplacé depuis)
+    if (corps.action === "lien") {
+      const { data: t } = await admin.from("cc_taches").select("boite,courriel_id,courriel_lien").eq("id", corps.tache_id).maybeSingle();
+      if (!t?.boite || !t?.courriel_id) return json({ error: "aucun courriel lié à cette tâche" }, 404);
+      try {
+        const m = await graph(`/users/${encodeURIComponent(t.boite)}/messages/${encodeURIComponent(t.courriel_id)}?$select=webLink`);
+        if (m?.webLink && m.webLink !== t.courriel_lien) await admin.from("cc_taches").update({ courriel_lien: m.webLink }).eq("id", corps.tache_id);
+        return json({ ok: true, lien: m?.webLink || t.courriel_lien });
+      } catch (e) {
+        if (/404|ErrorItemNotFound|ErrorInvalidIdMalformed/.test(String(e))) return json({ error: "Ce courriel a été supprimé ou déplacé avant la mise à jour du lien : cherchez-le par son objet dans Outlook." }, 404);
+        throw e;
+      }
+    }
     if (corps.action === "archiver") {
       if (!corps.tache_id) return json({ error: "tâche manquante" }, 400);
       return json(await archiver(admin, corps.tache_id));
