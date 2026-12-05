@@ -22,7 +22,7 @@ type Periode = { periode: string; debut: string; fin: string; echeance: string }
 
 // Périodes terminées d'un client, de « depuis » jusqu'à aujourd'hui
 export function periodes(c: Client, aujourdhui: Date): Periode[] {
-  const M = +c.fin_exercice.slice(0, 2) || 12, out: Periode[] = [];
+  const M = +String((c as any).tps_fin_exercice || c.fin_exercice || "12-31").slice(0, 2) || 12, out: Periode[] = [];
   const pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12;
   const dep = new Date(c.depuis + "T00:00:00Z");
   for (let y = dep.getUTCFullYear() - 1; y <= aujourdhui.getUTCFullYear(); y++) {
@@ -228,7 +228,7 @@ function obligations(c: any, y1: number, y2: number): Ob[] {
     if (c.type !== "particulier") {
       const fe = `${y}-${mmdd}`;
       if (c.tps_tvq !== false) {
-        const M = +mmdd.slice(0, 2), pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12;
+        const M = +String(c.tps_fin_exercice || mmdd).slice(0, 2), pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12;
         for (let m = 1; m <= 12; m++) {
           if (pas > 1 && ((m - M) % pas + pas) % pas !== 0) continue;
           const fin = ymd(finMois(y, m));

@@ -133,7 +133,7 @@ async function upload(files){const m=$('eM');m.className='msg';for(const f of fi
 /* --- échéancier --- */
 /* société seulement : un dossier de particulier n'a ni TPS/TVQ ni T2 (ses dates d'impôt personnel sont déjà dans l'accueil) */
 const estSoc=e=>e.type!=='particulier'&&!/individuelle|personnes|particulier/i.test(e.forme||'');
-function echeances(ent){if(!estSoc(ent))return[];const M=+String(ent.fin_exercice).slice(0,2)||12,auj=new Date(),L=[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12;
+function echeances(ent){if(!estSoc(ent))return[];const M=+String(ent.tps_fin_exercice||ent.fin_exercice).slice(0,2)||12,auj=new Date(),L=[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12;
   for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++)for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=finMois(y,m),ech=pas===12?finMois(y,m+3):finMois(y,m+1);if(ech<auj)continue;
     L.push({d:iso(ech),t:`Déclaration et paiement de TPS/TVQ`,s:`Période se terminant le ${dl(iso(fin))}`})}
   for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++){const fe=finMois(y,M);const t2=finMois(y,M+6),sol=finMois(y,M+2),sol3=finMois(y,M+3);
