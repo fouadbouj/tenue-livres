@@ -152,7 +152,10 @@ Deno.serve(async (req) => {
         success_url: `${site()}/payer.html?f=${jeton}&ok=1`, cancel_url: `${site()}/payer.html?f=${jeton}`,
       });
       if (f.cc_clients?.courriel) b.set("customer_email", f.cc_clients.courriel);
-      const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("STRIPE_SECRET_KEY")}`, "Content-Type": "application/x-www-form-urlencoded" }, body: b });
+      const cle = (Deno.env.get("STRIPE_SECRET_KEY") || "").trim();
+      // Clé mal copiée (ex. version masquée « rk_live_…abcd », espace insécable, guillemets) : message clair plutôt qu'une erreur technique
+      if (!/^(sk|rk)_(live|test)_[A-Za-z0-9]+$/.test(cle)) { console.error("STRIPE_SECRET_KEY invalide (longueur " + cle.length + ")"); return json({ error: "Le paiement par carte n'est pas disponible pour le moment. Utilisez le virement Interac ou communiquez avec le cabinet." }, 503); }
+      const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/x-www-form-urlencoded" }, body: b });
       const out = await r.json();
       if (!r.ok) return json({ error: "Stripe : " + (out?.error?.message || r.status) }, 502);
       await admin().from("cc_factures").update({ stripe_session: out.id }).eq("id", f.id);
