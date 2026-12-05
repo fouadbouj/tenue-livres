@@ -53,7 +53,7 @@ type Decision = { type: "tache" | "info" | "ignorer"; client: number | null; tit
 
 
 // Signature ajoutée sous chaque brouillon (Outlook n'ajoute pas la signature aux brouillons créés par l'IA) : même présentation que la signature Outlook du cabinet
-const TITRES: Record<string, string> = { "fouad.boujrad@boujradcpa.com": "Associé · Courtier immobilier" };
+const TITRES: Record<string, string> = { "fouad.boujrad@boujradcpa.com": "Associé · Candidat CPA · Courtier immobilier" };
 function signatureHtml(nom: string, adresse: string, titre?: string) {
   const t = titre || TITRES[adresse] || "", s = "font-size:13px;line-height:18px;color:#41506a";
   return `<br><table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#0b1626;border-collapse:collapse">
