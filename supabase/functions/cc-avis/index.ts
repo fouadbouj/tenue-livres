@@ -102,7 +102,7 @@ async function destinataires(admin: SupabaseClient, cli: { id: string; courriel:
 }
 
 // deno-lint-ignore no-explicit-any
-function message(p: any, cli: any, rappel: boolean) {
+function message(p: any, cli: any, rappel: boolean, jours: number | null = null) {
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
   if (p.signature_requise && !p.contrat_id) return {
     sujet: `Document à signer : ${p.titre} — Boujrad CPA Inc.`,
@@ -140,12 +140,15 @@ Boujrad CPA Inc.`,
   const paie = p.montant > 0 && p.organisme !== "Aucun paiement";
   const quoi = p.titre + (p.periode ? ` (${p.periode})` : "");
   const sujet = paie
-    ? `${rappel ? "Rappel : " : ""}${p.titre} — paiement à faire${p.echeance ? " avant le " + longue(p.echeance) : ""}`
+    ? (jours !== null && jours < 0 ? `En retard : ${p.titre} — paiement dû le ${longue(p.echeance)}`
+      : jours === 0 ? `Dernier jour : ${p.titre} — paiement à faire aujourd'hui`
+      : jours === 1 ? `Rappel : ${p.titre} — paiement à faire demain`
+      : `${rappel ? "Rappel : " : ""}${p.titre} — paiement à faire${p.echeance ? " avant le " + longue(p.echeance) : ""}${rappel && jours ? ` (dans ${jours} jours)` : ""}`)
     : `Nouveau document dans votre portail client : ${p.titre}`;
   const texte = `Bonjour${cli.contact ? " " + cli.contact : ""},
 
 ${paie
-  ? `${rappel ? "Petit rappel : nous n'avons pas encore reçu votre confirmation de paiement. " : ""}Vous avez un paiement à faire pour ${cli.nom} : ${quoi}${p.echeance ? `, à payer au plus tard le ${longue(p.echeance)}` : ""}.
+  ? `${jours !== null && jours < 0 ? `La date limite de ce paiement est passée depuis ${-jours} jour${jours < -1 ? "s" : ""} et nous n'avons pas reçu votre confirmation. Des intérêts et des pénalités peuvent s'appliquer : faites le paiement le plus tôt possible. Si vous l'avez déjà fait, cliquez simplement sur « J'ai fait le paiement » dans le portail. ` : jours === 0 ? "C'est aujourd'hui la date limite et nous n'avons pas encore reçu votre confirmation de paiement. " : rappel ? "Petit rappel : nous n'avons pas encore reçu votre confirmation de paiement. " : ""}Vous avez un paiement à faire pour ${cli.nom} : ${quoi}${p.echeance ? `, à payer au plus tard le ${longue(p.echeance)}` : ""}.
 
 Connectez-vous à votre portail client pour obtenir le montant et le code de paiement :
 ${site}/portail.html
@@ -180,16 +183,32 @@ Deno.serve(async (req) => {
     const cron = req.headers.get("x-cron-secret");
     if (cron) {
       if (cron !== Deno.env.get("CRON_SECRET")) return json({ error: "secret invalide" }, 401);
-      const auj = new Date(), dans5 = new Date(auj.getTime() + 5 * 864e5);
+      // Rappels de paiement (taxes à payer au gouvernement), tant que le client n'a pas confirmé :
+      // 14 et 7 jours avant, puis CHAQUE JOUR les 5 derniers jours (5, 4, 3, 2, 1 et le jour même),
+      // puis en retard : le lendemain, 3 jours et 7 jours après (et une tâche pour le cabinet le lendemain). Jamais deux le même jour.
+      const JOURS = new Set([14, 7, 5, 4, 3, 2, 1, 0, -1, -3, -7]);
+      const ymdT = (d: Date) => d.toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
+      const auj = ymdT(new Date()), dec = (n: number) => ymdT(new Date(Date.now() + n * 864e5));
       const { data: L } = await admin.from("cc_publications").select("*, cc_clients(*)")
-        .gt("montant", 0).is("paye_le", null).is("rappel_le", null).neq("organisme", "Aucun paiement")
-        .gte("echeance", auj.toISOString().slice(0, 10)).lte("echeance", dans5.toISOString().slice(0, 10));
+        .gt("montant", 0).is("paye_le", null).neq("organisme", "Aucun paiement")
+        .gte("echeance", dec(-7)).lte("echeance", dec(14));
       let n = 0;
       for (const p of L || []) {
+        const jours = Math.round((new Date(p.echeance + "T12:00:00Z").getTime() - new Date(auj + "T12:00:00Z").getTime()) / 864e5);
+        if (!JOURS.has(jours)) continue;
+        if (p.rappel_le && ymdT(new Date(p.rappel_le)) === auj) continue;
+        // Publié il y a moins de 2 jours : l'avis de publication suffit
+        if (jours > 5 && p.created_at && Date.now() - new Date(p.created_at).getTime() < 2 * 864e5) continue;
         const to = await destinataires(admin, p.cc_clients);
-        if (!to.length) continue;
-        const m = message(p, p.cc_clients, true);
-        try { await courriel(to, m.sujet, m.texte); await admin.from("cc_publications").update({ rappel_le: new Date().toISOString() }).eq("id", p.id); n++; } catch (_) { /* on réessaiera demain */ }
+        if (to.length) {
+          const m = message(p, p.cc_clients, true, jours);
+          try { await courriel(to, m.sujet, m.texte); await admin.from("cc_publications").update({ rappel_le: new Date().toISOString() }).eq("id", p.id); n++; } catch (_) { /* on réessaiera demain */ }
+        }
+        if (jours === -1) {
+          const titre = `Paiement non confirmé : ${p.titre}`;
+          const { data: deja } = await admin.from("cc_taches").select("id").eq("client_id", p.client_id).eq("titre", titre).maybeSingle();
+          if (!deja) await admin.from("cc_taches").insert({ client_id: p.client_id, titre, details: `Date limite passée le ${longue(p.echeance)} (${p.organisme}). Le client n'a pas confirmé son paiement : l'appeler.`, echeance: auj, priorite: "haute" });
+        }
       }
       return json({ rappels: n });
     }
