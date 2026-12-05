@@ -196,6 +196,8 @@ Deno.serve(async (req) => {
       for (const p of L || []) {
         const jours = Math.round((new Date(p.echeance + "T12:00:00Z").getTime() - new Date(auj + "T12:00:00Z").getTime()) / 864e5);
         if (!JOURS.has(jours)) continue;
+        // Le client a dit qu'il ne pourra pas payer à temps : le cabinet s'en occupe, seul le rappel du jour même part
+        if (p.difficulte_le && jours !== 0) continue;
         if (p.rappel_le && ymdT(new Date(p.rappel_le)) === auj) continue;
         // Publié il y a moins de 2 jours : l'avis de publication suffit
         if (jours > 5 && p.created_at && Date.now() - new Date(p.created_at).getTime() < 2 * 864e5) continue;
