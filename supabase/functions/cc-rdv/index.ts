@@ -194,7 +194,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const A = admin(), b = await req.json().catch(() => ({})), { R, cab, M } = await config(A);
-    if (R.actif === "non" && b.action !== "info" && b.action !== "annuler" && b.action !== "test") return json({ error: "La prise de rendez-vous en ligne n'est pas offerte pour le moment. Écrivez-nous ou appelez-nous." }, 400);
+    if (R.actif === "non" && b.action !== "info" && b.action !== "annuler" && b.action !== "test" && b.action !== "agenda") return json({ error: "La prise de rendez-vous en ligne n'est pas offerte pour le moment. Écrivez-nous ou appelez-nous." }, 400);
     // Trousse de test : confirmation de rendez-vous (aux adresses de test, réservé aux administrateurs)
     if (b.action === "test") {
       const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
@@ -207,6 +207,34 @@ Deno.serve(async (req) => {
       const m = M.rdv_confirmation || MODELE, v = { prenom: String(cli.contact || "").split(/\s+/)[0], client: cli.nom, date: quand, liste, lien: `${site()}/rdv.html?r=essai` };
       await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet || MODELE.objet, v), text: remplir(m.texte || MODELE.texte, v), replyTo: Deno.env.get("COURRIEL_REPONSE") });
       return json({ ok: true, envoyes: 1, a: to });
+    }
+    // Agenda Outlook des conseillers, affiché dans la Gestion (membres du cabinet seulement) : les rendez-vous pris ailleurs qu'ici
+    if (b.action === "agenda") {
+      const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
+      if (!user) return json({ error: "connexion requise" }, 401);
+      const { data: mb } = await A.from("tl_membres").select("role").eq("user_id", user.id).maybeSingle();
+      if (!mb) return json({ error: "réservé au cabinet" }, 403);
+      const de = new Date(String(b.de || "")), a = new Date(String(b.a || ""));
+      if (isNaN(+de) || isNaN(+a) || a <= de || +a - +de > 62 * 864e5) return json({ error: "période invalide" }, 400);
+      const C = conseillers(R); if (!C.length) return json({ evenements: [], conseillers: 0 });
+      const { data: nous } = await A.from("cc_rendezvous").select("evenement_id").not("evenement_id", "is", null);
+      const ici = new Set((nous || []).map((x: any) => x.evenement_id));
+      const ev: any[] = [], erreurs: string[] = [];
+      for (const c of C) {
+        try {
+          let url: string | null = `/users/${encodeURIComponent(c)}/calendarView?startDateTime=${de.toISOString()}&endDateTime=${a.toISOString()}&$select=id,subject,start,end,sensitivity,showAs,isAllDay,isCancelled,location,webLink&$orderby=start/dateTime&$top=250`;
+          for (let n = 0; url && n < 4; n++) {
+            const r: any = await graph(url, { headers: { Prefer: 'outlook.timezone="UTC"' } });
+            for (const e of r?.value || []) {
+              if (e.isCancelled || ici.has(e.id) || e.showAs === "free") continue;
+              const prive = e.sensitivity === "private" || e.sensitivity === "confidential";
+              ev.push({ qui: c, debut: e.start.dateTime + "Z", fin: e.end.dateTime + "Z", journee: !!e.isAllDay, titre: prive ? "Occupé (privé)" : (e.subject || "(sans objet)"), lieu: prive ? "" : (e.location?.displayName || ""), statut: e.showAs, lien: prive ? "" : e.webLink });
+            }
+            url = r?.["@odata.nextLink"] ? String(r["@odata.nextLink"]).replace("https://graph.microsoft.com/v1.0", "") : null;
+          }
+        } catch (e) { erreurs.push(`${c} : ${(e as Error).message}`); }
+      }
+      return json({ evenements: ev, conseillers: C.length, erreurs });
     }
     if (b.action === "dispos") return json({ duree: +R.duree || 30, motifs: R.motifs || DEF.motifs, modes: (R.modes || DEF.modes).map((k: string) => ({ k, l: MODES[k] || k })), plages: (await plages(A, R)).plages });
 

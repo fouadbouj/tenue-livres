@@ -75,3 +75,4 @@ details.bsec>summary{cursor:pointer;list-style:none;display:flex;align-items:cen
 .rcal small{font-size:11px;line-height:1.2}.rcal .rr{font-size:11.5px;background:#e8eef8;color:#1f3d6e;border-radius:6px;padding:1px 5px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:640px){.rcal{min-height:56px;padding:4px}.rcal small,.rcal .rr{display:none}}
 .cgrp{font-size:15px;text-transform:none;color:var(--muted,#5b6475);margin:26px 0 8px;font-weight:700;letter-spacing:.01em}
+.rr.ro{background:#eef1f6;color:#41506a;border-left:3px solid #7b8aa5}
