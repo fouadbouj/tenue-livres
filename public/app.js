@@ -2190,6 +2190,7 @@ $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     $('ouvTxt').value=out.join('\n');ouvRender();const{s}=ouvParse(out.join('\n'));const tot=Object.values(s).reduce((a,b)=>a+b,0);
     $('ouvMsg').textContent=out.length?`${$('ouvMsg').dataset.ia||''}${out.length} soldes repris. ${tot?`Écart débits/crédits : ${fmtN(tot)} $ — vérifiez.`:'Débits = crédits.'} Vérifiez chaque ligne puis enregistrez.`:'Aucun solde trouvé dans ce fichier. Versez la balance de vérification ou les états financiers en PDF.'}catch(err){$('ouvMsg').textContent='Lecture impossible de ce fichier'+(err?.message&&err.message!=='ia'?` : ${err.message}`:'.')}};
 $('ouvSave').onclick=()=>{const{s,bad}=ouvParse($('ouvTxt').value);const d=$('ouvDate').value;if(!d){$('ouvMsg').textContent='Indiquez la date des soldes.';return}
+  if($('ouvMode').value==='fin'){ouvFin(s,d,bad);return}
   if(curEx()?.statut==='ferme'){$('ouvMsg').textContent='Exercice fermé : les soldes d’ouverture sont figés. Rouvrez l’exercice pour les modifier.';return}
   const tot=Object.values(s).reduce((a,b)=>a+b,0);const miss=Object.keys(s).filter(a=>!PLAN.some(p=>p[0]===a));
   C.ouv={date:d,s};if(!C.exDeb)C.exDeb=d;syncEx();saveClient();renderSettings();LED=null;
@@ -2306,6 +2307,19 @@ $('jeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.del?.startsWith('je-')){if(lk(JE.find(j=>j.id===b.dataset.del.slice(3))?.date)){b.textContent='Exercice fermé';return}}
   if(b.dataset.del?.startsWith('je-'))confirm2(b,'',async()=>{const id=b.dataset.del.slice(3);{const j=JE.find(x=>x.id===id);if(j)audit('Écriture supprimée',`${j.date} ${j.ref||''} ${j.desc||''} : ${(j.lines||[]).map(x=>`${x.a} ${x.d?'Dt '+fmt(x.d):'Ct '+fmt(x.c)}`).join(', ')}`)}try{if(local)delete LOCAL.je[C.id+'/'+id];else await(await jeCol()).doc(id).delete()}catch(err){}LED=null;renderJe()})});
 
+
+/* balance de fin d'exercice versée pour produire les états de CET exercice (ex. premier exercice déjà déclaré) :
+   une écriture « BV » datée de la fin, qui remplace une précédente; pas de soldes d'ouverture en double */
+$('ouvMode').onchange=()=>{const f=$('ouvMode').value==='fin';$('ouvDateL').textContent=f?'Date de la balance (fin d’exercice)':'Date des soldes (début d’exercice)';$('ouvModeNote').hidden=!f;if(f&&C?.exFin)$('ouvDate').value=C.exFin};
+async function ouvFin(s,d,bad){const L=Object.entries(s).filter(([,c])=>c).map(([a,c])=>({a,d:c>0?c:0,c:c<0?-c:0}));const tot=Object.values(s).reduce((a,b)=>a+b,0);
+  if(!L.length){$('ouvMsg').textContent='Aucun solde à inscrire.';return}if(tot){$('ouvMsg').textContent=`Débits et crédits diffèrent de ${fmtN(tot)} $ : corrigez avant d’enregistrer.`;return}
+  if(!exOf(d)){$('ouvMsg').textContent='Cette date n’est dans aucun exercice : créez l’exercice (ou corrigez ses dates) d’abord.';return}if(lk(d)){$('ouvMsg').textContent='Exercice fermé : rouvrez-le d’abord.';return}
+  const miss=L.map(l=>l.a).filter(a=>!PLAN.some(p=>p[0]===a));if(miss.length){$('ouvMsg').textContent=`Comptes absents du plan : ${miss.join(', ')}. Ajoutez-les au plan d’abord.`;return}
+  await loadJe();const old=JE.find(j=>j.ref==='BV'&&j.ex===exOf(d));const doc={date:d,ref:'BV',desc:`Balance de vérification au ${d} (versée)`,type:'je',ex:exOf(d),lines:L,updated:new Date().toISOString()};
+  try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+(old?.id||'j'+Date.now())]=doc}else{const col=await jeCol();await(old?col.doc(old.id):col.doc()).set(doc)}}catch(e){$('ouvMsg').textContent='Enregistrement impossible.';return}
+  let rm='';const x=(C.ex||[]).find(e=>e.id===exOf(d));const meme=C.ouv&&JSON.stringify(Object.entries(C.ouv.s||{}).filter(([,c])=>c).sort())===JSON.stringify(Object.entries(s).filter(([,c])=>c).sort());if(C.ouv&&x&&(meme||(C.ouv.date>x.deb&&C.ouv.date<=x.fin))){C.ouv=null;rm=' La même balance, versée avant comme soldes d’ouverture, a été retirée (elle aurait compté en double).'}
+  audit(old?'Balance de fin d’exercice remplacée':'Balance de fin d’exercice versée',`${d} : ${L.length} comptes`);saveClient();LED=null;renderSettings();
+  $('ouvMsg').textContent=`✓ ${L.length} soldes inscrits en écriture « BV » au ${d}${old?' (remplace la précédente)':''}. L’état des résultats et le bilan de cet exercice les reprennent.${rm}${bad?` ${bad} ligne(s) ignorée(s).`:''}`}
 /* ---------- comptes liés ---------- */
 /* sociétés liées : les transactions d'un autre dossier du cabinet (ses relevés et ses comptes liés), lues sans les reverser */
 const LIENDOS=new Map();

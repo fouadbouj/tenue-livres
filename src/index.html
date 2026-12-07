@@ -790,13 +790,14 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
     <details class="panel fold" id="ouvBox">
       <summary><span><strong>Soldes d'ouverture</strong><small>Une seule fois, au démarrage du dossier : versez la balance de vérification de fin d'année précédente</small></span></summary>
       <div class="row" style="align-items:flex-end">
-        <label class="f">Date des soldes (début d'exercice)<input type="date" id="ouvDate"></label>
+        <label class="f">Cette balance, c’est…<select id="ouvMode"><option value="ouv">Les soldes d’ouverture (fin de l’exercice précédent)</option><option value="fin">La fin de cet exercice : produire ses états financiers</option></select></label>
+        <label class="f"><span id="ouvDateL">Date des soldes (début d'exercice)</span><input type="date" id="ouvDate"></label>
         <label class="f">Verser une balance de vérification<input type="file" id="ouvFile" accept=".csv,.txt,.xlsx,.xls,.pdf"></label>
       </div>
       <textarea id="ouvTxt" hidden></textarea>
       <div class="scroll" style="margin-top:10px"><table class="rep" id="ouvTab"><thead><tr class="grp"><td>Compte</td><td class="num" style="width:150px">Débit</td><td class="num" style="width:150px">Crédit</td><td style="width:40px"></td></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <button class="sm" id="ouvAdd" style="margin-top:6px">+ Ajouter un compte</button>
-      <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><span class="msg" id="ouvMsg"></span></div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="ouvSave">Enregistrer les soldes</button><p class="note" id="ouvModeNote" hidden style="margin:6px 0 0;width:100%">Les soldes sont inscrits en une écriture « BV » datée de la fin de l’exercice : l’état des résultats et le bilan de cet exercice les reprennent. Pour un premier exercice, aucun solde d’ouverture.</p><span class="msg" id="ouvMsg"></span></div>
     </details>
     <div class="panel" id="usrPanel">
       <h2>Utilisateurs et paramètres du cabinet</h2>
