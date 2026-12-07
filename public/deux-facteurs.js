@@ -7,7 +7,22 @@
   async function appel(sb,corps){const{data,error}=await sb.functions.invoke(FN(),{body:corps});
     if(error){let m=error.message;try{const j=await error.context?.json?.();if(j?.error)m=j.error}catch(_){}throw new Error(m)}if(data?.error)throw new Error(data.error);return data}
   window.deuxFacteursAppel=appel;
+  /* Déconnexion automatique après 30 minutes sans activité (souris, clavier, défilement), dans tous les onglets du cabinet.
+     Ordinateur fermé ou navigateur fermé plus de 30 minutes : au retour, le mot de passe est redemandé. */
+  const INACTIF=30*60e3;let veille=false;
+  async function veilleSession(sb){
+    const{data:{session}}=await sb.auth.getSession();if(!session)return;
+    const der=()=>Math.max(+localStorage.getItem('tl_activite')||0,Date.parse(session.user.last_sign_in_at||'')||0)||Date.now();
+    const fin=async()=>{try{localStorage.removeItem('tl_activite');await sb.auth.signOut()}catch(_){}location.reload();return new Promise(()=>{})};
+    if(Date.now()-der()>INACTIF)return fin();
+    if(veille)return;veille=true;localStorage.setItem('tl_activite',String(Date.now()));let t0=0;
+    const vu=()=>{const n=Date.now();if(n-t0>20e3){t0=n;localStorage.setItem('tl_activite',String(n))}};
+    ['pointerdown','keydown','wheel','touchstart','mousemove','scroll'].forEach(e=>addEventListener(e,vu,{passive:true,capture:true}));
+    const verif=()=>{if(Date.now()-der()>INACTIF)fin()};setInterval(verif,60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)verif()});
+  }
+  window.veilleSession=veilleSession;
   window.deuxFacteurs=async function(sb){
+    await veilleSession(sb);
     let etat;try{const r=await sb.rpc('tl_2fa_etat');if(r.error)return true;etat=r.data}catch(_){return true}   // fichier SQL pas encore exécuté : rien à faire
     if(!etat||!etat.membre||!etat.requis||etat.verifie)return true;
     return new Promise(fini=>{
