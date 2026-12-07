@@ -462,6 +462,20 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
 
   <!-- Paie -->
   <section id="tPay" hidden>
+    <details class="panel fold" id="pySim">
+      <summary><span><strong>Simulation de paie</strong><small>Combien coûte un employé, son salaire net et les DAS à remettre chaque mois, sans rien inscrire au dossier</small></span></summary>
+      <div class="mgrid">
+        <label class="f">Année des taux<select id="psY"></select></label>
+        <label class="f">Fréquence de paie<select id="psF"><option value="52">Hebdomadaire (52 paies)</option><option value="26" selected>Aux deux semaines (26 paies)</option><option value="24">Bimensuelle (24 paies)</option><option value="12">Mensuelle (12 paies)</option></select></label>
+        <label class="f">Première paie de l’année<input type="date" id="psD"></label>
+        <label class="f">FSS (%)<input id="psFss" inputmode="decimal"></label>
+        <label class="f">CNESST (% de la masse salariale)<input id="psCn" inputmode="decimal" placeholder="taux de l’avis de cotisation"></label>
+      </div>
+      <div class="scroll" style="margin-top:12px"><table class="stack" id="psT"><thead><tr><th>Personne</th><th>Rémunération</th><th>Montant</th><th>Heures / semaine</th><th title="Actionnaire de plus de 40 % des actions votantes, ou lien de parenté avec l’actionnaire : pas d’assurance-emploi">Exempté d’AE</th><th></th></tr></thead><tbody id="psL"></tbody></table></div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm" id="psAdd">+ Ajouter une personne</button><button class="sm" id="psImp">Reprendre les employés du dossier</button><button class="pri" id="psGo">Calculer</button></div>
+      <p class="note" style="margin-top:8px">Hypothèses : chaque personne réclame seulement les montants personnels de base (TD1 et TP-1015.3 de base); aucun avantage imposable ni autre retenue; le salaire inscrit comprend les vacances. La FSS par défaut (1,65 %) vaut pour une masse salariale de 1 million $ ou moins dans le secteur des services.</p>
+      <div id="psOut"></div>
+    </details>
     <div class="panel" id="pyJournal">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Journal de paie</h2><span class="pill" id="pyEditNote" hidden>Modification d’une paie</span></div>
       <div class="row" style="align-items:flex-end;margin-top:8px">
