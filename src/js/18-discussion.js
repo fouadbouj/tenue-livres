@@ -59,9 +59,11 @@ $('wipe').onclick=e=>confirm2(e.currentTarget,'',async()=>{if(!estCPA()){$('wipe
   try{let ids=[];if(local)ids=Object.keys(LOCAL.periodes).filter(k=>k.startsWith(C.id+'/')).map(k=>k.slice(C.id.length+1));
     else{const sn=await db.collection('clients').doc(C.id).collection('periodes').get();ids=sn.docs.map(d=>d.id)}
     for(const id of ids)await delPeriod(id);
-    if($('wipeRules').checked)C.rules=[];C.last='';saveClient();renderRules();
+    /* relevés de la conciliation (soldes de début et de fin, relevés en attente, points de conciliation) : effacés eux aussi */
+    const nSt=(C.stmts||[]).length;C.stmts=[];C.attenteSt=[];C.recPt={};
+    if($('wipeRules').checked)C.rules=[];C.last='';saveClient();renderRules();LED=null;
     if(P){P.tx=[];P.statut='en cours'}AIITEMS=[];idFilter=null;render();
-    $('wipeMsg').textContent=`${ids.length} période(s) effacée(s).${$('wipeRules').checked?' Règles apprises effacées.':''} Le dossier repart à zéro.`}
+    $('wipeMsg').textContent=`${ids.length} période(s) et ${nSt} relevé(s) de conciliation effacé(s).${$('wipeRules').checked?' Règles apprises effacées.':''} Le dossier repart à zéro.`}
   catch(err){$('wipeMsg').textContent='Effacement impossible pour le moment.'}
   $('wipe').textContent='Effacer toutes les périodes'});
 
