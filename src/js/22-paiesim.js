@@ -3,7 +3,7 @@
 let PSIM=null;
 const PSF={52:'Hebdomadaire',26:'Aux deux semaines',24:'Bimensuelle',12:'Mensuelle'};
 const psLire=()=>{try{return JSON.parse(localStorage.getItem('paieSim')||'null')}catch(_){return null}},psEcrire=v=>{try{localStorage.setItem('paieSim',JSON.stringify(v))}catch(_){}};
-function psPremier(y,f){if(f===12)return`${y}-01-31`;if(f===24)return`${y}-01-15`;const d=new Date(Date.UTC(y,0,1));while(d.getUTCDay()!==5)d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)} /* premier vendredi de janvier */
+function psPremier(y,f){if(f===12)return`${y}-01-31`;if(f===24)return`${y}-01-15`;const j=PSIM?.j;if(j&&j.slice(0,4)===String(y))return j;const d=new Date(Date.UTC(y,0,1));while(d.getUTCDay()!==5)d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)} /* premier vendredi de janvier */
 const psLigne=(y,f=26)=>({nom:'',mode:'annuel',m:'',h:'40',f,mois:1,act:false});
 const MOISL=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function psDef(){const y=new Date().getFullYear(),ys=Object.keys(PR).map(Number),an=ys.includes(y)?y:Math.max(...ys);const S=C?.paie||{};
@@ -11,7 +11,7 @@ function psDef(){const y=new Date().getFullYear(),ys=Object.keys(PR).map(Number)
 /* anciennes simulations (fréquence et première paie communes) : reprises pour chaque personne */
 function psMigrer(P){P.L=(P.L||[]).map(x=>{const d=x.d||P.d;const o={...psLigne(P.y,+P.f||26),...x,f:+(x.f||P.f||26)};if(!x.mois)o.mois=d?+d.slice(5,7):1;delete o.d;return o});delete P.f;delete P.d;return P}
 function psUI(){if(!PSIM)PSIM=psMigrer(psLire()||psDef());const P=PSIM;
-  $('psY').innerHTML=Object.keys(PR).sort().map(y=>`<option${+y===+P.y?' selected':''}>${y}</option>`).join('');$('psFss').value=P.fss;$('psCn').value=P.cn;
+  $('psY').innerHTML=Object.keys(PR).sort().map(y=>`<option${+y===+P.y?' selected':''}>${y}</option>`).join('');$('psFss').value=P.fss;$('psJ').value=P.j||psPremier(P.y,26);$('psCn').value=P.cn;
   const ph={annuel:'$ par année',horaire:'$ / heure',paie:'brut par paie',net:'net par paie'};
   $('psL').innerHTML=P.L.map((x,i)=>`<tr><td><input data-ps="${i}" data-k="nom" value="${esc(x.nom)}" placeholder="Nom" style="min-width:130px"></td>
     <td><select data-ps="${i}" data-k="mode"><option value="annuel"${x.mode==='annuel'?' selected':''}>Salaire annuel</option><option value="horaire"${x.mode==='horaire'?' selected':''}>Taux horaire</option><option value="paie"${x.mode==='paie'?' selected':''}>Brut par paie</option><option value="net"${x.mode==='net'?' selected':''}>Net voulu par paie</option></select></td>
@@ -21,7 +21,7 @@ function psUI(){if(!PSIM)PSIM=psMigrer(psLire()||psDef());const P=PSIM;
     <td><select data-ps="${i}" data-k="mois" title="Mois de la première paie : les paies suivent ensuite le calendrier de la fréquence">${MOISL.map((m,k)=>`<option value="${k+1}"${+x.mois===k+1?' selected':''}>${k===0?'Toute l’année':'dès '+m}</option>`).join('')}</select></td>
     <td><input type="checkbox" data-ps="${i}" data-k="act"${x.act?' checked':''} style="width:auto"></td>
     <td>${P.L.length>1?`<button class="sm danger" data-psx="${i}">Retirer</button>`:''}</td></tr>`).join('')}
-function psLireUI(){const P=PSIM;P.y=+$('psY').value;P.fss=$('psFss').value;P.cn=$('psCn').value;
+function psLireUI(){const P=PSIM;P.y=+$('psY').value;P.j=$('psJ').value&&$('psJ').value.slice(0,4)===String(P.y)?$('psJ').value:'';P.fss=$('psFss').value;P.cn=$('psCn').value;
   $('psL').querySelectorAll('[data-ps]').forEach(el=>{const x=P.L[+el.dataset.ps];if(!x)return;const k=el.dataset.k;x[k]=el.type==='checkbox'?el.checked:k==='f'||k==='mois'?+el.value:el.value});psEcrire(P);P.L.forEach((x,i)=>{const v=$('psL').querySelector(`[data-psv="${i}"]`);if(v)v.textContent=psVoir(x)})}
 /* ce que le montant inscrit veut dire, en clair */
 function psVoir(x){const f=+x.f||26,per={52:'chaque semaine',26:'aux deux semaines',24:'deux fois par mois',12:'chaque mois'}[f],n=num(x.m);if(!n)return'';const $$=v=>new Intl.NumberFormat('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' $';
