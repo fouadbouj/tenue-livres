@@ -170,7 +170,7 @@ const MODELES_DEF: Record<string, { objet: string; texte: string }> = {
   relance_facture: { objet: "Rappel : facture {numero}", texte: "Bonjour {prenom},\n\nSauf erreur de notre part, la facture {numero} de {montant} n’a pas encore été payée.\n\nVous pouvez la payer en ligne, par carte de crédit ou par virement Interac, au {lien}\n\nSi le paiement a déjà été fait, merci de ne pas tenir compte de ce message.\n\nMerci et bonne journée," },
   relance_facture_finale: { objet: "Dernier rappel : facture {numero}", texte: "Bonjour {prenom},\n\nMalgré nos rappels, la facture {numero} de {montant} est toujours impayée.\n\nMerci de la régler dès que possible au {lien}. Si vous éprouvez une difficulté, répondez simplement à ce courriel : nous trouverons une solution ensemble.\n\nMerci de votre collaboration," },
   relance_mr69: { objet: "Rappel : procuration Revenu Québec à signer", texte: "Bonjour {prenom},\n\nLa procuration pour Revenu Québec (MR-69) qui nous permet de vous représenter n’est pas encore signée.\n\nElle se signe en quelques secondes dans votre portail client : {lien}\n\nMerci et bonne journée," },
-  relance_arc: { objet: "Rappel : autorisation à confirmer dans Mon dossier (ARC)", texte: "Bonjour {prenom},\n\nNous avons soumis la demande d’autorisation qui nous permet de vous représenter auprès de l’Agence du revenu du Canada. Il vous reste à la confirmer.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier) de l’ARC.\n2. Ouvrez « Autorisations en attente » (ou la notification de demande de représentant).\n3. Confirmez la demande de Boujrad CPA Inc.\n\nCela prend une minute. Merci!" },
+  relance_arc: { objet: "Rappel : nous ajouter comme représentant dans votre compte de l’ARC", texte: "Bonjour {prenom},\n\nPetit rappel : pour que nous puissions vous représenter auprès de l’Agence du revenu du Canada, il reste à nous ajouter comme représentant dans votre compte de l’ARC.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier pour un particulier).\n2. Allez dans « Autoriser ou gérer les représentants » (Mon dossier : Profil › Représentants), puis « Autoriser un représentant ».\n3. Entrez notre numéro d’entreprise : {ne}, et vérifiez que le nom affiché est Boujrad CPA Inc.\n4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne (pour une entreprise : le numéro d’entreprise au complet), puis confirmez.\n\nCela prend quelques minutes. Répondez simplement à ce courriel une fois que c’est fait. Merci!" },
 };
 const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
 const argent = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(v).replace(/[  ]/g, " ");
@@ -183,6 +183,9 @@ export async function relances(admin: any) {
   const P = (pr || []).find((x: any) => x.cle === "facturation")?.valeur || {}, M = { ...MODELES_DEF, ...((pr || []).find((x: any) => x.cle === "courriels")?.valeur || {}) };
   const R = P.relances || {};
   const out = { factures: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
+  // numéro d'entreprise du cabinet (⚙ › Représentant auprès des gouvernements), à donner au client pour qu'il nous ajoute
+  let NE: string | null = null;
+  const neCabinet = async () => { if (NE === null) { const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle(); NE = String(data?.valeur?.ne || data?.valeur?.idgroupe || data?.valeur?.idrep || "(voir votre courriel d’accueil)"); } return NE; };
   const envoi = async (c: any, cle: string, v: Record<string, string>, note: string) => {
     const m = M[cle] || MODELES_DEF[cle]; const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
     await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars), text: remplir(m.texte, vars), replyTo: Deno.env.get("COURRIEL_REPONSE") });
@@ -217,7 +220,7 @@ export async function relances(admin: any) {
       const k = c.checklist || {}; if (!k.arcDemande || k.procARC || !c.courriel || (k.arcRel || 0) >= 4) continue;
       if (!k.arcRelLe) { await admin.from("cc_clients").update({ checklist: { ...k, arcRelLe: auj.toISOString() } }).eq("id", c.id); continue; } // le compte à rebours part de la première tournée
       if (jours(k.arcRelLe, auj) < 7) continue;
-      try { await envoi(c, "relance_arc", {}, `Rappel : autorisation ARC à confirmer, envoyé à ${c.courriel}`); await admin.from("cc_clients").update({ checklist: { ...k, arcRel: (k.arcRel || 0) + 1, arcRelLe: auj.toISOString() } }).eq("id", c.id); out.arc++; }
+      try { await envoi(c, "relance_arc", { ne: await neCabinet() }, `Rappel : ajouter le cabinet comme représentant (ARC), envoyé à ${c.courriel}`); await admin.from("cc_clients").update({ checklist: { ...k, arcRel: (k.arcRel || 0) + 1, arcRelLe: auj.toISOString() } }).eq("id", c.id); out.arc++; }
       catch (e) { out.erreurs.push(`ARC ${c.nom} : ${String(e)}`); }
     }
   }
@@ -335,7 +338,8 @@ Deno.serve(async (req) => {
       for (const r of [0, 1, 3]) { await envoyer(admin, c, { ...d, rappels: r }, { to, prefixe: "[TEST] ", code: r === 0 ? "ESSAI123" : null }); n++; }
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
       const M = { ...MODELES_DEF, ...(pr?.valeur || {}) }, site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
-      const v = { prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
+      const rep = (await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle()).data?.valeur || {};
+      const v = { ne: String(rep.ne || rep.idgroupe || rep.idrep || ""), prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
       for (const k of ["relance_facture", "relance_facture_finale", "relance_mr69", "relance_arc"]) {
         const m = M[k] || MODELES_DEF[k], vv = k === "relance_mr69" ? { ...v, lien: `${site}/portail.html` } : v;
         await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet, vv), text: remplir(m.texte, vv), replyTo: Deno.env.get("COURRIEL_REPONSE") }); n++;
