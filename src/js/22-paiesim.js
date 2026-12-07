@@ -4,32 +4,36 @@ let PSIM=null;
 const PSF={52:'Hebdomadaire',26:'Aux deux semaines',24:'Bimensuelle',12:'Mensuelle'};
 const psLire=()=>{try{return JSON.parse(localStorage.getItem('paieSim')||'null')}catch(_){return null}},psEcrire=v=>{try{localStorage.setItem('paieSim',JSON.stringify(v))}catch(_){}};
 function psPremier(y,f){if(f===12)return`${y}-01-31`;if(f===24)return`${y}-01-15`;const d=new Date(Date.UTC(y,0,1));while(d.getUTCDay()!==5)d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)} /* premier vendredi de janvier */
-const psLigne=(y,f=26)=>({nom:'',mode:'annuel',m:'',h:'40',f,d:psPremier(y,f),act:false});
+const psLigne=(y,f=26)=>({nom:'',mode:'annuel',m:'',h:'40',f,mois:1,act:false});
+const MOISL=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function psDef(){const y=new Date().getFullYear(),ys=Object.keys(PR).map(Number),an=ys.includes(y)?y:Math.max(...ys);const S=C?.paie||{};
   return{y:an,fss:String(S.fss??1.65).replace('.',','),cn:S.cnesst?String(S.cnesst).replace('.',','):'',L:[psLigne(an)]}}
 /* anciennes simulations (fréquence et première paie communes) : reprises pour chaque personne */
-function psMigrer(P){P.L=(P.L||[]).map(x=>({...psLigne(P.y,+P.f||26),...x,f:+(x.f||P.f||26),d:x.d||P.d||psPremier(P.y,+(x.f||P.f||26))}));delete P.f;delete P.d;return P}
+function psMigrer(P){P.L=(P.L||[]).map(x=>{const d=x.d||P.d;const o={...psLigne(P.y,+P.f||26),...x,f:+(x.f||P.f||26)};if(!x.mois)o.mois=d?+d.slice(5,7):1;delete o.d;return o});delete P.f;delete P.d;return P}
 function psUI(){if(!PSIM)PSIM=psMigrer(psLire()||psDef());const P=PSIM;
   $('psY').innerHTML=Object.keys(PR).sort().map(y=>`<option${+y===+P.y?' selected':''}>${y}</option>`).join('');$('psFss').value=P.fss;$('psCn').value=P.cn;
   const ph={annuel:'$ par année',horaire:'$ / heure',paie:'brut par paie',net:'net par paie'};
   $('psL').innerHTML=P.L.map((x,i)=>`<tr><td><input data-ps="${i}" data-k="nom" value="${esc(x.nom)}" placeholder="Nom" style="min-width:130px"></td>
     <td><select data-ps="${i}" data-k="mode"><option value="annuel"${x.mode==='annuel'?' selected':''}>Salaire annuel</option><option value="horaire"${x.mode==='horaire'?' selected':''}>Taux horaire</option><option value="paie"${x.mode==='paie'?' selected':''}>Brut par paie</option><option value="net"${x.mode==='net'?' selected':''}>Net voulu par paie</option></select></td>
-    <td><input data-ps="${i}" data-k="m" value="${esc(x.m)}" inputmode="decimal" placeholder="${ph[x.mode]||''}" style="width:110px"></td>
+    <td><input data-ps="${i}" data-k="m" value="${esc(x.m)}" inputmode="decimal" placeholder="${ph[x.mode]||''}" style="width:110px"><div class="why" data-psv="${i}">${psVoir(x)}</div></td>
     <td>${x.mode==='horaire'?`<input data-ps="${i}" data-k="h" value="${esc(x.h)}" inputmode="decimal" style="width:70px">`:'<span class="note">—</span>'}</td>
     <td><select data-ps="${i}" data-k="f">${[52,26,24,12].map(f=>`<option value="${f}"${+x.f===f?' selected':''}>${PSF[f]}</option>`).join('')}</select></td>
-    <td><input type="date" data-ps="${i}" data-k="d" value="${esc(x.d)}" style="width:150px"></td>
+    <td><select data-ps="${i}" data-k="mois" title="Mois de la première paie : les paies suivent ensuite le calendrier de la fréquence">${MOISL.map((m,k)=>`<option value="${k+1}"${+x.mois===k+1?' selected':''}>${k===0?'Toute l’année':'dès '+m}</option>`).join('')}</select></td>
     <td><input type="checkbox" data-ps="${i}" data-k="act"${x.act?' checked':''} style="width:auto"></td>
     <td>${P.L.length>1?`<button class="sm danger" data-psx="${i}">Retirer</button>`:''}</td></tr>`).join('')}
 function psLireUI(){const P=PSIM;P.y=+$('psY').value;P.fss=$('psFss').value;P.cn=$('psCn').value;
-  $('psL').querySelectorAll('[data-ps]').forEach(el=>{const x=P.L[+el.dataset.ps];if(!x)return;const k=el.dataset.k;x[k]=el.type==='checkbox'?el.checked:k==='f'?+el.value:el.value});psEcrire(P)}
+  $('psL').querySelectorAll('[data-ps]').forEach(el=>{const x=P.L[+el.dataset.ps];if(!x)return;const k=el.dataset.k;x[k]=el.type==='checkbox'?el.checked:k==='f'||k==='mois'?+el.value:el.value});psEcrire(P);P.L.forEach((x,i)=>{const v=$('psL').querySelector(`[data-psv="${i}"]`);if(v)v.textContent=psVoir(x)})}
+/* ce que le montant inscrit veut dire, en clair */
+function psVoir(x){const f=+x.f||26,per={52:'chaque semaine',26:'aux deux semaines',24:'deux fois par mois',12:'chaque mois'}[f],n=num(x.m);if(!n)return'';const $$=v=>new Intl.NumberFormat('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' $';
+  if(x.mode==='annuel')return`≈ ${$$(n/f)} brut ${per}`;if(x.mode==='horaire')return num(x.h)?`≈ ${$$(n*num(x.h)*52/f)} brut ${per}`:'inscrire les heures';if(x.mode==='net')return`${$$(n)} net ${per} · ≈ ${$$(n*f)} net par année`;return`${$$(n)} brut ${per} · ${$$(n*f)} par année`}
 /* dates de paie d'une personne dans l'année : de sa première paie au 31 décembre */
-function psDates(d,f,y){const L=[];if(!d||d.slice(0,4)!==String(y))d=psPremier(y,f);while(d.slice(0,4)===String(y)&&L.length<f+2){L.push(d);d=payNext(d,f)}return L}
+function psDates(mois,f,y){const L=[];let d=psPremier(y,f);while(d.slice(0,4)===String(y)&&L.length<f+2){if(+d.slice(5,7)>=(+mois||1))L.push(d);d=payNext(d,f)}return L}
 /* brut d'une paie (en cents) : un salaire annuel est réparti sur les paies d'une année complète */
 const psBrut=(x,f,nAn)=>x.mode==='horaire'?Math.round(num(x.m)*num(x.h)*52/f*100):x.mode==='paie'?mt(x.m):Math.round(num(x.m)/(nAn||f)*100);
 /* brut qui donne le net voulu (recherche par dichotomie : le net augmente avec le brut) */
 function psBrutDuNet(emp,dt,net){let lo=net,hi=Math.max(net*3,net+100000);for(let k=0;k<50&&hi-lo>1;k++){const mid=Math.round((lo+hi)/2);if(payCalc(emp,dt,mid).net<net)lo=mid;else hi=mid}return hi}
 function psCalcul(){const P=PSIM,fss=num(P.fss),cn=num(P.cn);const sauve=PAY;const sim=[];PAY=sim;const res=[];
-  try{P.L.forEach((x,i)=>{const f=+x.f||26,dates=psDates(x.d,f,P.y),nAn=psDates(psPremier(P.y,f),f,P.y).length,emp={id:'sim'+i,freq:f,act:!!x.act},R=[];
+  try{P.L.forEach((x,i)=>{const f=+x.f||26,dates=psDates(x.mois,f,P.y),nAn=psDates(1,f,P.y).length,emp={id:'sim'+i,freq:f,act:!!x.act},R=[];
     const fixe=x.mode==='net'?0:psBrut(x,f,nAn),netV=x.mode==='net'?mt(x.m):0;if(!fixe&&!netV)return;
     for(const dt of dates){const b=x.mode==='net'?psBrutDuNet(emp,dt,netV):fixe,c=payCalc(emp,dt,b);c.fss=Math.round(c.brut*fss/100);c.cnesst=Math.round(c.brut*cn/100);c.emp=c.eRrq+c.eRqap+c.eAe+c.fss+c.cnt+c.cnesst;
       sim.push({emp:emp.id,date:dt,c});R.push({date:dt,c})}
@@ -37,10 +41,10 @@ function psCalcul(){const P=PSIM,fss=num(P.fss),cn=num(P.cn);const sauve=PAY;con
   return{res}}
 const psS=(R,k)=>R.reduce((s,r)=>s+(typeof k==='function'?k(r.c):r.c[k]),0);
 const psRQ=c=>c.impQ+c.rrq+c.rrq2+c.eRrq+c.rqap+c.eRqap+c.fss+c.cnesst,psARC=c=>c.impF+c.ae+c.eAe;
-function psRendu(){const{res}=psCalcul(),P=PSIM;if(!res.length){$('psOut').innerHTML='<p class="msg">Inscrivez au moins une rémunération.</p>';return}
+function psRendu(){const{res}=psCalcul(),P=PSIM;const vides=res.filter(r=>!r.R.length);res.splice(0,res.length,...res.filter(r=>r.R.length));if(!res.length){$('psOut').innerHTML='<p class="msg">Inscrivez au moins une rémunération.</p>';return}
   const f$=c=>fmtN(c)||'0,00',dl=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-CA',{day:'numeric',month:'short'});
   /* 1. une paie type (la première) par personne */
-  const t1=`<h3 style="margin:18px 0 6px">Une paie type, par personne</h3><p class="note" style="margin:0 0 6px">Première paie de chaque personne. Le RRQ, le RQAP et l’AE s’arrêtent quand le maximum annuel est atteint : plus tard dans l’année, le net d’un haut salaire augmente (ou, pour un net voulu, le brut baisse).</p>
+  const t1=`<h3 style="margin:18px 0 6px">Une paie type, par personne</h3>${vides.length?`<p class="msg">Aucune paie en ${P.y} pour : ${vides.map(r=>esc(r.nom)).join(', ')}.</p>`:''}<p class="note" style="margin:0 0 6px">Première paie de chaque personne. Le RRQ, le RQAP et l’AE s’arrêtent quand le maximum annuel est atteint : plus tard dans l’année, le net d’un haut salaire augmente (ou, pour un net voulu, le brut baisse).</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Personne</th><th>Fréquence</th><th class="num">Brut</th><th class="num">Impôt fédéral</th><th class="num">Impôt du Québec</th><th class="num">RRQ</th><th class="num">RQAP</th><th class="num">AE</th><th class="num">Net</th><th class="num">Coût employeur en plus</th></tr></thead><tbody>
     ${res.map(r=>{const c=r.R[0].c;return`<tr><td><strong>${esc(r.nom)}</strong>${r.x.mode==='net'?'<div class="why">brut calculé à partir du net</div>':''}</td><td>${PSF[r.f]}</td><td class="num">${f$(c.brut)}</td><td class="num">${f$(c.impF)}</td><td class="num">${f$(c.impQ)}</td><td class="num">${f$(c.rrq+c.rrq2)}</td><td class="num">${f$(c.rqap)}</td><td class="num">${f$(c.ae)}</td><td class="num"><strong>${f$(c.net)}</strong></td><td class="num">${f$(c.emp)}</td></tr>`}).join('')}</tbody></table></div>`;
   /* 2. l'année par personne */
@@ -59,14 +63,12 @@ function psRendu(){const{res}=psCalcul(),P=PSIM;if(!res.length){$('psOut').inner
   $('psOut').innerHTML=`<div id="psRes">${t1}${t2}${t3}</div><div class="row" style="margin-top:12px;gap:8px"><button class="sm" id="psCopy">Copier les tableaux (Excel)</button><button class="sm" id="psPrint">Imprimer ou enregistrer en PDF</button><span class="msg" id="psMsg"></span></div>`}
 $('pySim').addEventListener('toggle',()=>{if($('pySim').open)psUI()});
 $('pySim').addEventListener('change',e=>{if(!PSIM)return;const el=e.target,i=el.dataset.ps;psLireUI();
-  if(el.id==='psY'){PSIM.L.forEach(x=>{x.d=x.d&&x.d.slice(0,4)!==String(PSIM.y)?String(PSIM.y)+x.d.slice(4):x.d});psEcrire(PSIM);psUI();return}
-  if(i!=null&&el.dataset.k==='f'){const x=PSIM.L[+i];if(!x.d||x.d===psPremier(PSIM.y,26)||x.d===psPremier(PSIM.y,52)||x.d===psPremier(PSIM.y,24)||x.d===psPremier(PSIM.y,12))x.d=psPremier(PSIM.y,x.f);psEcrire(PSIM);psUI();return}
   if(el.dataset.k==='mode')psUI()});
 $('pySim').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!PSIM)return;psLireUI();
   if(b.id==='psAdd'){const z=PSIM.L[PSIM.L.length-1];PSIM.L.push(psLigne(PSIM.y,+(z?.f||26)));psEcrire(PSIM);psUI();return}
   if(b.dataset.psx){PSIM.L.splice(+b.dataset.psx,1);psEcrire(PSIM);psUI();return}
   if(b.id==='psImp'){const E=C?.emp||[];if(!E.length){$('psOut').innerHTML='<p class="msg">Aucun employé dans ce dossier.</p>';return}
-    PSIM.L=E.map(x=>{const m=modeOf(x),f=[52,26,24,12].includes(+x.freq)?+x.freq:26,base={nom:x.nom,f,d:psPremier(PSIM.y,f),act:!!x.act,h:''};
+    PSIM.L=E.map(x=>{const m=modeOf(x),f=[52,26,24,12].includes(+x.freq)?+x.freq:26,base={nom:x.nom,f,mois:1,act:!!x.act,h:''};
       return m==='horaire'?{...base,mode:'horaire',m:((x.taux||0)/100).toFixed(2).replace('.',','),h:String(Math.round(num(x.heures)*f/52*10)/10||40).replace('.',',')}
         :m==='annuel'?{...base,mode:'annuel',m:String(x.an||'').replace('.',',')}:{...base,mode:'paie',m:((x.def||0)/100).toFixed(2).replace('.',',')}});
     psEcrire(PSIM);psUI();return}

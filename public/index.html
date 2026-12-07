@@ -470,7 +470,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
         <label class="f">FSS (%)<input id="psFss" inputmode="decimal"></label>
         <label class="f">CNESST (% de la masse salariale)<input id="psCn" inputmode="decimal" placeholder="taux de l’avis de cotisation"></label>
       </div>
-      <div class="scroll" style="margin-top:12px"><table class="stack" id="psT"><thead><tr><th>Personne</th><th>Rémunération</th><th>Montant</th><th>Heures / sem.</th><th>Fréquence</th><th>Première paie</th><th title="Actionnaire de plus de 40 % des actions votantes, ou lien de parenté avec l’actionnaire : pas d’assurance-emploi">Exempté d’AE</th><th></th></tr></thead><tbody id="psL"></tbody></table></div>
+      <div class="scroll" style="margin-top:12px"><table class="stack" id="psT"><thead><tr><th>Personne</th><th>Rémunération</th><th>Montant</th><th>Heures / sem.</th><th>Fréquence</th><th>Payé</th><th title="Actionnaire de plus de 40 % des actions votantes, ou lien de parenté avec l’actionnaire : pas d’assurance-emploi">Exempté d’AE</th><th></th></tr></thead><tbody id="psL"></tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="sm" id="psAdd">+ Ajouter une personne</button><button class="sm" id="psImp">Reprendre les employés du dossier</button><button class="pri" id="psGo">Calculer</button></div>
       <p class="note" style="margin-top:8px">Hypothèses : chaque personne réclame seulement les montants personnels de base (TD1 et TP-1015.3 de base); aucun avantage imposable ni autre retenue; le salaire inscrit comprend les vacances. « Net voulu par paie » : le brut est calculé pour que la personne reçoive ce net à chaque paie (il baisse un peu quand les maximums du RRQ, du RQAP ou de l’AE sont atteints). Un salaire annuel est réparti sur les paies d’une année complète : une personne qui commence en cours d’année reçoit la part correspondante. La FSS par défaut (1,65 %) vaut pour une masse salariale de 1 million $ ou moins dans le secteur des services.</p>
       <div id="psOut"></div>
@@ -897,7 +897,7 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
   <div class="msg err" id="accErr"></div>
   <div class="row" style="margin-top:10px"><button class="pri" value="ok">Créer et utiliser</button><button value="cancel" formnovalidate>Annuler</button></div>
 </form></dialog>
-<script>window.APP_VERSION="44e170df98"</script>
+<script>window.APP_VERSION="076856cd41"</script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assistant.js"></script>
