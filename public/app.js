@@ -4107,9 +4107,10 @@ if(window.claude?.use){
    Relevés personnels (photos ou PDF) : l'IA ne lit que les lignes surlignées; on vérifie, puis chaque dépense devient une écriture :
    Dt dépense (et TPS/TVQ si réclamées) / Ct compte dû à l'actionnaire. */
 let DP=[];
-function dpInit(){$('dpCpt').innerHTML='<option value="">— choisir —</option>'+OPTS;const v=C?.dpCpt||findAcc(/AVANCES? (DE L.?|DES |D.?UN )?ACTIONNAIRES?|DU A (UN |L.?)?ACTIONNAIRES?|COMPTE COURANT.*ACTIONNAIRE|ACTIONNAIRE/);if(v)$('dpCpt').value=v;
+function dpInit(){$('dpCpt').innerHTML='<option value="">— choisir —</option>'+OPTS;const v=C?.dpCpt||findAcc(/AVANCES? (DE L.?|DES |D.?UN )?ACTIONNAIRES?|DU A (UN |L.?)?ACTIONNAIRES?|COMPTE COURANT.*ACTIONNAIRE|ACTIONNAIRE|PRETS? DES? PROPRIETAIRES?|PROPRIETAIRE/);if(v)$('dpCpt').value=v;
   if(!$('dpAn').value){const f=C?.exFin||'';$('dpAn').value=(f||new Date().toISOString()).slice(0,4)}if(!$('dpQui').value&&C?.dpQui)$('dpQui').value=C.dpQui}
 $('dpPanel').addEventListener('toggle',()=>{if($('dpPanel').open)dpInit()});
+$('dpQui').addEventListener('change',()=>{const q=norm($('dpQui').value).split(' ')[0];if(q.length<3)return;const p=PLAN.find(([n,t])=>/^2/.test(n)&&/ACTIONNAIRE|PROPRIETAIRE|AVANCE|PRET/.test(norm(t))&&norm(t).includes(q));if(p)$('dpCpt').value=p[0]});
 /* un PDF devient une image par page (les surlignages ne sont pas dans le texte) */
 async function dpImages(f){if(!/\.pdf$/i.test(f.name))return[f];await pdfPages(f).catch(()=>null);const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,L=[];
   for(let i=1;i<=Math.min(doc.numPages,12);i++){const pg=await doc.getPage(i),vp=pg.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
