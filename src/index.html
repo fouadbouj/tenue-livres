@@ -661,6 +661,18 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <p class="note">Prêts, amortissement, payés d’avance, courus, taxes, salaires, actionnaire : l’IA propose, vous acceptez ou rejetez chaque écriture.</p>
       <div id="ajeOut"></div>
     </div>
+    <details class="panel fold" id="dpPanel">
+      <summary><span><strong>Dépenses payées personnellement</strong><small>Relevés personnels (photos ou PDF) : l’IA lit les lignes surlignées et les inscrit en dépenses de l’entreprise, payées par l’actionnaire</small></span></summary>
+      <div class="mgrid">
+        <label class="f">Payées par<input id="dpQui" placeholder="Nom de l’actionnaire"></label>
+        <label class="f">Compte à créditer (dû à l’actionnaire)<select id="dpCpt"></select></label>
+        <label class="f">Année des relevés<input id="dpAn" inputmode="numeric"></label>
+        <label class="f">Taxes<select id="dpTx"><option value="non">Aucune taxe réclamée</option><option value="oui">TPS et TVQ incluses : les réclamer</option></select></label>
+      </div>
+      <div class="drop" id="dpDrop" style="margin-top:10px"><div><strong>Déposez les relevés personnels</strong><div class="note">Photos (JPG, PNG) ou PDF, plusieurs à la fois. Seules les lignes surlignées sont retenues.</div></div><input type="file" id="dpFile" accept=".pdf,image/*" multiple aria-label="Choisir des relevés personnels"></div>
+      <p class="msg" id="dpMsg"></p>
+      <div id="dpOut"></div>
+    </details>
     <div class="panel">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Écritures de journal</h2><div class="row"><button id="jeNew" class="pri sm">Nouvelle écriture</button><button id="jePaie" class="sm">Paie de l'actionnaire</button></div></div>
       
