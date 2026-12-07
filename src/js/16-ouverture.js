@@ -15,14 +15,15 @@ $('ouvAdd').onclick=()=>{const tb=$('ouvTab').tBodies[0];if(tb.querySelector('.e
 function ouvShow(){const o=C.ouv;$('ouvDate').value=o?.date||exRange()[0]||'';$('ouvTxt').value=o?Object.entries(o.s).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([a,c])=>`${a} ${(c/100).toFixed(2)}`).join('\n'):'';ouvRender()}
 $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('ouvMsg').textContent='Lecture…';
   try{let rows;if(/\.pdf$/i.test(f.name)){const pages=await pdfPages(f);rows=pages.join('\n').split('\n').map(l=>l.split(/\s{2,}|\t/))}else rows=await rowsOf(f);
-    const out=[];rows.forEach(r=>{const i=r.findIndex(x=>/^\d{3,8}$/.test(String(x).trim()));if(i<0)return;const nums=r.slice(i+1).map(x=>toCents(String(x).replace(/\s/g,''))).filter((x,j,arr)=>x!=null);
+    const out=[];rows.forEach(r0=>{/* ligne lue d'un PDF en un seul bloc : « 1060 Compte courant 14,494.21 - » */let r=r0;if(r.length===1){const m=String(r[0]).trim().match(/^(\d{3,8})\s+(.+?)\s+(-|\(?[\d.,\s]*\d\)?)\s+(-|\(?[\d.,\s]*\d\)?)$/);if(m)r=[m[1],m[2],m[3]==='-'?'0':m[3],m[4]==='-'?'0':m[4]]}const i=r.findIndex(x=>/^\d{3,8}$/.test(String(x).trim()));if(i<0)return;const nums=r.slice(i+1).map(x=>toCents(String(x).replace(/\s/g,''))).filter((x,j,arr)=>x!=null);
       const raw=r.slice(i+1).map(x=>String(x).trim());const numIdx=raw.map((x,j)=>toCents(x.replace(/\s/g,''))!=null&&/\d/.test(x)?j:-1).filter(j=>j>=0);
       let c=0;if(numIdx.length>=2){const d=toCents(raw[numIdx[numIdx.length-2]].replace(/\s/g,''))||0,k=toCents(raw[numIdx[numIdx.length-1]].replace(/\s/g,''))||0;c=Math.abs(d)-Math.abs(k)}else if(numIdx.length===1)c=toCents(raw[numIdx[0]].replace(/\s/g,''))||0;
       if(c)out.push(`${String(r[i]).trim()} ${(c/100).toFixed(2)}`)});
-    if(!out.length&&/\.pdf$/i.test(f.name)){/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
+    const fin0=$('ouvMode').value==='fin',horsPlan=out.filter(l=>!PLAN.some(p=>p[0]===l.split(' ')[0])).length;
+    if((!out.length||(fin0&&horsPlan))&&/\.pdf$/i.test(f.name)){out.length=0;/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
       $('ouvMsg').textContent='États financiers détectés : l’IA lit le bilan et les notes, et associe chaque poste à vos comptes…';
       const pg=await pdfPages(f),tbp=pg.map((p,i)=>/BALANCE DE VERIFICATION|TRIAL BALANCE/.test(norm(p))?i:-1).filter(i=>i>=0);
-      const{s:S,rem}=await boiteOuverture({f,tbp,fin:$('ouvDate').value?addDays($('ouvDate').value,-1):''},$('ouvDate').value||exRange()[0]||'');
+      const fin_=$('ouvMode').value==='fin';const{s:S,rem}=await boiteOuverture({f,tbp,complet:fin_,fin:fin_?$('ouvDate').value:($('ouvDate').value?addDays($('ouvDate').value,-1):'')},$('ouvDate').value||exRange()[0]||'');
       Object.entries(S).forEach(([a,c])=>out.push(`${a} ${(c/100).toFixed(2)}`));$('ouvMsg').dataset.ia=`Lus dans les états financiers par l’IA. ${rem?rem+' ':''}`}
     else delete $('ouvMsg').dataset.ia;
     $('ouvTxt').value=out.join('\n');ouvRender();const{s}=ouvParse(out.join('\n'));const tot=Object.values(s).reduce((a,b)=>a+b,0);
@@ -148,7 +149,7 @@ $('jeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 
 /* balance de fin d'exercice versée pour produire les états de CET exercice (ex. premier exercice déjà déclaré) :
    une écriture « BV » datée de la fin, qui remplace une précédente; pas de soldes d'ouverture en double */
-$('ouvMode').onchange=()=>{const f=$('ouvMode').value==='fin';$('ouvDateL').textContent=f?'Date de la balance (fin d’exercice)':'Date des soldes (début d’exercice)';$('ouvModeNote').hidden=!f;if(f&&C?.exFin)$('ouvDate').value=C.exFin};
+$('ouvMode').onchange=()=>{const f=$('ouvMode').value==='fin';if(f){$('ouvTxt').value='';ouvRender();$('ouvMsg').textContent='Versez la balance de fin d’exercice (comptes de résultats compris).'}$('ouvDateL').textContent=f?'Date de la balance (fin d’exercice)':'Date des soldes (début d’exercice)';$('ouvModeNote').hidden=!f;if(f&&C?.exFin)$('ouvDate').value=C.exFin};
 async function ouvFin(s,d,bad){const L=Object.entries(s).filter(([,c])=>c).map(([a,c])=>({a,d:c>0?c:0,c:c<0?-c:0}));const tot=Object.values(s).reduce((a,b)=>a+b,0);
   if(!L.length){$('ouvMsg').textContent='Aucun solde à inscrire.';return}if(tot){$('ouvMsg').textContent=`Débits et crédits diffèrent de ${fmtN(tot)} $ : corrigez avant d’enregistrer.`;return}
   if(!exOf(d)){$('ouvMsg').textContent='Cette date n’est dans aucun exercice : créez l’exercice (ou corrigez ses dates) d’abord.';return}if(lk(d)){$('ouvMsg').textContent='Exercice fermé : rouvrez-le d’abord.';return}
