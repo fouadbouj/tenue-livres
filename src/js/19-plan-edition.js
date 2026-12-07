@@ -56,6 +56,11 @@ $('sMeth').onchange=()=>{$('sMethNote').textContent=METH[$('sMeth').value||metho
 
 $('sSave').onclick=()=>{if(curEx()?.statut==='ferme'&&($('sExD').value!==C.exDeb||$('sExF').value!==C.exFin)){$('sMsg').textContent='Exercice fermé : ses dates ne peuvent pas changer.';return}C.exDeb=$('sExD').value;C.exFin=$('sExF').value;syncEx();C.nom=$('sNom').value.trim()||C.nom;C.desc=$('sDesc').value.trim();C.profil={...(C.profil||{}),tx:$('sTx').checked,emp:$('sEmp').checked};C.notes=$('sNotes').value;C.methode=$('sMeth').value;if(C.methode==='adeposer')adepAssurer();C.email=$('sEmail').value.trim().slice(0,200);C.dfmt=$('sDf').value;for(const[id,k]of[['sTr','tr'],['sTpsA','tpsA'],['sTvqA','tvqA'],['sTpsV','tpsV'],['sTvqV','tvqV']])C[k]=$(id).value;
   $('cName').textContent=C.nom;reclass();saveClient();fillExSel();render();if(P&&P.tx.length)savePer();$('sMsg').textContent='Enregistré.'};
-let delArm=false;$('delC').onclick=()=>{if(!estCPA())return;if(!delArm){delArm=true;$('delC').textContent='Cliquez encore pour confirmer';setTimeout(()=>{delArm=false;$('delC').textContent='Supprimer ce dossier'},5000);return}
-  C.deleted=true;saveClient();const i=CLIENTS.findIndex(c=>c.id===C.id);if(i>=0)CLIENTS[i].deleted=true;$('back').click()};
+let delArm=false;$('delC').onclick=async()=>{if(!estCPA()){$('delC').textContent='Réservé à un administrateur';setTimeout(()=>{$('delC').textContent='Supprimer ce dossier'},4000);return}if(!delArm){delArm=true;$('delC').textContent='Cliquez encore pour confirmer';setTimeout(()=>{delArm=false;$('delC').textContent='Supprimer ce dossier'},5000);return}
+  /* on attend que la suppression soit vraiment enregistrée avant de revenir à la liste (sinon une erreur passait inaperçue) */
+  delArm=false;$('delC').disabled=true;$('delC').textContent='Suppression…';C.deleted=true;
+  try{if(local)LOCAL.clients[C.id]=cleanClient(C);else{await cWriting.catch(()=>{});await db.collection('clients').doc(C.id).set(cleanClient(C))}}
+  catch(e){C.deleted=false;$('delC').disabled=false;$('delC').textContent='Supprimer ce dossier';alert('Suppression impossible : '+(e?.message||e));return}
+  audit('Dossier supprimé',C.nom||'');const i=CLIENTS.findIndex(c=>c.id===C.id);if(i>=0)CLIENTS[i].deleted=true;$('delC').disabled=false;$('delC').textContent='Supprimer ce dossier';$('back').click();notifyListe&&notifyListe('Dossier supprimé')};
+const notifyListe=t=>{const m=$('dbStatus');if(m){const v=m.textContent;m.textContent='✓ '+t;setTimeout(()=>{m.textContent=v},4000)}};
 
