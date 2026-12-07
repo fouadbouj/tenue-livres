@@ -2182,11 +2182,11 @@ $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
       let c=0;if(numIdx.length>=2){const d=toCents(raw[numIdx[numIdx.length-2]].replace(/\s/g,''))||0,k=toCents(raw[numIdx[numIdx.length-1]].replace(/\s/g,''))||0;c=Math.abs(d)-Math.abs(k)}else if(numIdx.length===1)c=toCents(raw[numIdx[0]].replace(/\s/g,''))||0;
       if(c)out.push(`${String(r[i]).trim()} ${(c/100).toFixed(2)}`)});
     const fin0=$('ouvMode').value==='fin',horsPlan=out.filter(l=>!PLAN.some(p=>p[0]===l.split(' ')[0])).length;
-    if((!out.length||(fin0&&horsPlan))&&/\.pdf$/i.test(f.name)){out.length=0;/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
-      $('ouvMsg').textContent='États financiers détectés : l’IA lit le bilan et les notes, et associe chaque poste à vos comptes…';
+    if((!out.length||horsPlan)&&/\.pdf$/i.test(f.name)&&sampleFn){out.length=0;/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
+      $('ouvMsg').textContent=fin0?'L’IA lit la balance au complet (résultats compris) et associe chaque compte à votre plan…':'L’IA lit la balance et associe chaque compte à votre plan (soldes d’ouverture : revenus et dépenses reportés aux bénéfices non répartis)…';
       const pg=await pdfPages(f),tbp=pg.map((p,i)=>/BALANCE DE VERIFICATION|TRIAL BALANCE/.test(norm(p))?i:-1).filter(i=>i>=0);
       const fin_=$('ouvMode').value==='fin';const{s:S,rem}=await boiteOuverture({f,tbp,complet:fin_,fin:fin_?$('ouvDate').value:($('ouvDate').value?addDays($('ouvDate').value,-1):'')},$('ouvDate').value||exRange()[0]||'');
-      Object.entries(S).forEach(([a,c])=>out.push(`${a} ${(c/100).toFixed(2)}`));$('ouvMsg').dataset.ia=`Lus dans les états financiers par l’IA. ${rem?rem+' ':''}`}
+      Object.entries(S).forEach(([a,c])=>out.push(`${a} ${(c/100).toFixed(2)}`));$('ouvMsg').dataset.ia=`Lus par l’IA (${fin0?'fin d’exercice : résultats compris':'soldes d’ouverture'}). ${rem?rem+' ':''}`}
     else delete $('ouvMsg').dataset.ia;
     $('ouvTxt').value=out.join('\n');ouvRender();const{s}=ouvParse(out.join('\n'));const tot=Object.values(s).reduce((a,b)=>a+b,0);
     $('ouvMsg').textContent=out.length?`${$('ouvMsg').dataset.ia||''}${out.length} soldes repris. ${tot?`Écart débits/crédits : ${fmtN(tot)} $ — vérifiez.`:'Débits = crédits.'} Vérifiez chaque ligne puis enregistrez.`:'Aucun solde trouvé dans ce fichier. Versez la balance de vérification ou les états financiers en PDF.'}catch(err){$('ouvMsg').textContent='Lecture impossible de ce fichier'+(err?.message&&err.message!=='ia'?` : ${err.message}`:'.')}};
