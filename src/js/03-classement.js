@@ -1,3 +1,6 @@
+/* sens d'une règle : celui choisi; sinon déduit du compte — une dépense (5000 et plus) ne classe que des sorties, un revenu (4000) que des entrées.
+   Ainsi une règle « INTERAC → frais bancaires » ne prend jamais les virements Interac reçus (des ventes). */
+function sensOk(r,t){if(r.s&&r.s!=='les deux')return r.s==='sortie'?t.amt<0:t.amt>0;const c=String(r.a||'')[0];if(c>='5'&&c<='9')return t.amt<0;if(c==='4')return t.amt>0;return true}
 /* ---------- classement ---------- */
 const baseResolved=()=>BASE.map(r=>({...r,a:findAcc(CAT[r.c],true)}));
 function classify(t,src,neuf){
@@ -13,13 +16,14 @@ function classify(t,src,neuf){
   /* une règle ne classe jamais vers un autre compte qui a ses propres relevés (banque, carte, marge) : c'est un virement entre comptes, réglé par l'appariement.
      Sinon les deux côtés le comptent et les deux conciliations débordent du même montant. */
   const RS=new Set((C.stmts||[]).map(x=>x.src).filter(a=>a!==src));
-  const r=[...(C.rules||[])].filter(r=>!RS.has(String(r.a))).sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&(!r.s||r.s==='les deux'||(r.s==='sortie'?t.amt<0:t.amt>0)));
+  const r=[...(C.rules||[])].filter(r=>!RS.has(String(r.a))).sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&sensOk(r,t));
   if(t.st==='apparie'){if(r&&r.a!==C.tr&&spec(r.p)>0)Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   if(r){Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   /* règles de base : seulement quand c'est clair. Montant élevé (1 000 $ et plus) : on laisse à vérifier, peu importe le fournisseur
      (un ordinateur chez Best Buy n'est pas une fourniture de bureau ordinaire). Petit achat à une station-service (moins de 10 $) : collation, donc repas.
      Frais de banque : seulement les petits montants (moins de 50 $). */
-  const A=Math.abs(t.amt),b=baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p));
+  /* règles de base = des dépenses : jamais pour une entrée d'argent (un virement Interac reçu n'est pas un frais bancaire) */
+  const A=Math.abs(t.amt),b=t.amt<0?baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p)):null;
   if(b){if(t.amt<0){const rep=findAcc(CAT.rep,true);
     if(neuf&&A>=100000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:`Montant élevé chez ${b.p} : à vérifier`,unk:false,verif:1});return}
     if(neuf&&b.c==='fb'&&A>5000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:'Frais élevés : à vérifier',unk:false,verif:1});return}

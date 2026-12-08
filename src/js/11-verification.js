@@ -13,14 +13,15 @@ Pour chaque transaction bancaire ci-dessous (description · sens · montant${dv=
 - Jamais "certaine" pour 1 000 $ et plus, ni quand deux comptes sont plausibles : "probable".
 - Utilise les comptes existants et regroupe les dépenses semblables dans le même compte; n'en suggère pas de nouveaux. Reste cohérent avec la façon dont ce dossier classe déjà ses fournisseurs (liste ci-dessous) : un commerce du même genre va dans le même compte.${(C.rules||[]).length?`\nDéjà classés dans ce dossier : ${(C.rules||[]).filter(r=>r.a!==C.tr).slice(-80).map(r=>`${r.p} → ${r.a}`).join(' ; ')}`:''}
 - null si c'est un nom de personne, un virement, un retrait, un dépôt non identifié, ou trop vague.
-- Une entrée d'argent n'est pas une dépense : un dépôt est un revenu, un remboursement, un apport ou un virement (jamais un compte de charge sans raison).
+- Une entrée d'argent n'est pas une dépense : un dépôt est un revenu, un remboursement, un apport ou un virement (jamais un compte de charge sans raison). Un virement Interac / e-Transfer REÇU (entrée) d'une personne ou d'une entreprise est en général un paiement de client : compte de ventes ou de comptes clients, JAMAIS des frais ou intérêts bancaires (seuls les petits frais de la banque, en sortie, y vont).
 - taxable = true seulement si la dépense porte la TPS/TVQ (fournisseur canadien qui facture les taxes); fournisseurs étrangers et montants en dollars US : false.
 ${L.map((t,i)=>`${i}. ${t.desc} · ${t.amt<0?'sortie':'entrée'} · ${(Math.abs(t.amt)/100).toFixed(2)}`).join('\n')}
 
 Réponds uniquement avec un tableau JSON : [{"i":0,"compte":"5360","taxable":false,"certitude":"certaine","fournisseur":"Wix (sites web)"}]`,{modelTier:'default'});
   const ok=new Set(PLAN.filter(([n,t])=>!isHeader(n,t)).map(p=>p[0]));let n=0;
   (Array.isArray(r)?r:[]).forEach(x=>{const t0=L[x.i];const a=x.compte==null?null:String(x.compte);if(!t0||!a||!ok.has(a)||a===C.tr)return;const sur0=x.certitude==='certaine';
-    cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
+    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=t0.amt>0&&/^[5-9]/.test(a);
+    cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&!chargePourEntree&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
   return n}
 async function askAI(auto){
   if(!P.tx.some(t=>t.st==='transit'&&t.unk))return;

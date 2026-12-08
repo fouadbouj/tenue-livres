@@ -256,6 +256,9 @@ async function pairInterne0(){if(!C)return 0;if(P&&pTimer)savePerNow();await pWr
   if(n||ch.size){LED=null;audit('Virements appariés',`${n} nouveau(x) virement(s) entre les comptes de l’entreprise${rep0?`; ${rep0} période(s) réparée(s) (virement compté deux fois)`:''}`)}return n}
 let pairT=null,PAIR_OFF=false;function pairPlus(){if(PAIR_OFF)return;clearTimeout(pairT);pairT=setTimeout(async()=>{try{const n=await pairInterne();if(n){msg(`${$('msg').textContent} ${n} virement(s) entre vos comptes apparié(s) : comptés une seule fois.`.trim());if(P)P.multi?openRange():render()}}catch(e){console.warn(e)}},1200)}
 
+/* sens d'une règle : celui choisi; sinon déduit du compte — une dépense (5000 et plus) ne classe que des sorties, un revenu (4000) que des entrées.
+   Ainsi une règle « INTERAC → frais bancaires » ne prend jamais les virements Interac reçus (des ventes). */
+function sensOk(r,t){if(r.s&&r.s!=='les deux')return r.s==='sortie'?t.amt<0:t.amt>0;const c=String(r.a||'')[0];if(c>='5'&&c<='9')return t.amt<0;if(c==='4')return t.amt>0;return true}
 /* ---------- classement ---------- */
 const baseResolved=()=>BASE.map(r=>({...r,a:findAcc(CAT[r.c],true)}));
 function classify(t,src,neuf){
@@ -271,13 +274,14 @@ function classify(t,src,neuf){
   /* une règle ne classe jamais vers un autre compte qui a ses propres relevés (banque, carte, marge) : c'est un virement entre comptes, réglé par l'appariement.
      Sinon les deux côtés le comptent et les deux conciliations débordent du même montant. */
   const RS=new Set((C.stmts||[]).map(x=>x.src).filter(a=>a!==src));
-  const r=[...(C.rules||[])].filter(r=>!RS.has(String(r.a))).sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&(!r.s||r.s==='les deux'||(r.s==='sortie'?t.amt<0:t.amt>0)));
+  const r=[...(C.rules||[])].filter(r=>!RS.has(String(r.a))).sort((a,b)=>spec(b.p)-spec(a.p)||(b.d||'').localeCompare(a.d||'')||b.p.length-a.p.length).find(r=>r.p&&has(n,r.p)&&(!r.d||t.date>=r.d)&&sensOk(r,t));
   if(t.st==='apparie'){if(r&&r.a!==C.tr&&spec(r.p)>0)Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   if(r){Object.assign(t,{acct:r.a,tax:r.t,st:'auto',why:'Règle du client : '+r.p,unk:false});return}
   /* règles de base : seulement quand c'est clair. Montant élevé (1 000 $ et plus) : on laisse à vérifier, peu importe le fournisseur
      (un ordinateur chez Best Buy n'est pas une fourniture de bureau ordinaire). Petit achat à une station-service (moins de 10 $) : collation, donc repas.
      Frais de banque : seulement les petits montants (moins de 50 $). */
-  const A=Math.abs(t.amt),b=baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p));
+  /* règles de base = des dépenses : jamais pour une entrée d'argent (un virement Interac reçu n'est pas un frais bancaire) */
+  const A=Math.abs(t.amt),b=t.amt<0?baseResolved().filter(r=>r.a).sort((a,b)=>b.p.length-a.p.length).find(r=>n.includes(r.p)):null;
   if(b){if(t.amt<0){const rep=findAcc(CAT.rep,true);
     if(neuf&&A>=100000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:`Montant élevé chez ${b.p} : à vérifier`,unk:false,verif:1});return}
     if(neuf&&b.c==='fb'&&A>5000){Object.assign(t,{acct:C.tr,tax:false,st:'transit',why:'Frais élevés : à vérifier',unk:false,verif:1});return}
@@ -1257,14 +1261,15 @@ Pour chaque transaction bancaire ci-dessous (description · sens · montant${dv=
 - Jamais "certaine" pour 1 000 $ et plus, ni quand deux comptes sont plausibles : "probable".
 - Utilise les comptes existants et regroupe les dépenses semblables dans le même compte; n'en suggère pas de nouveaux. Reste cohérent avec la façon dont ce dossier classe déjà ses fournisseurs (liste ci-dessous) : un commerce du même genre va dans le même compte.${(C.rules||[]).length?`\nDéjà classés dans ce dossier : ${(C.rules||[]).filter(r=>r.a!==C.tr).slice(-80).map(r=>`${r.p} → ${r.a}`).join(' ; ')}`:''}
 - null si c'est un nom de personne, un virement, un retrait, un dépôt non identifié, ou trop vague.
-- Une entrée d'argent n'est pas une dépense : un dépôt est un revenu, un remboursement, un apport ou un virement (jamais un compte de charge sans raison).
+- Une entrée d'argent n'est pas une dépense : un dépôt est un revenu, un remboursement, un apport ou un virement (jamais un compte de charge sans raison). Un virement Interac / e-Transfer REÇU (entrée) d'une personne ou d'une entreprise est en général un paiement de client : compte de ventes ou de comptes clients, JAMAIS des frais ou intérêts bancaires (seuls les petits frais de la banque, en sortie, y vont).
 - taxable = true seulement si la dépense porte la TPS/TVQ (fournisseur canadien qui facture les taxes); fournisseurs étrangers et montants en dollars US : false.
 ${L.map((t,i)=>`${i}. ${t.desc} · ${t.amt<0?'sortie':'entrée'} · ${(Math.abs(t.amt)/100).toFixed(2)}`).join('\n')}
 
 Réponds uniquement avec un tableau JSON : [{"i":0,"compte":"5360","taxable":false,"certitude":"certaine","fournisseur":"Wix (sites web)"}]`,{modelTier:'default'});
   const ok=new Set(PLAN.filter(([n,t])=>!isHeader(n,t)).map(p=>p[0]));let n=0;
   (Array.isArray(r)?r:[]).forEach(x=>{const t0=L[x.i];const a=x.compte==null?null:String(x.compte);if(!t0||!a||!ok.has(a)||a===C.tr)return;const sur0=x.certitude==='certaine';
-    cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
+    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=t0.amt>0&&/^[5-9]/.test(a);
+    cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&!chargePourEntree&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
   return n}
 async function askAI(auto){
   if(!P.tx.some(t=>t.st==='transit'&&t.unk))return;
