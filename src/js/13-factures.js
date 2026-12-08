@@ -135,7 +135,10 @@ $('invForm').onsubmit=async e=>{e.preventDefault();const tot=cents($('ifTot').va
 function afterInv(){INV.sort((a,b)=>b.date.localeCompare(a.date));if(P&&matchInvoices(P.tx)){render();savePer()}LED=null;renderInv()}
 $('invList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.ie){invOpen(INV.find(i=>i.id===b.dataset.ie));return}
-  if(b.dataset.iu){const i=INV.find(x=>x.id===b.dataset.iu);if(i){if(i.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+i.pay.je];else await(await jeCol()).doc(i.pay.je).delete()}catch(err){}audit('Paiement de facture annulé',`${i.tiers} ${i.no||''}`)}delete i.pay;saveInv(i);LED=null;renderInv()}return}
+  if(b.dataset.iu){const i=INV.find(x=>x.id===b.dataset.iu);if(i){if(i.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+i.pay.je];else await(await jeCol()).doc(i.pay.je).delete()}catch(err){}audit('Paiement de facture annulé',`${i.tiers} ${i.no||''}`)}
+    else if(i.pay){/* payée par une transaction de relevé : on la détache (elle revient au transitoire pour être reclassée) */try{if(!LED)LED=await loadLedger();const t=LED.find(e=>e.kind==='rel'&&e.st==='facture'&&e.date===i.pay.date&&e.desc===i.pay.desc&&Math.abs(e.amt)===i.total);
+      if(t){await majTx(t.mois,t.src,t.i,x=>{Object.assign(x,{acct:C.tr,st:'transit',unk:true,why:`Détachée de la facture ${i.no||''} ${i.tiers} : à reclasser`.replace(/\s+/g,' ')});delete x.inv});audit('Facture détachée du relevé',`${i.tiers} ${i.no||''} ↔ ${t.date} ${t.desc}`)}}catch(err){console.warn(err)}}
+    delete i.pay;saveInv(i);LED=null;renderInv()}return}
   if(b.dataset.ipay){const i=INV.find(x=>x.id===b.dataset.ipay);if(i)invPayer(i,b.closest('tr'));return}
   if(b.dataset.del?.startsWith('inv-'))confirm2(b,'',async()=>{const id=b.dataset.del.slice(4);{const iv=INV.find(x=>x.id===id);if(iv)audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`)}try{if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete()}catch(err){}INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){matchInvoices(P.tx);render();savePer()}LED=null;renderInv()})});
 async function readInvoice(f,type){let text='',imgs=null;
@@ -172,6 +175,11 @@ function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains
   const sel=row.querySelector('.ipA');if(def)sel.value=def;
   row.querySelector('.ipOk').onclick=async()=>{const a=sel.value,d=row.querySelector('.ipD').value;const M=row.querySelector('.ipM');
     if(!a){M.textContent='Choisissez le compte.';return}if(!d){M.textContent='Date requise.';return}if(lk(d)){M.textContent='Exercice fermé à cette date.';return}
+    /* compte bancaire ou carte déjà versé par relevé : le paiement y est sans doute déjà (souvent classé en dépense). L'écriture le compterait deux fois : on lie plutôt la transaction du relevé à la facture. */
+    try{if(!LED){LED=await loadLedger();i=INV.find(x=>x.id===i.id)||i}const m0=i.total*(ach?-1:1);const cand=LED.filter(e=>e.kind==='rel'&&e.src===a&&e.amt===m0&&Math.abs(dd(e.date,d))<=20&&e.st!=='facture').sort((x,y)=>Math.abs(dd(x.date,d))-Math.abs(dd(y.date,d)));
+      if(cand.length){const t=cand[0];if(confirm(`Ce paiement est déjà dans le relevé du compte ${a} : ${t.date} « ${t.desc} » ${fmt(Math.abs(t.amt))}, classé en ${t.acct||'?'} ${accName(t.acct||'')}.\n\nOK : lier cette transaction à la facture (elle passe au compte ${ach?'fournisseurs':'clients'}; pas de double dépense).\nAnnuler : ne rien faire.`)){
+        const ctr0=ach?cfAcc():ccAcc();await majTx(t.mois,t.src,t.i,x=>Object.assign(x,{acct:ctr0,tax:false,st:'facture',inv:i.id,unk:false,why:`Paiement de la facture ${i.no||''} ${i.tiers}`.replace(/\s+/g,' ')}));
+        i.pay={date:t.date,desc:t.desc};await saveInv(i);audit('Facture liée au relevé',`${i.tiers} ${i.no||''} ${fmt(i.total)} ↔ ${t.date} ${t.desc}`);LED=null;renderInv()}return}}catch(e){console.warn(e)}
     const ctr=ach?cfAcc():ccAcc(),m=i.total;const lines=ach?[{a:ctr,d:m,c:0},{a,d:0,c:m}]:[{a,d:m,c:0},{a:ctr,d:0,c:m}];
     const doc={date:d,ref:'PAI',desc:`Paiement ${ach?'de la facture':'reçu, facture'} ${i.no||''} ${i.tiers} — ${accName(a)}`.replace(/\s+/g,' ').slice(0,120),type:'je',ex:exOf(d),lines,inv:i.id,updated:new Date().toISOString()};
     try{let id;if(local){id='j'+Date.now();LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+id]=doc}else{const r=(await jeCol()).doc();id=r.id;await r.set(doc)}
