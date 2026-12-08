@@ -36,7 +36,10 @@ async function ask(input,opts={}){const prompt=typeof input==='string'?input:inp
 const sample=(input,opts)=>ask(input,opts);
 /* envoi de courriel par la fonction serveur « tl-email » (Resend) */
 window.tlFindEmail=async nom=>{const n=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(inc|ltee|ltd|enr|senc)\b\.?/g,'').replace(/[^a-z0-9]+/g,' ').trim();const{data}=await sb.from('cc_clients').select('nom,courriel').not('courriel','is',null);const k=n(nom);const m=(data||[]).find(x=>n(x.nom)===k);return m?.courriel||''};
-window.tlFiche=async nom=>{const n=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(inc|ltee|ltd|enr|senc)\b\.?/g,'').replace(/[^a-z0-9]+/g,' ').trim();const{data}=await sb.from('cc_clients').select('*');const k=n(nom);return(data||[]).find(x=>n(x.nom)===k)||null};
+/* fiche client (Gestion du cabinet) d'un dossier : celle reliée au dossier, sinon même nom (sans « Compagnie », « Inc. », etc.) */
+const nFiche=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(inc|ltee|ltd|limitee|enr|senc|corp|corporation|compagnie|cie|la|le|les|societe|groupe)\b\.?/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+window.tlFiche=async(nom,id)=>{if(id){const{data}=await sb.from('cc_clients').select('*').eq('id',id).maybeSingle();if(data)return data}const{data}=await sb.from('cc_clients').select('*');const k=nFiche(nom);return(data||[]).find(x=>nFiche(x.nom)===k)||null};
+window.tlFiches=async()=>{const{data}=await sb.from('cc_clients').select('id,nom,statut').order('nom');return data||[]};
 window.tlTaux=(de,a)=>sb.functions.invoke('taux',{body:{de,a}});
 window.tlGuideFn=n=>sb.functions.invoke('guide',{body:{nom:n}});
 window.tlSendEmail=async({to,subject,text,attachments})=>{const{data,error}=await sb.functions.invoke(cfg.FONCTION_COURRIEL||'tl-email',{body:{to,subject,text,attachments}});if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}if(data?.error)throw new Error(data.error);return data};
