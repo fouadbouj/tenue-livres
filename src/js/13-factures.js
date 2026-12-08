@@ -115,7 +115,7 @@ function matchInvoices(txs){if(!INV.length)return 0;const cf=cfAcc(),cc=ccAcc();
   ch.forEach(i=>saveInv(i).catch(()=>{}));return n}
 function renderInv(){const q=norm($('invQ').value);$('ifAcct').innerHTML=OPTS;tiersNettoyer();renderTiers();if(!(C.tiers||[]).length&&!C.tiersAuto){C.tiersAuto=1;tiersDepuisTx().then(n=>{if(n){renderTiers();$('tiMsg').textContent=`✓ ${n} fournisseur(s) et client(s) créé(s) à partir des transactions.`}})}
   const L=INV.filter(i=>(invF==='all'||(invF==='ouv'&&!i.pay)||(invF==='pay'&&i.pay))&&(!q||norm(i.tiers+' '+(i.no||'')).includes(q)));
-  $('invList').innerHTML=L.length?L.map(i=>`<tr><td class="d">${esc(i.date)}</td><td><strong>${esc(i.tiers)}</strong><div class="why">${i.type==='achat'?'Achat':'Vente'}${i.desc?' · '+esc(i.desc):''}</div></td><td>${esc(i.no||'')}</td><td>${esc(i.acct)} ${esc(accName(i.acct))}</td><td class="num">${fmtN(i.total)}</td><td>${i.pay?`<span class="pill ok">Payée le ${esc(i.pay.date)}</span>`:`<span class="pill todo">Ouverte</span>${i.ech&&i.ech<new Date().toISOString().slice(0,10)?'<div class="why" style="color:var(--claret)">Échue</div>':''}`}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-ie="${esc(i.id)}">Modifier</button>${i.pay?`<button class="sm" data-iu="${esc(i.id)}">Non payée</button>`:''}<button class="sm danger" data-del="inv-${esc(i.id)}">Supprimer</button></div></td></tr>`).join('')
+  $('invList').innerHTML=L.length?L.map(i=>`<tr><td class="d">${esc(i.date)}</td><td><strong>${esc(i.tiers)}</strong><div class="why">${i.type==='achat'?'Achat':'Vente'}${i.desc?' · '+esc(i.desc):''}</div></td><td>${esc(i.no||'')}</td><td>${esc(i.acct)} ${esc(accName(i.acct))}</td><td class="num">${fmtN(i.total)}</td><td>${i.pay?`<span class="pill ok">Payée le ${esc(i.pay.date)}</span>`:`<span class="pill todo">Ouverte</span>${i.ech&&i.ech<new Date().toISOString().slice(0,10)?'<div class="why" style="color:var(--claret)">Échue</div>':''}`}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" data-ie="${esc(i.id)}">Modifier</button>${i.pay?`<button class="sm" data-iu="${esc(i.id)}">Non payée</button>`:`<button class="sm pri" data-ipay="${esc(i.id)}">${i.type==='achat'?'Payer':'Encaisser'}</button>`}<button class="sm danger" data-del="inv-${esc(i.id)}">Supprimer</button></div></td></tr>`).join('')
     :'<tr><td colspan="7" class="empty">Aucune facture.</td></tr>'}
 document.querySelectorAll('[data-if]').forEach(b=>b.onclick=()=>{invF=b.dataset.if;document.querySelectorAll('[data-if]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderInv()});
 $('invQ').oninput=renderInv;
@@ -133,12 +133,15 @@ $('invForm').onsubmit=async e=>{e.preventDefault();const tot=cents($('ifTot').va
   if(invEdit&&invEdit.total!==tot)delete i.pay;
   try{await saveInv(i);if(!invEdit)INV.unshift(i);else Object.assign(invEdit,i);$('invForm').hidden=true;afterInv()}catch(err){$('ifErr').textContent='Enregistrement impossible.'}};
 function afterInv(){INV.sort((a,b)=>b.date.localeCompare(a.date));if(P&&matchInvoices(P.tx)){render();savePer()}LED=null;renderInv()}
-$('invList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+$('invList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.ie){invOpen(INV.find(i=>i.id===b.dataset.ie));return}
-  if(b.dataset.iu){const i=INV.find(x=>x.id===b.dataset.iu);if(i){delete i.pay;saveInv(i);renderInv()}return}
+  if(b.dataset.iu){const i=INV.find(x=>x.id===b.dataset.iu);if(i){if(i.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+i.pay.je];else await(await jeCol()).doc(i.pay.je).delete()}catch(err){}audit('Paiement de facture annulé',`${i.tiers} ${i.no||''}`)}delete i.pay;saveInv(i);LED=null;renderInv()}return}
+  if(b.dataset.ipay){const i=INV.find(x=>x.id===b.dataset.ipay);if(i)invPayer(i,b.closest('tr'));return}
   if(b.dataset.del?.startsWith('inv-'))confirm2(b,'',async()=>{const id=b.dataset.del.slice(4);{const iv=INV.find(x=>x.id===id);if(iv)audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`)}try{if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete()}catch(err){}INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){matchInvoices(P.tx);render();savePer()}LED=null;renderInv()})});
 async function readInvoice(f,type){let text='',imgs=null;
-  if(/\.pdf$/i.test(f.name))text=(await pdfPages(f)).join('\n\n').slice(0,12000);
+  if(/\.pdf$/i.test(f.name)){const pg=await pdfPages(f);text=pg.join('\n\n').slice(0,12000);
+    /* PDF sans texte (page Web enregistrée en PDF, numérisation) : l'IA lit l'image des pages */
+    if(text.replace(/\s/g,'').length<120){text='';imgs=[];for(let n=1;n<=Math.min(pg.length||1,3);n++)imgs.push(await pdfImage(f,n))}}
   else{const lim=sampleFn.limits?await sampleFn.limits().catch(()=>null):null;if(!lim?.images)throw new Error('photos');imgs=[f]}
   const prompt=`Facture ${type==='achat'?'reçue d’un fournisseur par':'émise à un client par'} l'entreprise « ${C.nom} » (Québec). Plan comptable :\n${PLAN.filter(([n])=>/^[45-9]/.test(n)).map(p=>p.join(' ')).join('\n')}\n${text?'\nTexte de la facture :\n'+text:'\nLa facture est dans l’image jointe.'}\n\nRéponds uniquement en JSON : {"tiers":"nom du ${type==='achat'?'fournisseur':'client'}","numero":"","date":"AAAA-MM-JJ","echeance":"AAAA-MM-JJ ou null","avant_taxes":0.00,"tps":0.00,"tvq":0.00,"total":0.00,"description":"5 mots max","compte":"numéro du plan le plus probable (${type==='achat'?'dépense':'revenu'})"}`;
   const r=await sampleFn.json(prompt,imgs?{images:imgs,modelTier:'default'}:{modelTier:'default'});
@@ -157,3 +160,20 @@ function agingHtml(type,to){const L=INV.filter(i=>i.type===type&&i.date<=to&&(!i
   const T=[0,0,0,0,0];let x='';[...by].sort((a,b)=>b[1][4]-a[1][4]).forEach(([n,o])=>{o.forEach((v,k)=>T[k]+=v);x+=`<tr><td>${esc(n)}</td>${o.map(v=>`<td class="num">${fmtN(v)}</td>`).join('')}</tr>`});
   return `<h2>${type==='achat'?'Comptes fournisseurs':'Comptes clients'} au ${esc(to)} : âge des comptes</h2><table class="rep"><tr class="sec"><td>${type==='achat'?'Fournisseur':'Client'}</td><td class="num">0-30 j</td><td class="num">31-60 j</td><td class="num">61-90 j</td><td class="num">90+ j</td><td class="num">Total</td></tr>${x||'<tr><td colspan="6" class="empty">Aucune facture ouverte.</td></tr>'}<tr class="tot"><td>Total</td>${T.map(v=>`<td class="num">${fmtN(v)||'0,00'}</td>`).join('')}</tr></table>`}
 
+
+/* Payer une facture d'achat (ou encaisser une vente) sans transaction bancaire : payée par la carte ou le compte personnel d'un actionnaire, en argent, etc.
+   Écriture : achat Dt comptes fournisseurs / Ct compte choisi; vente Dt compte choisi / Ct comptes clients. « Non payée » la retire. */
+function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains('ipayrow')){nx.remove();return}
+  const ach=i.type==='achat',def=C.invPayAcc||findAcc(/AVANCES? .*ACTIONNAIRE|PRETS? DES? PROPRIETAIRES?|ACTIONNAIRE/)||'';
+  const row=document.createElement('tr');row.className='ipayrow';row.innerHTML=`<td colspan="7"><div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;background:var(--soft);padding:10px 12px;border-radius:10px">
+    <label class="f" style="margin:0;min-width:280px;flex:1">${ach?'Payée avec (compte d’où vient l’argent)':'Encaissée dans'}<select class="ipA"><option value="">— choisir —</option>${OPTS}</select><small class="note">${ach?'Ex. le compte de l’actionnaire qui l’a payée de sa poche, une carte de crédit, la petite caisse.':'Ex. la petite caisse pour un paiement comptant.'}</small></label>
+    <label class="f" style="margin:0">Date du paiement<input type="date" class="ipD" value="${esc(i.date)}"></label>
+    <button class="pri ipOk">Enregistrer le paiement</button><span class="msg ipM"></span></div></td>`;tr.after(row);
+  const sel=row.querySelector('.ipA');if(def)sel.value=def;
+  row.querySelector('.ipOk').onclick=async()=>{const a=sel.value,d=row.querySelector('.ipD').value;const M=row.querySelector('.ipM');
+    if(!a){M.textContent='Choisissez le compte.';return}if(!d){M.textContent='Date requise.';return}if(lk(d)){M.textContent='Exercice fermé à cette date.';return}
+    const ctr=ach?cfAcc():ccAcc(),m=i.total;const lines=ach?[{a:ctr,d:m,c:0},{a,d:0,c:m}]:[{a,d:m,c:0},{a:ctr,d:0,c:m}];
+    const doc={date:d,ref:'PAI',desc:`Paiement ${ach?'de la facture':'reçu, facture'} ${i.no||''} ${i.tiers} — ${accName(a)}`.replace(/\s+/g,' ').slice(0,120),type:'je',ex:exOf(d),lines,inv:i.id,updated:new Date().toISOString()};
+    try{let id;if(local){id='j'+Date.now();LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+id]=doc}else{const r=(await jeCol()).doc();id=r.id;await r.set(doc)}
+      i.pay={date:d,desc:`Payée par ${a} ${accName(a)}`,je:id,acct:a};await saveInv(i);C.invPayAcc=a;saveClient();audit('Facture payée (écriture)',`${i.tiers} ${i.no||''} ${fmt(m)} par ${a}`);LED=null;renderInv()}
+    catch(err){M.textContent='Enregistrement impossible : '+(err.message||err)}}}
