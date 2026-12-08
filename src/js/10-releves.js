@@ -282,7 +282,7 @@ async function readStatementPdf(f){
   let usdNote='';try{const doc=PDFDOC.get(f);if(doc&&devOf(P.src)!=='USD'){const tc=await(await doc.getPage(1)).getTextContent();const t1=norm(tc.items.map(i=>i.str).join(' '));
     if(/FONDS EN USD|EN DOLLARS US|DOLLARS AMERICAINS|\bUS DOLLARS?\b|\(USD\)|DEVISE : USD/.test(t1)){C.dev={...(C.dev||{}),[P.src]:'USD'};audit('Devise du compte',`${P.src} : USD (relevé en dollars US)`);saveClient();LED=null;usdNote=` Relevé en dollars US : le compte ${P.src} est maintenant en US$ (converti en $ CA au grand livre).`}}}catch(e){}
   const tot=out.reduce((a,x)=>a+x.amt,0),ok=out._st&&tot===out._st.sf-out._st.sd;
-  if(out.length)await importAny(out);else msg(`${f.name} : aucune opération ce mois-ci.`);msg($('msg').textContent+(out._direct?' Relevé lu directement, soldes concordants au cent près.':ok?' Lu par l’IA : le total concorde avec les soldes du relevé.':out._st?` Lu par l’IA : ATTENTION, écart de ${fmt(out._st.sf-out._st.sd-tot)} avec les soldes du relevé — une transaction manque ou est mal lue.`:' Lu par l’IA dans le PDF : comparez le total avec le relevé.')+(out._err?.length?` Attention, pages non lues : ${out._err.join(' · ')}.`:''));
+  if(out.length)await importAny(out);else msg(`${f.name} : aucune opération ce mois-ci.`);msg($('msg').textContent+(out._direct?' Relevé lu directement, soldes concordants au cent près.':ok?' Lu par l’IA : le total concorde avec les soldes du relevé.':out._st?` Lu par l’IA : ATTENTION, écart de ${fmt(out._st.sf-out._st.sd-tot)} avec les soldes du relevé — une transaction manque ou est mal lue.`:' Lu par l’IA dans le PDF : comparez le total avec le relevé.')+(out._err?.length?` Attention, pages non lues : ${out._err.join(' · ')}.`:'')+(out._notes?.length?` ${out._notes.join(' · ')}.`:''));
   if(out._st)REPORT.push({nom:f.name,du:out._st.du,au:out._st.au,n:out.length,ok:out._direct||ok,via:out._direct?'lecture directe':'IA'});else REPORT.push({nom:f.name,n:out.length,ok:false,via:'IA'});
   if(out._st){const o=out._st,b=exBornes(),dehors=b&&(o.au<b[0]||o.du>b[1]);if(!(dehors&&(C.stmts||[]).some(x=>x.src===o.src&&x.du===o.du&&x.au===o.au)))C.stmts=(C.stmts||[]).filter(x=>!(x.src===o.src&&x.du===o.du&&x.au===o.au));{const sx=stmtExercice(o,out);if(sx)addStmt(sx)}saveClient();msg($('msg').textContent+' Soldes du relevé repris pour la conciliation.')}
   if(usdNote)msg($('msg').textContent+usdNote);
@@ -321,8 +321,8 @@ async function pdfTx(f,say){
         so=t.match(/SOLDE D.OUVERTURE(?: (?:LE |AU )?\d{1,2} [A-Z]+ 20\d\d)?[^0-9-]*(-?\d[\d ]*,\d\d)/),sc=t.match(/SOLDE DE (?:CLOTURE|FERMETURE)(?: (?:LE |AU )?\d{1,2} [A-Z]+ 20\d\d)?[^0-9-]*(-?\d[\d ]*,\d\d)/);
       if(p&&so&&sc){const sd=toCents(so[1].replace(/\s/g,'')),sf=toCents(sc[1].replace(/\s/g,''));if(sd!=null&&sd===sf){const o=[];o._st={src:P?.src||'',du:dt(p[1],p[2],p[3]),au:dt(p[4],p[5],p[6]),sd,sf,nom:f.name,via:'lecture directe'};o._direct=true;return o}}}}
   if(!sampleFn)throw new Error('ce relevé demande l’IA, qui n’est pas disponible ici');
-  const INSTR=`Extrais CHAQUE transaction de ces pages seulement. Ignore soldes, totaux, sommaires et reports. Réponds uniquement avec un tableau JSON : [{"date":"AAAA-MM-JJ","description":"texte tel quel","montant":-12.34}]. montant négatif = sortie d'argent (retrait, achat, frais), positif = entrée (dépôt, remboursement, paiement reçu sur la carte). Déduis l'année de la période du relevé. [] s'il n'y a aucune transaction.`;
-  const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c});n++}});return n};
+  const INSTR=`Extrais CHAQUE transaction de ces pages seulement. Ignore soldes, totaux, sommaires et reports. Réponds uniquement avec un tableau JSON : [{"date":"AAAA-MM-JJ","description":"texte tel quel","montant":-12.34,"solde":1234.56}]. montant négatif = sortie d'argent (retrait, achat, frais), positif = entrée (dépôt, remboursement, paiement reçu sur la carte). Le SIGNE se décide par la COLONNE où le montant est imprimé (Retraits/Débits/Chèques = négatif; Dépôts/Crédits = positif) ou par la variation du solde de la ligne, JAMAIS par le libellé : « Pmt », « Payment », « Payable », « Paiement » peuvent être des dépôts (ex. « Account Payable Pmt INTUIT » est un dépôt s'il est dans la colonne des dépôts). "solde" : le solde imprimé sur la ligne s'il y en a un, sinon null. Déduis l'année de la période du relevé. [] s'il n'y a aucune transaction.`;
+  const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){const so=x.solde!=null&&x.solde!==''&&isFinite(Number(x.solde))?Math.round(Number(x.solde)*100):null;out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c,...(so!=null?{_so:so}:{})});n++}});return n};
   const parImage=async n=>{say(`L'IA regarde l'image de la page ${n} sur ${pages.length}…`);
     return add(await sampleFn.json(`Voici l'image d'une page d'un relevé bancaire ou de carte de crédit canadien.${pages[0].trim()?` Texte de la page 1 pour contexte (période, année) :\n${pages[0].slice(0,1500)}`:''}\n\n${INSTR}`,{modelTier:'default',images:[await pdfImage(f,n)]}))};
   for(let i=0;i<pages.length;i++){const n=i+1;
@@ -336,7 +336,8 @@ async function pdfTx(f,say){
   out._err=errs;
   const scan=pages[0].replace(/\s/g,'').length<80;
   try{const s=await sampleFn.json(`${scan?'Images':'Texte'} de la première et de la dernière page d'un relevé bancaire ou de carte de crédit canadien :\n${pages[0].slice(0,2500)}\n...\n${pages[pages.length-1].slice(-2500)}\n\nDonne la période et les soldes. Réponds uniquement en JSON : {"du":"AAAA-MM-JJ","au":"AAAA-MM-JJ","solde_debut":1234.56,"solde_fin":1234.56,"carte":false}. Pour une carte de crédit, carte=true et les soldes sont les montants dus (positifs). null si introuvable.`,{modelTier:'default',...(scan?{images:[await pdfImage(f,1),...(pages.length>1?[await pdfImage(f,pages.length)]:[])]}:{})});
-    const du=toISO(String(s?.du||'')),au=toISO(String(s?.au||''));if(du&&au&&s.solde_debut!=null&&s.solde_fin!=null){const sg=s.carte?-1:1;out._st={src:P?.src||'',du,au,sd:sg*Math.round(Number(s.solde_debut)*100),sf:sg*Math.round(Number(s.solde_fin)*100),nom:f.name,via:'IA'}}}catch(e){}
+    const du=toISO(String(s?.du||'')),au=toISO(String(s?.au||''));if(du&&au&&s.solde_debut!=null&&s.solde_fin!=null){const sg=s.carte?-1:1;out._st={src:P?.src||'',du,au,sd:sg*Math.round(Number(s.solde_debut)*100),sf:sg*Math.round(Number(s.solde_fin)*100),nom:f.name,via:'IA',carte:!!s.carte}}}catch(e){}
+  out._notes=[];signesVerifies(out,out._notes);
   return out;
 }
 $('goLinks').onclick=e=>{e.preventDefault();setTab('links')};
@@ -345,3 +346,15 @@ function dropzone(el,fn){['dragenter','dragover'].forEach(ev=>el.addEventListene
   ['dragleave','drop'].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();el.classList.remove('over')}));el.addEventListener('drop',e=>fn([...e.dataTransfer.files]))}
 dropzone($('drop'),handle);
 
+
+/* Contrôle des signes lus par l'IA (une entrée prise pour une sortie double l'écart) :
+   1) solde imprimé ligne à ligne : la variation du solde donne le bon signe;
+   2) sinon, soldes de début et de fin : si une seule opération inversée explique l'écart (écart = 2 × montant), on la corrige. */
+function signesVerifies(out,errs){const st=out._st,carte=!!st?.carte,cor=[];
+  /* 1) variation du solde imprimé (banque : solde = avoir; carte : solde = montant dû, sens inverse) */
+  let prev=st?(carte?-st.sd:st.sd):null;
+  for(const t of out){if(t._so==null){prev=null;continue}if(prev!=null){const v=(t._so-prev)*(carte?-1:1);if(Math.abs(v)===Math.abs(t.amt)&&Math.sign(v)!==Math.sign(t.amt)){t.amt=-t.amt;cor.push(t)}}prev=t._so}
+  out.forEach(t=>delete t._so);
+  /* 2) un seul montant inversé qui explique l'écart du relevé */
+  if(st){const ec=st.sf-st.sd-out.reduce((a,t)=>a+t.amt,0);if(ec){const c=out.filter(t=>2*t.amt===-ec);if(c.length===1){c[0].amt=-c[0].amt;cor.push(c[0])}}}
+  if(cor.length)errs.push(`Signe corrigé automatiquement (entrée/sortie) : ${cor.map(t=>`${t.date} ${t.desc.slice(0,40)} ${fmtN(Math.abs(t.amt))} $ ${t.amt>0?'→ entrée':'→ sortie'}`).join(' · ')}`)}
