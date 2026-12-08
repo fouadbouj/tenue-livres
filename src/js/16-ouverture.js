@@ -25,7 +25,7 @@ $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     /* comptes de la balance absents du plan : on peut les ajouter tels quels (numéros et noms de l'ancien logiciel, ex. Sage 50) plutôt que de les associer */
     const manq=[...new Set(out.map(l=>l.split(' ')[0]).filter(n=>!PLAN.some(p=>p[0]===n)))];
     if(manq.length&&manq.every(n=>noms[n])&&confirm(`${manq.length} compte(s) de la balance ne sont pas dans le plan du dossier :\n${manq.slice(0,12).map(n=>n+' '+noms[n]).join('\n')}${manq.length>12?'\n…':''}\n\nOK : les ajouter au plan avec ces numéros et ces noms.\nAnnuler : laisser l’IA les associer à des comptes existants.`)){
-      if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);const L=PLAN.concat(manq.map(n=>[n,noms[n]])).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
+      if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);const L=PLAN.concat(manq.map(n=>[n,nomCompte(noms[n])])).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
       setPlan();fillSelects();$('planTxt').value=C.plan;saveClient();audit('Comptes ajoutés au plan depuis une balance',manq.join(', '));horsPlan=0}
     if((!out.length||horsPlan)&&/\.pdf$/i.test(f.name)&&sampleFn){out.length=0;/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
       $('ouvMsg').textContent=fin0?'L’IA lit la balance au complet (résultats compris) et associe chaque compte à votre plan…':'L’IA lit la balance et associe chaque compte à votre plan (soldes d’ouverture : revenus et dépenses reportés aux bénéfices non répartis)…';

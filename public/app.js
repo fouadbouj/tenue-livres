@@ -818,7 +818,12 @@ $('plList').addEventListener('click',e=>{const b=e.target.closest('button');if(!
     if(n!==o&&PLAN.some(p=>p[0]===n)){$('plMsg').textContent=`Le numéro ${n} existe déjà.`;return}
     planEcrire(PLAN.map(p=>p[0]===o?[n,t]:p));if(n!==o&&Array.isArray(C.sage))C.sage=C.sage.map(x=>x===o?n:x);audit('Compte modifié',`${o} → ${n} ${t}`);PLED=null;$('plMsg').textContent=`✓ Compte ${n} ${t} enregistré.`;planListe();return}
   if(b.dataset.pld){const n=b.dataset.pld;if(PLUSE?.has(n))return;confirm2(b,'',()=>{const t=accName(n);planEcrire(PLAN.filter(p=>p[0]!==n));audit('Compte supprimé',`${n} ${t}`);$('plMsg').textContent=`✓ Compte ${n} supprimé.`;planListe()})}});
-function addAccount(no,nm){if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);
+/* noms de comptes : jamais tout en majuscules; seulement la première lettre (sigles conservés : TPS, TVQ, RBC, USD…) */
+const SIGLES=new Set(['TPS','TVQ','TVH','HST','GST','QST','RBC','BMO','TD','CIBC','BNC','HSBC','CAD','USD','EUR','ARC','RQ','REQ','CNESST','CNT','FSS','RRQ','RQAP','AE','REER','CELI','DAS','T4','T4A','RL-1','T2','T1','CO-17','PDF','TI','IA','OPC','NEQ','SAAQ','CCQ','RBQ','MAPAQ','IFTA','IRP','CRA','QPP','QPIP','EI','CPP','PST','UBER','IGRF','CPA','SENC','S.E.N.C.','INC.','LTEE','LTÉE','ATM','NSF','VISA','MC']);
+function nomCompte(nm){nm=String(nm||'').trim().replace(/\s+/g,' ');const lettres=nm.replace(/[^A-Za-zÀ-ÿ]/g,'');if(lettres.length<4||lettres!==lettres.toUpperCase())return nm;
+  const m=nm.toLowerCase().split(' ').map(w=>SIGLES.has(w.toUpperCase())?(['VISA','UBER','INC.','LTEE','LTÉE'].includes(w.toUpperCase())?w[0].toUpperCase()+w.slice(1):w.toUpperCase()):w).join(' ');/* nom de personne après « actionnaire », « propriétaire », « associé » ou un tiret : garde sa majuscule */
+  const r=m.replace(/((?:actionnaires?|propriétaires?|associée?s?|administrateurs?|employée?s?)\s+|\s-\s|—\s)([a-zà-ÿ][\wà-ÿ'-]*(?:\s+[a-zà-ÿ][\wà-ÿ'-]*)?)$/,(x,p1,nom)=>p1+nom.replace(/(^|\s)([a-zà-ÿ])/g,(y,s1,c)=>s1+c.toUpperCase()));return r.charAt(0).toUpperCase()+r.slice(1)}
+function addAccount(no,nm){nm=nomCompte(nm);if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);
   const L=PLAN.concat([[no,nm]]).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
   setPlan();fillSelects();renderSettings();renderRules();$('planTxt').value=C.plan;saveClient();render()}
 /* remettre des transactions classées dans « À classer » (compte transitoire). Une facture jumelée redevient ouverte et ne sera plus rejumelée
@@ -843,6 +848,13 @@ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset
 $('q').oninput=render;
 $('acceptSug').onclick=()=>{P.tx.filter(t=>t.st==='suggere').forEach(t=>{const p=keyOf(t.desc);if(p&&!(C.rules||[]).some(r=>r.p===p))C.rules.push({p,a:t.acct,t:!!t.tax});Object.assign(t,{st:'auto',why:'Règle du client : '+p})});saveClient();renderRules();render();savePer()};
 
+
+/* « + Créer un nouveau compte » en tête de toute liste de comptes : crée le compte (même fenêtre que d'habitude) et le choisit aussitôt */
+const ACC_CREER='__creer';
+function selComptes(el){if(!el||el.tagName!=='SELECT'||el.multiple||!PLAN.length)return false;const N=new Set(PLAN.map(p=>p[0]));let n=0;for(const o of el.options){if(o.value==='__new')return false;if(N.has(o.value))n++}return n>=3}
+document.addEventListener('focusin',e=>{const el=e.target;if(!selComptes(el))return;el.dataset.prev=el.value;if(![...el.options].some(o=>o.value===ACC_CREER)){const o=document.createElement('option');o.value=ACC_CREER;o.textContent='+ Créer un nouveau compte…';el.insertBefore(o,el.options[0]);el.value=el.dataset.prev}},true);
+document.addEventListener('change',e=>{const el=e.target;if(el.tagName!=='SELECT'||el.value!==ACC_CREER)return;e.stopImmediatePropagation();const prev=el.dataset.prev||'';el.value=prev;
+  newAccount(null,no=>{if(!no)return;if(![...el.options].some(o=>o.value===no)){const o=document.createElement('option');o.value=no;o.textContent=no+' '+accName(no);el.appendChild(o)}el.value=no;el.dataset.prev=no;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})},true);
 /* ---------- lecture de fichiers ---------- */
 const loadScript=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 function decode(buf){let s=new TextDecoder('utf-8').decode(buf);if(s.includes(String.fromCharCode(0xFFFD)))s=new TextDecoder('windows-1252').decode(buf);return s.replace(/^﻿/,'')}
@@ -2187,7 +2199,7 @@ $('ouvFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     /* comptes de la balance absents du plan : on peut les ajouter tels quels (numéros et noms de l'ancien logiciel, ex. Sage 50) plutôt que de les associer */
     const manq=[...new Set(out.map(l=>l.split(' ')[0]).filter(n=>!PLAN.some(p=>p[0]===n)))];
     if(manq.length&&manq.every(n=>noms[n])&&confirm(`${manq.length} compte(s) de la balance ne sont pas dans le plan du dossier :\n${manq.slice(0,12).map(n=>n+' '+noms[n]).join('\n')}${manq.length>12?'\n…':''}\n\nOK : les ajouter au plan avec ces numéros et ces noms.\nAnnuler : laisser l’IA les associer à des comptes existants.`)){
-      if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);const L=PLAN.concat(manq.map(n=>[n,noms[n]])).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
+      if(!Array.isArray(C.sage))C.sage=PLAN.map(p=>p[0]);const L=PLAN.concat(manq.map(n=>[n,nomCompte(noms[n])])).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true}));C.plan=L.map(p=>p.join(' ')).join('\n');
       setPlan();fillSelects();$('planTxt').value=C.plan;saveClient();audit('Comptes ajoutés au plan depuis une balance',manq.join(', '));horsPlan=0}
     if((!out.length||horsPlan)&&/\.pdf$/i.test(f.name)&&sampleFn){out.length=0;/* pas de numéros de compte : états financiers. Même lecture que la Boîte de dépôt (bilan + notes, par l'IA). */
       $('ouvMsg').textContent=fin0?'L’IA lit la balance au complet (résultats compris) et associe chaque compte à votre plan…':'L’IA lit la balance et associe chaque compte à votre plan (soldes d’ouverture : revenus et dépenses reportés aux bénéfices non répartis)…';
