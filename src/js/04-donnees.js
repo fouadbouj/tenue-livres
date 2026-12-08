@@ -37,6 +37,11 @@ async function pjOuvrir(c){try{const u=await window.tlFichiers.lien(c);window.op
 const pjListe=(L,del)=>(L||[]).length?`<ul style="margin:4px 0 8px 18px;padding:0">${L.map((p,k)=>`<li><a href="#" data-pjo="${esc(p.c)}">📎 ${esc(p.n)}</a>${del?` <button type="button" class="sm" data-pjx="${k}" title="Retirer">✕</button>`:''}</li>`).join('')}</ul>`:'<p class="note" style="margin:4px 0 8px">Aucune pièce jointe.</p>';
 document.addEventListener('click',e=>{const a=e.target.closest('[data-pjo]');if(a){e.preventDefault();pjOuvrir(a.dataset.pjo)}});
 /* met à jour une transaction d'une période (ouverte ou enregistrée) */
+/* retirer une transaction lue en trop (ligne en double à l'importation) : même chemin que majTx */
+async function supTx(mois,src,i){if(P&&!P.multi&&P.mois===mois&&P.src===src){if(!P.tx[i])throw new Error('transaction introuvable');P.tx.splice(i,1);savePer();render();return}
+  let doc;if(local)doc=LOCAL.periodes[C.id+'/'+mois+'_'+src];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(mois+'_'+src).get();doc=q.exists?q.data():null}
+  if(!doc||!doc.tx[i])throw new Error('transaction introuvable');doc.tx.splice(i,1);doc.updated=new Date().toISOString();
+  if(local)LOCAL.periodes[C.id+'/'+mois+'_'+src]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(mois+'_'+src).set(doc);LED=null}
 async function majTx(mois,src,i,fn){if(P&&!P.multi&&P.mois===mois&&P.src===src){fn(P.tx[i]);savePer();render();return}
   let doc;if(local)doc=LOCAL.periodes[C.id+'/'+mois+'_'+src];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(mois+'_'+src).get();doc=q.exists?q.data():null}
   if(!doc||!doc.tx[i])throw new Error('transaction introuvable');fn(doc.tx[i]);doc.updated=new Date().toISOString();
