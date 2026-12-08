@@ -20,7 +20,7 @@ ${L.map((t,i)=>`${i}. ${t.desc} · ${t.amt<0?'sortie':'entrée'} · ${(Math.abs(
 Réponds uniquement avec un tableau JSON : [{"i":0,"compte":"5360","taxable":false,"certitude":"certaine","fournisseur":"Wix (sites web)"}]`,{modelTier:'default'});
   const ok=new Set(PLAN.filter(([n,t])=>!isHeader(n,t)).map(p=>p[0]));let n=0;
   (Array.isArray(r)?r:[]).forEach(x=>{const t0=L[x.i];const a=x.compte==null?null:String(x.compte);if(!t0||!a||!ok.has(a)||a===C.tr)return;const sur0=x.certitude==='certaine';
-    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=t0.amt>0&&/^[5-9]/.test(a);
+    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=(t0.amt>0&&/^[5-9]/.test(a))||(t0.amt<0&&/^4/.test(a));
     cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&!chargePourEntree&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
   return n}
 async function askAI(auto){

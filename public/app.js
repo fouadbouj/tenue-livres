@@ -1215,13 +1215,13 @@ async function pdfTx(f,say){
       if(p&&so&&sc){const sd=toCents(so[1].replace(/\s/g,'')),sf=toCents(sc[1].replace(/\s/g,''));if(sd!=null&&sd===sf){const o=[];o._st={src:P?.src||'',du:dt(p[1],p[2],p[3]),au:dt(p[4],p[5],p[6]),sd,sf,nom:f.name,via:'lecture directe'};o._direct=true;return o}}}}
   if(!sampleFn)throw new Error('ce relevé demande l’IA, qui n’est pas disponible ici');
   const INSTR=`Extrais CHAQUE transaction de ces pages seulement. Ignore soldes, totaux, sommaires et reports. Réponds uniquement avec un tableau JSON : [{"date":"AAAA-MM-JJ","description":"texte tel quel","montant":-12.34,"solde":1234.56}]. montant négatif = sortie d'argent (retrait, achat, frais), positif = entrée (dépôt, remboursement, paiement reçu sur la carte). Le SIGNE se décide par la COLONNE où le montant est imprimé (Retraits/Débits/Chèques = négatif; Dépôts/Crédits = positif) ou par la variation du solde de la ligne, JAMAIS par le libellé : « Pmt », « Payment », « Payable », « Paiement » peuvent être des dépôts (ex. « Account Payable Pmt INTUIT » est un dépôt s'il est dans la colonne des dépôts). "solde" : le solde imprimé sur la ligne s'il y en a un, sinon null. Déduis l'année de la période du relevé. [] s'il n'y a aucune transaction.`;
-  const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){const so=x.solde!=null&&x.solde!==''&&isFinite(Number(x.solde))?Math.round(Number(x.solde)*100):null;out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c,...(so!=null?{_so:so}:{})});n++}});return n};
-  const parImage=async n=>{say(`L'IA regarde l'image de la page ${n} sur ${pages.length}…`);
-    return add(await sampleFn.json(`Voici l'image d'une page d'un relevé bancaire ou de carte de crédit canadien.${pages[0].trim()?` Texte de la page 1 pour contexte (période, année) :\n${pages[0].slice(0,1500)}`:''}\n\n${INSTR}`,{modelTier:'default',images:[await pdfImage(f,n)]}))};
+  let pgCur=0;const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){const so=x.solde!=null&&x.solde!==''&&isFinite(Number(x.solde))?Math.round(Number(x.solde)*100):null;out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c,_pg:pgCur,...(so!=null?{_so:so}:{})});n++}});return n};
+  const parImage=async n=>{pgCur=n;say(`L'IA regarde l'image de la page ${n} sur ${pages.length}…`);
+    return add(await sampleFn.json(`Voici l'image d'une page d'un relevé bancaire ou de carte de crédit canadien.${pages[0].trim()?` Texte de la page 1, SEULEMENT pour connaître la période et l'année (n'en extrais rien) :\n${pages[0].slice(0,1500)}`:''}\n\n${INSTR}`,{modelTier:'default',images:[await pdfImage(f,n)]}))};
   for(let i=0;i<pages.length;i++){const n=i+1;
     try{if(pages[i].replace(/\s/g,'').length<80){await parImage(n);continue}
-      say(`L'IA lit la page ${n} sur ${pages.length}…`);
-      try{add(await sampleFn.json(`Voici le texte d'un relevé bancaire ou de carte de crédit canadien. Page 1 pour contexte (période, année) :\n${pages[0].slice(0,1500)}\n\n--- PAGE À EXTRAIRE ---\n${pages[i]}\n\n${INSTR}`,{modelTier:'default'}))}
+      say(`L'IA lit la page ${n} sur ${pages.length}…`);pgCur=n;
+      try{add(await sampleFn.json(`Voici le texte d'un relevé bancaire ou de carte de crédit canadien.${n>1?` Début de la page 1, SEULEMENT pour connaître la période et l'année (n'extrais AUCUNE transaction de ce passage) :\n${pages[0].slice(0,1500)}\n`:''}\n--- PAGE À EXTRAIRE (extrais uniquement ces lignes-ci) ---\n${pages[i]}\n\n${INSTR}`,{modelTier:'default'}))}
       catch(e){await parImage(n)}}
     catch(e){console.error(e);errs.push(`page ${n} : ${e.message||e}`)}}
   if(!out.length&&!errs.length&&pages.some(p=>p.trim())){for(let n=1;n<=pages.length;n++){try{await parImage(n)}catch(e){errs.push(`page ${n} : ${e.message||e}`)}}}
@@ -1243,13 +1243,27 @@ dropzone($('drop'),handle);
 /* Contrôle des signes lus par l'IA (une entrée prise pour une sortie double l'écart) :
    1) solde imprimé ligne à ligne : la variation du solde donne le bon signe;
    2) sinon, soldes de début et de fin : si une seule opération inversée explique l'écart (écart = 2 × montant), on la corrige. */
-function signesVerifies(out,errs){const st=out._st,carte=!!st?.carte,cor=[];
+function signesVerifies(out,errs){const st=out._st,carte=!!st?.carte,cor=[],retire=[];
   /* 1) variation du solde imprimé (banque : solde = avoir; carte : solde = montant dû, sens inverse) */
   let prev=st?(carte?-st.sd:st.sd):null;
   for(const t of out){if(t._so==null){prev=null;continue}if(prev!=null){const v=(t._so-prev)*(carte?-1:1);if(Math.abs(v)===Math.abs(t.amt)&&Math.sign(v)!==Math.sign(t.amt)){t.amt=-t.amt;cor.push(t)}}prev=t._so}
+  /* 1b) ligne lue deux fois : même date, libellé et montant, et même solde imprimé → c'est la même ligne */
+  {const vus=new Map(),dbl=[];out.forEach(t=>{if(t._so==null)return;const k=t.date+'|'+norm(t.desc)+'|'+Math.abs(t.amt)+'|'+t._so;if(vus.has(k))dbl.push(t);else vus.set(k,t)});
+    dbl.forEach(t=>{out.splice(out.indexOf(t),1);retire.push(t)})}
   out.forEach(t=>delete t._so);
   /* 2) un seul montant inversé qui explique l'écart du relevé */
-  if(st){const ec=st.sf-st.sd-out.reduce((a,t)=>a+t.amt,0);if(ec){const c=out.filter(t=>2*t.amt===-ec);if(c.length===1){c[0].amt=-c[0].amt;cor.push(c[0])}}}
+  /* 2) l'écart du relevé expliqué par une seule erreur : une ligne lue en double (souvent avec le signe opposé, ou reprise d'une autre page) ou un montant inversé. On répète tant qu'une correction unique fait balancer, au plus 4 fois. */
+  if(st)for(let k=0;k<4;k++){const ec=st.sf-st.sd-out.reduce((a,t)=>a+t.amt,0);if(!ec)break;
+    const jum=t=>out.some(u=>u!==t&&u.date===t.date&&Math.abs(u.amt)===Math.abs(t.amt)&&norm(u.desc)===norm(t.desc));
+    const sup=out.filter(t=>t.amt===-ec&&jum(t)),inv=out.filter(t=>2*t.amt===-ec);
+    if(sup.length){/* parmi les jumeaux, on garde la première lecture et on retire celle qui vient d'une autre page ou qui arrive en second */const t=sup.length===1?sup[0]:sup.slice().sort((a,b)=>(b._pg||0)-(a._pg||0))[0];if(sup.length>1&&!sup.every(u=>u.date===t.date&&norm(u.desc)===norm(t.desc)))break;out.splice(out.indexOf(t),1);retire.push(t);continue}
+    if(inv.length===1){inv[0].amt=-inv[0].amt;cor.push(inv[0]);continue}
+    /* deux erreurs à la fois : un doublon (avec jumeau) + un signe inversé; seulement si une seule combinaison fait balancer */
+    const sols=[];out.forEach(d=>{if(!jum(d))return;const r=ec+d.amt;out.forEach(t=>{if(t!==d&&r&&2*t.amt===-r)sols.push([d,t])})});
+    if(sols.length===1){const[d,t]=sols[0];out.splice(out.indexOf(d),1);retire.push(d);t.amt=-t.amt;cor.push(t);continue}
+    break}
+  out.forEach(t=>delete t._pg);
+  if(retire.length)errs.push(`Ligne lue en double retirée automatiquement (le relevé balance sans elle) : ${retire.map(t=>`${t.date} ${t.desc.slice(0,40)} ${fmtN(Math.abs(t.amt))} $ (${t.amt<0?'sortie':'entrée'})`).join(' · ')}`);
   if(cor.length)errs.push(`Signe corrigé automatiquement (entrée/sortie) : ${cor.map(t=>`${t.date} ${t.desc.slice(0,40)} ${fmtN(Math.abs(t.amt))} $ ${t.amt>0?'→ entrée':'→ sortie'}`).join(' · ')}`)}
 /* ---------- IA : fournisseurs inconnus ---------- */
 async function aiSuggest(txs){
@@ -1273,7 +1287,7 @@ ${L.map((t,i)=>`${i}. ${t.desc} · ${t.amt<0?'sortie':'entrée'} · ${(Math.abs(
 Réponds uniquement avec un tableau JSON : [{"i":0,"compte":"5360","taxable":false,"certitude":"certaine","fournisseur":"Wix (sites web)"}]`,{modelTier:'default'});
   const ok=new Set(PLAN.filter(([n,t])=>!isHeader(n,t)).map(p=>p[0]));let n=0;
   (Array.isArray(r)?r:[]).forEach(x=>{const t0=L[x.i];const a=x.compte==null?null:String(x.compte);if(!t0||!a||!ok.has(a)||a===C.tr)return;const sur0=x.certitude==='certaine';
-    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=t0.amt>0&&/^[5-9]/.test(a);
+    /* garde-fou : une entrée d'argent classée dans une charge (5000 et plus) n'est jamais « certaine » */const chargePourEntree=(t0.amt>0&&/^[5-9]/.test(a))||(t0.amt<0&&/^4/.test(a));
     cand.filter(t=>keyD(t)===keyD(t0)&&t.st==='transit').forEach(t=>{const sur=sur0&&!chargePourEntree&&Math.abs(t.amt)<100000;Object.assign(t,{acct:a,tax:!!x.taxable,st:sur?'ia':'suggere',why:sur?`Classé par l’IA : fournisseur connu${x.fournisseur?' ('+String(x.fournisseur).slice(0,60)+')':''}`:'Suggéré par l’IA : à vérifier',unk:false});n++})});
   return n}
 async function askAI(auto){
@@ -1687,6 +1701,8 @@ function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains
     try{let id;if(local){id='j'+Date.now();LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+id]=doc}else{const r=(await jeCol()).doc();id=r.id;await r.set(doc)}
       i.pay={date:d,desc:`Payée par ${a} ${accName(a)}`,je:id,acct:a};await saveInv(i);C.invPayAcc=a;saveClient();audit('Facture payée (écriture)',`${i.tiers} ${i.no||''} ${fmt(m)} par ${a}`);LED=null;renderInv()}
     catch(err){M.textContent='Enregistrement impossible : '+(err.message||err)}}}
+/* compte à ouvrir dans la Conciliation quand on y arrive depuis l'Accueil */
+let RECVOULU='';
 /* ---------- conciliation ---------- */
 function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD,cA,cO,cI]=['mDate','mAmt','mOut','mIn'].map(id=>+$(id).value),inv=$('mInv').checked;const R=[];
   for(const r of g.body){const date=toISO(r[cD]||'',g.order);if(!date)continue;let c;if(cA>=0)c=toCents(r[cA]);else{const o=toCents(r[cO]),i=toCents(r[cI]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
@@ -1703,7 +1719,7 @@ async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;con
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pconf],[data-pdef]');if(!b)return;e.preventDefault();b.disabled=true;pairAgir(b.dataset.pconf||b.dataset.pdef,!!b.dataset.pdef)});
 let PAIRCHK=new Set(),RECEXT=false;
 function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(e=>{console.error('appariement',e);msg('Appariement des virements impossible : '+(e?.message||e))})}const srcs=[...new Set([...srcAccounts().map(p=>p[0]),...(C.stmts||[]).map(s=>s.src)])];
-  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';runRec()}
+  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=RECVOULU&&srcs.includes(RECVOULU)?RECVOULU:C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';RECVOULU='';runRec()}
 $('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>runRec();
 /* journal de conciliation détaillé (comme Sage 50) : chaque transaction du relevé, à pointer; solde cumulé; pointées vs relevé */
 let RECD=null;
@@ -1733,8 +1749,9 @@ function recDetail(i,tr){const nx=tr.nextElementSibling;if(nx&&nx.classList.cont
     td.querySelectorAll('[data-rpa]').forEach(b=>b.onclick=()=>{C.recPt={...(C.recPt||{})};T.forEach(t=>{if(b.dataset.rpa==='1')C.recPt[t.k]=1;else delete C.recPt[t.k]});saveClient();draw();recPill(i,tr)})};
   draw()}
 function recPill(i,tr){const T=RECD.T[i],pt=C.recPt||{},n=T.filter(t=>pt[t.k]).length;const w=[...tr.querySelectorAll('.why')].find(x=>/Pointé/.test(x.textContent));if(w)w.innerHTML=n===T.length?'<strong>Pointé au complet</strong>':`Pointé ${n} / ${T.length}`}
-async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML='<tr><td colspan="9" class="empty">Calcul…</td></tr>';
-  try{if(!LED||force)LED=await loadLedger()}catch(e){$('recList').innerHTML='<tr><td colspan="9" class="empty">Lecture impossible.</td></tr>';return}
+/* o.calc : calcul seul (pour l'Accueil), sans rien afficher; rend [{s,diff}] */
+async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD,ECS=[];if(!o)$('recList').innerHTML='<tr><td colspan="9" class="empty">Calcul…</td></tr>';
+  try{if(!LED||force)LED=await loadLedger()}catch(e){if(o)return[];$('recList').innerHTML='<tr><td colspan="9" class="empty">Lecture impossible.</td></tr>';return}
   const S=(C.stmts||[]).filter(x=>x.src===src).sort((a,b)=>a.du.localeCompare(b.du));
   /* les livres du compte = tout ce qui le touche au grand livre : ses propres transactions (sauf le côté « déjà compté » d'un virement apparié),
      plus les transactions d'autres comptes, écritures et factures portées à ce compte. En US$ : les transactions du compte (le grand livre est en $ CA). */
@@ -1775,8 +1792,9 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
     if(sh.size&&T.some(t=>!t.st_&&sh.has(t.date))){const core=T.filter(t=>t.st_||!sh.has(t.date)),B=T.filter(t=>!t.st_&&sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);
       if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let m=0;m<(1<<B.length);m++){let x=0;for(let k=0;k<B.length;k++)if(m>>k&1)x+=B[k].amt;if(x===tgt){T=core.concat(B.filter((_,k)=>m>>k&1));share=`Jour partagé avec le relevé voisin (${[...sh].map(d=>d.slice(5)).join(', ')}).`;break}}}}const inn=T.filter(t=>t.amt>0).reduce((a,t)=>a+t.amt,0),out=T.filter(t=>t.amt<0).reduce((a,t)=>a+t.amt,0);
     RECD.T[i]=T;const npt=T.filter(t=>pt[t.k]).length;
-    const calc=s.sd+inn+out,diff=s.sf-calc;const gap=prev&&prev.sf!==s.sd?` Le relevé précédent finit à ${fmtN(prev.sf)}.`:'';const hole=prev&&dd(prev.au,s.du)>1?` Trou du ${prev.au} au ${s.du}.`:'';prev=s;if(!diff&&!gap&&!hole)ok++;
+    const calc=s.sd+inn+out,diff=s.sf-calc;ECS.push({s,diff});const gap=prev&&prev.sf!==s.sd?` Le relevé précédent finit à ${fmtN(prev.sf)}.`:'';const hole=prev&&dd(prev.au,s.du)>1?` Trou du ${prev.au} au ${s.du}.`:'';prev=s;if(!diff&&!gap&&!hole)ok++;
     return `<tr><td class="d">${esc(s.du)} au ${esc(s.au)}<div class="why" style="white-space:normal;max-width:300px">${esc(s.nom||'')} · ${esc(s.via||'manuel')}${s.info?` <span title="${esc(s.info)}" style="cursor:help;border-bottom:1px dotted">ⓘ solde calculé</span>`:''}</div></td><td class="num">${fmtN(s.sd)||'0,00'}</td><td class="num">${fmtN(inn)}</td><td class="num">${fmtN(-out)}</td><td class="num">${fmtN(calc)||'0,00'}</td><td class="num">${fmtN(s.sf)||'0,00'}</td><td class="num">${diff?`<span class="bad-b">${fmtN(diff)}</span>`:''}</td><td>${diff?`<span class="pill todo">Ne balance pas ✗</span>`:'<span class="pill ok">Balance ✓</span>'}${T.length?`<div class="why">${npt===T.length?'<strong>Pointé au complet</strong>':`Pointé ${npt} / ${T.length}`}</div>`:''}${gap||hole?`<div class="why" style="color:var(--claret)">${esc(gap+hole)}</div>`:''}${share&&!diff?`<div class="why">${esc(share)}</div>`:''}${diff?`<div class="why">${diff>0?'Il manque des entrées ou il y a des sorties en trop':'Il manque des sorties ou il y a des entrées en trop'} de ${fmtN(Math.abs(diff))} $.${T.length?'':' Aucune transaction importée pour cette période.'}</div>`:''}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm${diff?'':' '}" data-recd="${i}">Détail</button>${diff?`<button class="sm pri" data-fx="${i}">Trouver l'écart</button>`:''}<button class="sm" data-del="st-${i}" title="Retirer ce relevé" aria-label="Retirer ce relevé" style="color:var(--claret,#b3261e);padding:4px 10px">✕</button></div></td></tr>`});
+  if(o){RECD=R0;return ECS}
   $('recList').innerHTML=rows.join('')||'<tr><td colspan="9" class="empty">Aucun relevé avec soldes pour ce compte. Importez un CSV avec la colonne « Solde », un PDF, ou ajoutez-le à la main ci-dessous.</td></tr>';
   const last=S[S.length-1];let book='';
   if(last&&devOf(src)==='USD'){const bv=balances(LED,null,last.au).get(src)||0;book=`<span class="note">Compte en dollars US : les relevés se concilient en US$ (ci-dessus). Au grand livre, le solde est en $ CA : ${fmtN(bv)} $ CA au ${last.au}. La réévaluation au taux de fin d’exercice est proposée dans Écritures › Régularisations de fin d’exercice.</span>`}
@@ -4124,6 +4142,23 @@ async function renderHome(){if(!C)return;const x=curEx(),cid=C.id;$('hKpi').inne
       const E=LED.filter(e=>dans(e.date)&&e.lines.some(l=>pay.includes(l[0])));
       if(E.length)T.unshift(`<li><i class="r"></i><div>Salaires ou DAS inscrits alors que le client n’a pas d’employés<small>${E.length} transaction(s) dans ${[...new Set(E.flatMap(e=>e.lines.map(l=>l[0]).filter(a=>pay.includes(a))))].map(a=>a+' '+accName(a)).join(', ')}. S’il s’agit de paiements à l’actionnaire ou à des sous-traitants, il faut les reclasser.</small></div><div class="row" style="justify-content:flex-end"><button class="sm pri" data-iaask="Le client n’a pas d’employés, mais il y a des transactions dans les comptes de salaires et de DAS cette année. Cherche-les, explique ce qu’elles semblent être et propose une correction (par exemple avances à l’actionnaire, dividendes ou sous-traitance).">Corriger avec l’assistant</button></div></li>`)}
   }catch(e){}
+  /* contrôles automatiques : ce qui fait qu'un relevé ne balance pas ou qu'un compte est faussé, signalé avant qu'on le cherche */
+  try{const b=[x.deb,x.fin],dans=d=>d>=b[0]&&d<=b[1];
+    /* 1) relevés qui ne balancent pas (solde de début + opérations versées ≠ solde de fin) */
+    const parSrc=new Map();L.forEach(p=>(p.tx||[]).forEach(t=>{const k=p.src;if(!parSrc.has(k))parSrc.set(k,[]);parSrc.get(k).push(t)}));
+    /* même calcul que la Conciliation (avec les opérations des autres comptes, écritures et factures), seulement pour les relevés de l'exercice */
+    const ko=[];if(!LED)LED=await loadLedger();for(const src of [...new Set((C.stmts||[]).filter(s=>s.au>=b[0]&&s.du<=b[1]).map(s=>s.src))]){try{(await runRec(false,{src})).forEach(({s,diff})=>{if(diff&&s.au>=b[0]&&s.du<=b[1])ko.push({s,ec:diff})})}catch(e){console.warn(e)}}
+    if(ko.length)T.unshift(`<li><i class="r"></i><div>${ko.length} relevé${ko.length>1?'s':''} ne balance${ko.length>1?'nt':''} pas<small>${ko.slice(0,6).map(({s,ec})=>`${esc(s.src)} du ${esc(s.du)} au ${esc(s.au)} : écart ${fmtN(Math.abs(ec))} $`).join(' · ')}${ko.length>6?' …':''}. Cause habituelle : une ligne lue en double ou lue dans le mauvais sens (la Conciliation propose la correction).</small></div><button class="sm pri" data-go="rec" data-recsrc="${esc(ko[0].s.src)}">Corriger</button></li>`);
+    /* 2) même opération présente en entrée ET en sortie (même compte, date, libellé et montant) : presque toujours une ligne lue deux fois */
+    const jum=[];parSrc.forEach((T,src)=>{const v=new Map();T.filter(t=>dans(t.date)).forEach(t=>{const k=t.date+'|'+norm(t.desc)+'|'+Math.abs(t.amt);const o=v.get(k)||{p:0,n:0,t};if(t.amt>0)o.p++;else o.n++;v.set(k,o)});v.forEach(o=>{if(o.p&&o.n)jum.push({src,t:o.t})})});
+    if(jum.length)T.unshift(`<li><i class="r"></i><div>${jum.length} opération${jum.length>1?'s':''} en double, une fois en entrée et une fois en sortie<small>${jum.slice(0,5).map(({src,t})=>`${esc(src)} · ${esc(t.date)} ${esc(String(t.desc).slice(0,40))} ${fmtN(Math.abs(t.amt))} $`).join(' · ')}. Si le relevé ne l’a qu’une fois, retirez la ligne en trop (🗑 dans la Conciliation). Deux vraies opérations opposées (achat puis remboursement), c’est normal : ignorez.</small></div><button class="sm" data-go="rec" data-recsrc="${esc(jum[0].src)}">Voir</button></li>`);
+    /* 3) écritures de journal identiques (même date, description et lignes) */
+    if(!LED)LED=await loadLedger();const vu=new Map();LED.filter(e=>e.kind==='je'&&dans(e.date)).forEach(e=>{const k=e.date+'|'+e.desc+'|'+JSON.stringify(e.lines);vu.set(k,(vu.get(k)||[]).concat([e]))});
+    const dj=[...vu.values()].filter(v=>v.length>1);if(dj.length)T.unshift(`<li><i class="r"></i><div>${dj.reduce((a,v)=>a+v.length-1,0)} écriture(s) de journal en double<small>${dj.slice(0,4).map(v=>`${esc(v[0].date)} ${esc(String(v[0].desc).slice(0,45))} (×${v.length})`).join(' · ')}. Supprimez les copies dans Écritures (les dépenses payées personnellement ont un bouton « Retirer les doublons »).</small></div><button class="sm" data-go="je">Écritures</button></li>`);
+    /* 4) solde du compte transitoire à la fin de l'exercice (il devrait revenir à zéro) */
+    if(C.tr){const o0=C.ouv&&C.ouv.date<=b[1]?C.ouv:null,sol=LED.filter(e=>e.date<=b[1]&&(!o0||e.date>=o0.date)).reduce((a,e)=>a+e.lines.filter(l=>l[0]===C.tr).reduce((x,l)=>x+l[1],0),0)+(+(o0?.s||{})[C.tr]||0);const trn=ms.reduce((s,m)=>s+by(m).reduce((t,p)=>t+(+p.trn||0),0),0);
+      if(sol&&!trn)T.push(`<li><i class="g"></i><div>Compte transitoire ${esc(C.tr)} : solde de ${fmtN(sol)} $ sans transaction en attente<small>Une écriture (ex. une correction) passe par le ${esc(C.tr)} sans être renversée. Ouvrez le grand livre du ${esc(C.tr)} dans les Rapports pour la retrouver.</small></div><button class="sm" data-go="rep">Rapports</button></li>`)}
+  }catch(e){console.warn(e)}
   try{if(!MIS||MIS.ex!==x.id)await loadMis();}catch(e){}if(C?.id!==cid)return;
   if(MIS){const dn=Object.values(stepDone()).filter(Boolean).length;add(MIS.statut==='terminée'?'o':'g',`Mission de compilation : ${dn} / ${STEPS.length} étapes`,MIS.statut==='terminée'?'Mission terminée.':'Reprenez là où vous étiez.','mis','Continuer')}
   else if(x.fin<=new Date().toISOString().slice(0,10))add('g','Mission de compilation à créer','L’exercice est terminé : préparez les états financiers.','mis','Créer');
@@ -4153,7 +4188,7 @@ $('tHome').addEventListener('click',async e=>{const z=e.target.closest('[data-ou
     saveClient();LED=null;if(P?.multi)await openRange();notify(`${n} transaction(s) corrigée(s) : sans TPS/TVQ`);renderHome();return}});
 $('tHome').addEventListener('click',e=>{const q=e.target.closest('[data-aregler]');if(q){const x=(C.aRegler||[])[+q.dataset.aregler];C.aRegler=(C.aRegler||[]).filter((_,k)=>k!==+q.dataset.aregler);if(x)audit('Point réglé',`${x.fichier} : ${x.quoi}`);saveClient();renderHome().catch(()=>{});return}});
 $('tHome').addEventListener('click',e=>{const b=e.target.closest('[data-mo],[data-go]');if(!b)return;
-  let m=b.dataset.mo,src=b.dataset.src;const g=b.dataset.go||'';if(g.startsWith('mo:')){[,m,src]=g.split(':')}else if(g){setTab(g);if(b.hasAttribute('data-ouvopen')){const o=$('ouvBox');o.open=true;o.scrollIntoView({behavior:'smooth'})}return}
+  let m=b.dataset.mo,src=b.dataset.src;const g=b.dataset.go||'';if(g.startsWith('mo:')){[,m,src]=g.split(':')}else if(g){if(g==='rec'&&b.dataset.recsrc)RECVOULU=b.dataset.recsrc;setTab(g);if(b.hasAttribute('data-ouvopen')){const o=$('ouvBox');o.open=true;o.scrollIntoView({behavior:'smooth'})}return}
   if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(src&&[...$('pSrc').options].some(o=>o.value===src))$('pSrc').value=src;setTab('rev');openPeriod()});
 
@@ -4219,14 +4254,14 @@ async function dpImages(f){if(!/\.pdf$/i.test(f.name))return[f];await pdfPages(f
 async function dpLire(img,an){const comptes=PLAN.filter(([n,t])=>/^[5-9]/.test(n)&&!isHeader(n,t)).map(p=>p.join(' ')).join('\n');
   const prompt=`Image d'un relevé bancaire ou de carte de crédit PERSONNEL d'un actionnaire de l'entreprise « ${C.nom} » (Québec). Certaines lignes sont MARQUÉES : surlignées (fond jaune ou d'une autre couleur) ou encadrées d'un trait de couleur. Ce sont des dépenses de l'entreprise.
 Relève UNIQUEMENT les lignes marquées. Ignore toutes les lignes non marquées, même si elles ressemblent à des dépenses d'affaires.
-Pour chaque ligne marquée (une transaction peut s'étendre sur deux lignes de texte) : la date de transaction (année ${an} si elle n'est pas écrite; si le relevé chevauche deux années, déduis-la), la description telle qu'écrite, le montant en dollars canadiens tel qu'il apparaît dans la colonne du montant (positif pour un achat, négatif si c'est un crédit ou un remboursement marqué CR ou « - »), et le compte de dépense le plus probable dans ce plan :
+Pour chaque ligne marquée (une transaction peut s'étendre sur deux lignes de texte) : la date de transaction (${(()=>{const b=exBornes();return b?`l'exercice comptable va du ${b[0]} au ${b[1]} : choisis l'année qui place la date dans cette période si elle n'est pas écrite (ex. décembre = ${b[0].slice(0,4)} si l'exercice commence en ${b[0].slice(0,7)})`:`année ${an} si elle n'est pas écrite`})()}; si le relevé chevauche deux années, déduis-la), la description telle qu'écrite, le montant en dollars canadiens tel qu'il apparaît dans la colonne du montant (positif pour un achat, négatif si c'est un crédit ou un remboursement marqué CR ou « - »), et le compte de dépense le plus probable dans ce plan :
 ${comptes}
 Réponds uniquement en JSON : {"lignes":[{"date":"AAAA-MM-JJ","description":"","montant":0.00,"compte":"numéro"}],"illisible":false}. S'il n'y a aucune ligne marquée, réponds {"lignes":[]}.`;
   const r=await sampleFn.json(prompt,{images:[img],modelTier:'default'});return(r?.lignes||[]).map(l=>({date:toISO(String(l.date||''))||'',desc:String(l.description||'').replace(/\s+/g,' ').trim().slice(0,90),m:Math.round(Number(l.montant||0)*100),acct:PLAN.some(p=>p[0]===String(l.compte))?String(l.compte):'',src:img.name,ok:true})).filter(l=>l.m&&l.date)}
 async function dpFichiers(files){if(!sampleFn){$('dpMsg').textContent='La lecture des relevés demande l’IA, indisponible ici.';return}if(!C)return;dpInit();const an=+$('dpAn').value||new Date().getFullYear();let bad=[],n=0;
   const imgs=[];for(const f of files){try{imgs.push(...await dpImages(f))}catch(e){bad.push(f.name)}}
   for(const[k,img]of imgs.entries()){$('dpMsg').textContent=`L’IA lit ${img.name} (${k+1}/${imgs.length})…`;
-    try{const L=await dpLire(img,an);L.forEach(l=>{if(!DP.some(x=>x.date===l.date&&x.m===l.m&&x.desc===l.desc)){DP.push(l);n++}})}catch(e){bad.push(img.name)}}
+    try{const L=await dpLire(img,an);L.forEach(l=>{if(!DP.some(x=>x.date===l.date&&x.m===l.m&&x.desc===l.desc)){DP.push(l);n++}})}catch(e){console.warn(e);bad.push(img.name)}}
   /* année mal devinée (relevé de décembre lu avec l'année suivante, etc.) : si la date tombe hors des exercices mais qu'un an de moins ou de plus y entre, on corrige */
   let corA=0;DP.forEach(x=>{if(x.date&&!exOf(x.date)){for(const k of[-1,1]){const d=String(+x.date.slice(0,4)+k)+x.date.slice(4);if(exOf(d)){x.date=d;corA++;break}}}if(x.date&&!exOf(x.date))x.hors=true});
   DP.sort((a,b)=>a.date.localeCompare(b.date));$('dpMsg').textContent=`${n} ligne(s) surlignée(s) trouvée(s) dans ${imgs.length} image(s).${bad.length?' Non lus : '+bad.join(', ')+'.':''} Vérifiez chaque ligne avec l’image avant d’inscrire.${corA?` ${corA} date(s) ramenée(s) dans l’exercice (année corrigée).`:''}${DP.some(x=>x.hors)?' Lignes en rouge : date hors de tout exercice, à vérifier.':''}`;dpRendu()}

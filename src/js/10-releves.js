@@ -322,13 +322,13 @@ async function pdfTx(f,say){
       if(p&&so&&sc){const sd=toCents(so[1].replace(/\s/g,'')),sf=toCents(sc[1].replace(/\s/g,''));if(sd!=null&&sd===sf){const o=[];o._st={src:P?.src||'',du:dt(p[1],p[2],p[3]),au:dt(p[4],p[5],p[6]),sd,sf,nom:f.name,via:'lecture directe'};o._direct=true;return o}}}}
   if(!sampleFn)throw new Error('ce relevé demande l’IA, qui n’est pas disponible ici');
   const INSTR=`Extrais CHAQUE transaction de ces pages seulement. Ignore soldes, totaux, sommaires et reports. Réponds uniquement avec un tableau JSON : [{"date":"AAAA-MM-JJ","description":"texte tel quel","montant":-12.34,"solde":1234.56}]. montant négatif = sortie d'argent (retrait, achat, frais), positif = entrée (dépôt, remboursement, paiement reçu sur la carte). Le SIGNE se décide par la COLONNE où le montant est imprimé (Retraits/Débits/Chèques = négatif; Dépôts/Crédits = positif) ou par la variation du solde de la ligne, JAMAIS par le libellé : « Pmt », « Payment », « Payable », « Paiement » peuvent être des dépôts (ex. « Account Payable Pmt INTUIT » est un dépôt s'il est dans la colonne des dépôts). "solde" : le solde imprimé sur la ligne s'il y en a un, sinon null. Déduis l'année de la période du relevé. [] s'il n'y a aucune transaction.`;
-  const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){const so=x.solde!=null&&x.solde!==''&&isFinite(Number(x.solde))?Math.round(Number(x.solde)*100):null;out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c,...(so!=null?{_so:so}:{})});n++}});return n};
-  const parImage=async n=>{say(`L'IA regarde l'image de la page ${n} sur ${pages.length}…`);
-    return add(await sampleFn.json(`Voici l'image d'une page d'un relevé bancaire ou de carte de crédit canadien.${pages[0].trim()?` Texte de la page 1 pour contexte (période, année) :\n${pages[0].slice(0,1500)}`:''}\n\n${INSTR}`,{modelTier:'default',images:[await pdfImage(f,n)]}))};
+  let pgCur=0;const add=r=>{let n=0;(Array.isArray(r)?r:[]).forEach(x=>{const d=toISO(String(x.date||''));const c=Math.round(Number(x.montant)*100);if(d&&c){const so=x.solde!=null&&x.solde!==''&&isFinite(Number(x.solde))?Math.round(Number(x.solde)*100):null;out.push({date:d,desc:String(x.description||'').slice(0,120),amt:c,_pg:pgCur,...(so!=null?{_so:so}:{})});n++}});return n};
+  const parImage=async n=>{pgCur=n;say(`L'IA regarde l'image de la page ${n} sur ${pages.length}…`);
+    return add(await sampleFn.json(`Voici l'image d'une page d'un relevé bancaire ou de carte de crédit canadien.${pages[0].trim()?` Texte de la page 1, SEULEMENT pour connaître la période et l'année (n'en extrais rien) :\n${pages[0].slice(0,1500)}`:''}\n\n${INSTR}`,{modelTier:'default',images:[await pdfImage(f,n)]}))};
   for(let i=0;i<pages.length;i++){const n=i+1;
     try{if(pages[i].replace(/\s/g,'').length<80){await parImage(n);continue}
-      say(`L'IA lit la page ${n} sur ${pages.length}…`);
-      try{add(await sampleFn.json(`Voici le texte d'un relevé bancaire ou de carte de crédit canadien. Page 1 pour contexte (période, année) :\n${pages[0].slice(0,1500)}\n\n--- PAGE À EXTRAIRE ---\n${pages[i]}\n\n${INSTR}`,{modelTier:'default'}))}
+      say(`L'IA lit la page ${n} sur ${pages.length}…`);pgCur=n;
+      try{add(await sampleFn.json(`Voici le texte d'un relevé bancaire ou de carte de crédit canadien.${n>1?` Début de la page 1, SEULEMENT pour connaître la période et l'année (n'extrais AUCUNE transaction de ce passage) :\n${pages[0].slice(0,1500)}\n`:''}\n--- PAGE À EXTRAIRE (extrais uniquement ces lignes-ci) ---\n${pages[i]}\n\n${INSTR}`,{modelTier:'default'}))}
       catch(e){await parImage(n)}}
     catch(e){console.error(e);errs.push(`page ${n} : ${e.message||e}`)}}
   if(!out.length&&!errs.length&&pages.some(p=>p.trim())){for(let n=1;n<=pages.length;n++){try{await parImage(n)}catch(e){errs.push(`page ${n} : ${e.message||e}`)}}}
@@ -350,11 +350,25 @@ dropzone($('drop'),handle);
 /* Contrôle des signes lus par l'IA (une entrée prise pour une sortie double l'écart) :
    1) solde imprimé ligne à ligne : la variation du solde donne le bon signe;
    2) sinon, soldes de début et de fin : si une seule opération inversée explique l'écart (écart = 2 × montant), on la corrige. */
-function signesVerifies(out,errs){const st=out._st,carte=!!st?.carte,cor=[];
+function signesVerifies(out,errs){const st=out._st,carte=!!st?.carte,cor=[],retire=[];
   /* 1) variation du solde imprimé (banque : solde = avoir; carte : solde = montant dû, sens inverse) */
   let prev=st?(carte?-st.sd:st.sd):null;
   for(const t of out){if(t._so==null){prev=null;continue}if(prev!=null){const v=(t._so-prev)*(carte?-1:1);if(Math.abs(v)===Math.abs(t.amt)&&Math.sign(v)!==Math.sign(t.amt)){t.amt=-t.amt;cor.push(t)}}prev=t._so}
+  /* 1b) ligne lue deux fois : même date, libellé et montant, et même solde imprimé → c'est la même ligne */
+  {const vus=new Map(),dbl=[];out.forEach(t=>{if(t._so==null)return;const k=t.date+'|'+norm(t.desc)+'|'+Math.abs(t.amt)+'|'+t._so;if(vus.has(k))dbl.push(t);else vus.set(k,t)});
+    dbl.forEach(t=>{out.splice(out.indexOf(t),1);retire.push(t)})}
   out.forEach(t=>delete t._so);
   /* 2) un seul montant inversé qui explique l'écart du relevé */
-  if(st){const ec=st.sf-st.sd-out.reduce((a,t)=>a+t.amt,0);if(ec){const c=out.filter(t=>2*t.amt===-ec);if(c.length===1){c[0].amt=-c[0].amt;cor.push(c[0])}}}
+  /* 2) l'écart du relevé expliqué par une seule erreur : une ligne lue en double (souvent avec le signe opposé, ou reprise d'une autre page) ou un montant inversé. On répète tant qu'une correction unique fait balancer, au plus 4 fois. */
+  if(st)for(let k=0;k<4;k++){const ec=st.sf-st.sd-out.reduce((a,t)=>a+t.amt,0);if(!ec)break;
+    const jum=t=>out.some(u=>u!==t&&u.date===t.date&&Math.abs(u.amt)===Math.abs(t.amt)&&norm(u.desc)===norm(t.desc));
+    const sup=out.filter(t=>t.amt===-ec&&jum(t)),inv=out.filter(t=>2*t.amt===-ec);
+    if(sup.length){/* parmi les jumeaux, on garde la première lecture et on retire celle qui vient d'une autre page ou qui arrive en second */const t=sup.length===1?sup[0]:sup.slice().sort((a,b)=>(b._pg||0)-(a._pg||0))[0];if(sup.length>1&&!sup.every(u=>u.date===t.date&&norm(u.desc)===norm(t.desc)))break;out.splice(out.indexOf(t),1);retire.push(t);continue}
+    if(inv.length===1){inv[0].amt=-inv[0].amt;cor.push(inv[0]);continue}
+    /* deux erreurs à la fois : un doublon (avec jumeau) + un signe inversé; seulement si une seule combinaison fait balancer */
+    const sols=[];out.forEach(d=>{if(!jum(d))return;const r=ec+d.amt;out.forEach(t=>{if(t!==d&&r&&2*t.amt===-r)sols.push([d,t])})});
+    if(sols.length===1){const[d,t]=sols[0];out.splice(out.indexOf(d),1);retire.push(d);t.amt=-t.amt;cor.push(t);continue}
+    break}
+  out.forEach(t=>delete t._pg);
+  if(retire.length)errs.push(`Ligne lue en double retirée automatiquement (le relevé balance sans elle) : ${retire.map(t=>`${t.date} ${t.desc.slice(0,40)} ${fmtN(Math.abs(t.amt))} $ (${t.amt<0?'sortie':'entrée'})`).join(' · ')}`);
   if(cor.length)errs.push(`Signe corrigé automatiquement (entrée/sortie) : ${cor.map(t=>`${t.date} ${t.desc.slice(0,40)} ${fmtN(Math.abs(t.amt))} $ ${t.amt>0?'→ entrée':'→ sortie'}`).join(' · ')}`)}

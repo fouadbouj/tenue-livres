@@ -1,3 +1,5 @@
+/* compte à ouvrir dans la Conciliation quand on y arrive depuis l'Accueil */
+let RECVOULU='';
 /* ---------- conciliation ---------- */
 function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD,cA,cO,cI]=['mDate','mAmt','mOut','mIn'].map(id=>+$(id).value),inv=$('mInv').checked;const R=[];
   for(const r of g.body){const date=toISO(r[cD]||'',g.order);if(!date)continue;let c;if(cA>=0)c=toCents(r[cA]);else{const o=toCents(r[cO]),i=toCents(r[cI]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
@@ -14,7 +16,7 @@ async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;con
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pconf],[data-pdef]');if(!b)return;e.preventDefault();b.disabled=true;pairAgir(b.dataset.pconf||b.dataset.pdef,!!b.dataset.pdef)});
 let PAIRCHK=new Set(),RECEXT=false;
 function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(e=>{console.error('appariement',e);msg('Appariement des virements impossible : '+(e?.message||e))})}const srcs=[...new Set([...srcAccounts().map(p=>p[0]),...(C.stmts||[]).map(s=>s.src)])];
-  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';runRec()}
+  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=RECVOULU&&srcs.includes(RECVOULU)?RECVOULU:C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';RECVOULU='';runRec()}
 $('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>runRec();
 /* journal de conciliation détaillé (comme Sage 50) : chaque transaction du relevé, à pointer; solde cumulé; pointées vs relevé */
 let RECD=null;
@@ -44,8 +46,9 @@ function recDetail(i,tr){const nx=tr.nextElementSibling;if(nx&&nx.classList.cont
     td.querySelectorAll('[data-rpa]').forEach(b=>b.onclick=()=>{C.recPt={...(C.recPt||{})};T.forEach(t=>{if(b.dataset.rpa==='1')C.recPt[t.k]=1;else delete C.recPt[t.k]});saveClient();draw();recPill(i,tr)})};
   draw()}
 function recPill(i,tr){const T=RECD.T[i],pt=C.recPt||{},n=T.filter(t=>pt[t.k]).length;const w=[...tr.querySelectorAll('.why')].find(x=>/Pointé/.test(x.textContent));if(w)w.innerHTML=n===T.length?'<strong>Pointé au complet</strong>':`Pointé ${n} / ${T.length}`}
-async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML='<tr><td colspan="9" class="empty">Calcul…</td></tr>';
-  try{if(!LED||force)LED=await loadLedger()}catch(e){$('recList').innerHTML='<tr><td colspan="9" class="empty">Lecture impossible.</td></tr>';return}
+/* o.calc : calcul seul (pour l'Accueil), sans rien afficher; rend [{s,diff}] */
+async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD,ECS=[];if(!o)$('recList').innerHTML='<tr><td colspan="9" class="empty">Calcul…</td></tr>';
+  try{if(!LED||force)LED=await loadLedger()}catch(e){if(o)return[];$('recList').innerHTML='<tr><td colspan="9" class="empty">Lecture impossible.</td></tr>';return}
   const S=(C.stmts||[]).filter(x=>x.src===src).sort((a,b)=>a.du.localeCompare(b.du));
   /* les livres du compte = tout ce qui le touche au grand livre : ses propres transactions (sauf le côté « déjà compté » d'un virement apparié),
      plus les transactions d'autres comptes, écritures et factures portées à ce compte. En US$ : les transactions du compte (le grand livre est en $ CA). */
@@ -86,8 +89,9 @@ async function runRec(force){const src=$('recSrc').value;$('recList').innerHTML=
     if(sh.size&&T.some(t=>!t.st_&&sh.has(t.date))){const core=T.filter(t=>t.st_||!sh.has(t.date)),B=T.filter(t=>!t.st_&&sh.has(t.date));const tgt=s.sf-s.sd-core.reduce((a,t)=>a+t.amt,0);
       if(B.reduce((a,t)=>a+t.amt,0)!==tgt&&B.length<=18){for(let m=0;m<(1<<B.length);m++){let x=0;for(let k=0;k<B.length;k++)if(m>>k&1)x+=B[k].amt;if(x===tgt){T=core.concat(B.filter((_,k)=>m>>k&1));share=`Jour partagé avec le relevé voisin (${[...sh].map(d=>d.slice(5)).join(', ')}).`;break}}}}const inn=T.filter(t=>t.amt>0).reduce((a,t)=>a+t.amt,0),out=T.filter(t=>t.amt<0).reduce((a,t)=>a+t.amt,0);
     RECD.T[i]=T;const npt=T.filter(t=>pt[t.k]).length;
-    const calc=s.sd+inn+out,diff=s.sf-calc;const gap=prev&&prev.sf!==s.sd?` Le relevé précédent finit à ${fmtN(prev.sf)}.`:'';const hole=prev&&dd(prev.au,s.du)>1?` Trou du ${prev.au} au ${s.du}.`:'';prev=s;if(!diff&&!gap&&!hole)ok++;
+    const calc=s.sd+inn+out,diff=s.sf-calc;ECS.push({s,diff});const gap=prev&&prev.sf!==s.sd?` Le relevé précédent finit à ${fmtN(prev.sf)}.`:'';const hole=prev&&dd(prev.au,s.du)>1?` Trou du ${prev.au} au ${s.du}.`:'';prev=s;if(!diff&&!gap&&!hole)ok++;
     return `<tr><td class="d">${esc(s.du)} au ${esc(s.au)}<div class="why" style="white-space:normal;max-width:300px">${esc(s.nom||'')} · ${esc(s.via||'manuel')}${s.info?` <span title="${esc(s.info)}" style="cursor:help;border-bottom:1px dotted">ⓘ solde calculé</span>`:''}</div></td><td class="num">${fmtN(s.sd)||'0,00'}</td><td class="num">${fmtN(inn)}</td><td class="num">${fmtN(-out)}</td><td class="num">${fmtN(calc)||'0,00'}</td><td class="num">${fmtN(s.sf)||'0,00'}</td><td class="num">${diff?`<span class="bad-b">${fmtN(diff)}</span>`:''}</td><td>${diff?`<span class="pill todo">Ne balance pas ✗</span>`:'<span class="pill ok">Balance ✓</span>'}${T.length?`<div class="why">${npt===T.length?'<strong>Pointé au complet</strong>':`Pointé ${npt} / ${T.length}`}</div>`:''}${gap||hole?`<div class="why" style="color:var(--claret)">${esc(gap+hole)}</div>`:''}${share&&!diff?`<div class="why">${esc(share)}</div>`:''}${diff?`<div class="why">${diff>0?'Il manque des entrées ou il y a des sorties en trop':'Il manque des sorties ou il y a des entrées en trop'} de ${fmtN(Math.abs(diff))} $.${T.length?'':' Aucune transaction importée pour cette période.'}</div>`:''}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm${diff?'':' '}" data-recd="${i}">Détail</button>${diff?`<button class="sm pri" data-fx="${i}">Trouver l'écart</button>`:''}<button class="sm" data-del="st-${i}" title="Retirer ce relevé" aria-label="Retirer ce relevé" style="color:var(--claret,#b3261e);padding:4px 10px">✕</button></div></td></tr>`});
+  if(o){RECD=R0;return ECS}
   $('recList').innerHTML=rows.join('')||'<tr><td colspan="9" class="empty">Aucun relevé avec soldes pour ce compte. Importez un CSV avec la colonne « Solde », un PDF, ou ajoutez-le à la main ci-dessous.</td></tr>';
   const last=S[S.length-1];let book='';
   if(last&&devOf(src)==='USD'){const bv=balances(LED,null,last.au).get(src)||0;book=`<span class="note">Compte en dollars US : les relevés se concilient en US$ (ci-dessus). Au grand livre, le solde est en $ CA : ${fmtN(bv)} $ CA au ${last.au}. La réévaluation au taux de fin d’exercice est proposée dans Écritures › Régularisations de fin d’exercice.</span>`}
