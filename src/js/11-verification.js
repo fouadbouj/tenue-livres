@@ -56,6 +56,11 @@ function checks(){
   if(dep.length)add('haut',`Dépôts non identifiés : ${dep.length} (${fmt(sumA(dep))})`,'Ventes taxables? Prêt? Apport de l’actionnaire? Remboursement de taxes? À savoir avant de déclarer les ventes et la TPS/TVQ perçue.',dep);
   const out_=tr.filter(t=>t.amt<0);
   if(out_.length)add('haut',`Sorties au transitoire : ${out_.length} (${fmt(sumA(out_))})`,C.sage50?'Classez-les avant l’export, ou exportez-les au transitoire et régularisez dans Sage plus tard.':'Classez-les, ou laissez-les au transitoire pour les régulariser plus tard.',out_);
+  /* sens incohérent : une entrée d'argent dans une charge, ou une sortie dans un revenu (souvent un signe mal lu, ou une ligne lue en double) */
+  {const inv=tx.filter(t=>t.st!=='transit'&&t.acct&&((t.amt>0&&/^[5-9]/.test(t.acct))||(t.amt<0&&/^4/.test(t.acct))));
+    if(inv.length)add('moyen',`Sens à vérifier : ${inv.length} (${fmt(sumA(inv))})`,'Une entrée classée dans une charge, ou une sortie classée dans un revenu. Normal pour un remboursement de fournisseur ou un crédit sur une vente; sinon, le signe a été mal lu (⇄ dans la Conciliation) ou la ligne est en double (🗑).',inv)}
+  {const v=new Map();tx.forEach(t=>{const k=t.date+'|'+norm(t.desc)+'|'+Math.abs(t.amt);v.set(k,(v.get(k)||[]).concat([t]))});const jum=[...v.values()].filter(L=>L.some(t=>t.amt>0)&&L.some(t=>t.amt<0)).flat();
+    if(jum.length)add('haut',`Même opération en entrée et en sortie : ${jum.length/2|0}`,'Même date, libellé et montant, une fois dans chaque sens : presque toujours une ligne lue deux fois. Si la Conciliation ne balance pas, retirez la ligne en trop (🗑).',jum)}
   const sug=tx.filter(t=>t.st==='suggere');if(sug.length)add('moyen',`Suggestions de l'IA à confirmer : ${sug.length}`,'Vérifiez le compte proposé, puis « Accepter les suggestions » pour en faire des règles.',sug);
   const gab=tx.filter(t=>/\b(RETRAIT|GAB|DAB|ATM)\b/.test(norm(t.desc))&&t.amt<0);
   if(gab.length)add('moyen',`Retraits en argent comptant : ${gab.length} (${fmt(sumA(gab))})`,'Sans pièce justificative, ça va généralement en retraits ou avances à l’actionnaire. Demandez au client.',gab);
