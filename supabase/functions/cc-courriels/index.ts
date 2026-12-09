@@ -93,6 +93,21 @@ async function savoirCabinet(admin: any): Promise<string> {
 - Prendre rendez-vous en ligne : ${site}/rdv.html
 - Portail client sécurisé (déposer des documents, signer, voir ses avis, payer) : ${site}/portail.html
 - Site du cabinet : https://boujradcpa.com
+- Guides pas à pas (donner le lien qui répond à la question) : https://boujradcpa.com/guides/
+  · Créer son compte de l'ARC (Mon dossier) : https://boujradcpa.com/guides/compte-arc.html
+  · Mon dossier de Revenu Québec (citoyens) : https://boujradcpa.com/guides/mon-dossier-revenu-quebec.html
+  · Nous autoriser comme représentant (ARC et Revenu Québec) : https://boujradcpa.com/guides/autoriser-representant.html
+  · Mon dossier d'entreprise de l'ARC : https://boujradcpa.com/guides/mon-dossier-entreprise-arc.html
+  · Mon dossier pour les entreprises et clicSÉQUR : https://boujradcpa.com/guides/mon-dossier-entreprises-revenu-quebec.html
+  · Payer l'ARC et Revenu Québec : https://boujradcpa.com/guides/payer-arc-revenu-quebec.html
+  · Dépôt direct : https://boujradcpa.com/guides/depot-direct.html
+  · Acomptes provisionnels : https://boujradcpa.com/guides/acomptes-provisionnels.html
+  · Inscription à la TPS et à la TVQ : https://boujradcpa.com/guides/inscription-tps-tvq.html
+  · CNESST (dossier d'employeur, déclaration des salaires) : https://boujradcpa.com/guides/cnesst-employeur.html
+  · Mise à jour annuelle au Registraire des entreprises : https://boujradcpa.com/guides/mise-a-jour-registraire.html
+  · Utiliser le portail client : https://boujradcpa.com/guides/portail-client.html
+  · Allocations pour enfants : https://boujradcpa.com/guides/allocations-enfants.html
+- Documents à fournir pour les impôts : ${site}/documents-impots.html
 Adresse du bureau : 220-672, boulevard des Laurentides, Laval (Québec) H7G 2V9.`);
   // Tarifs du catalogue (⚙ › Facturation)
   try {
