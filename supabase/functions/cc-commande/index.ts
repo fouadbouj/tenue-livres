@@ -115,7 +115,7 @@ async function stripe(chemin: string, corps?: URLSearchParams, methode = "POST")
 const DEF: Record<string, { objet: string; texte: string }> = {
   commande_recue: { objet: "Nous avons bien reçu votre commande {numero}", texte: "Bonjour {prenom},\n\nNous avons bien reçu votre commande {numero} : {service}.\n\n{suite}\n\nVous pouvez suivre votre commande dans votre portail client : {lien}\n\nMerci de votre confiance," },
   commande_prix: { objet: "Votre prix : {service}", texte: "Bonjour {prenom},\n\nNous avons examiné votre demande {numero} ({service}).\n\nPrix proposé : {montant}, taxes incluses.\n\n{message}\n\nPour accepter ce prix et lancer le travail, ouvrez votre portail client : {lien}\nVotre carte sera enregistrée, mais elle ne sera débitée qu’à la livraison du travail. Aucun travail ne commence avant votre accord.\n\nMerci et bonne journée," },
-  commande_livree: { objet: "Votre commande {numero} est terminée", texte: "Bonjour {prenom},\n\nLe travail de votre commande {numero} ({service}) est terminé.\n\nNous avons débité {montant} sur votre carte {carte}. Votre facture {facture} est dans votre portail client : {lien}\n\nMerci de votre confiance," },
+  commande_livree: { objet: "Votre commande {numero} est terminée", texte: "Bonjour {prenom},\n\nLe travail de votre commande {numero} ({service}) est terminé.\n\nNous avons débité {montant} sur votre carte {carte}. Votre facture {facture} est dans votre portail client{livres} : {lien}\n\nMerci de votre confiance," },
 };
 async function modele(cle: string, v: Record<string, string>) {
   const { data } = await admin().from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
@@ -237,7 +237,7 @@ Deno.serve(async (req) => {
         const auj = new Date().toLocaleDateString("fr-CA", { timeZone: "America/Toronto" }), quand = new Date().toISOString();
         await A.from("cc_factures").update({ statut: "payée", paye_le: auj, paye_par: "carte" }).eq("id", f.id);
         await A.from("cc_commandes").update({ statut: "terminée", stripe_pi: pi.id, facture_id: f.id, termine_le: quand, updated_at: quand }).eq("id", c.id);
-        await auClient(c, "commande_livree", { montant: money(+f.total), carte: c.carte || "", facture: f.numero }).catch(() => {});
+        await auClient(c, "commande_livree", { montant: money(+f.total), carte: c.carte || "", facture: f.numero, livres: +body.livres > 0 ? ", avec les documents livrés" : "" }).catch(() => {});
         return json({ ok: true });
       } catch (e: any) {
         await A.from("cc_commandes").update({ statut: "paiement refusé", facture_id: f.id, updated_at: new Date().toISOString() }).eq("id", c.id);
