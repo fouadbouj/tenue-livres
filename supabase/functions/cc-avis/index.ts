@@ -298,7 +298,8 @@ Deno.serve(async (req) => {
       const { to, cli } = await trousseTest(admin);
       if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
       const T = "[TEST] ", ymdT = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
-      const base = { titre: "Déclaration de TPS/TVQ", periode: "1er octobre au 31 décembre 2026", montant: 1234.56, organisme: "Revenu Québec", echeance: ymdT(7), instructions: "" };
+      // période volontairement fictive : les dates limites de l'essai sont calculées à partir d'aujourd'hui pour montrer chaque rappel (7 jours, 1 jour, le jour même, en retard)
+      const base = { titre: "Déclaration de TPS/TVQ (exemple)", periode: "période d'exemple — dates fictives de l'essai", montant: 1234.56, organisme: "Revenu Québec", echeance: ymdT(7), instructions: "" };
       const L: { sujet: string; texte: string }[] = [
         message({ titre: "Procuration Revenu Québec (MR-69)", type: "Procuration Revenu Québec (MR-69)", signature_requise: true }, cli, false),
         message({ titre: "Contrat de services", signature_requise: true, contrat_id: "essai" }, cli, false),
