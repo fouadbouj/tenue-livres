@@ -86,19 +86,21 @@ function voixChoisie(){const L=voixFr(),n=choixVoix();return L.find(v=>v.name===
 function remplirVoix(){const sel=$('iaVoixSel');if(!sel)return;const L=voixFr(),c=voixChoisie(),na=natChoisie();sel.innerHTML=(NATOK&&A?.tts?`<optgroup label="Voix naturelles">${NAT.map(([k,l])=>`<option value="az:${k}"${na===k?' selected':''}>${l} ✦</option>`).join('')}</optgroup><optgroup label="Voix de l’appareil">`:'')+L.map(v=>`<option value="${v.name.replace(/"/g,'&quot;')}"${c&&v.name===c.name?' selected':''}>${v.name.replace(/^Microsoft |^Google /,'').replace(/</g,'&lt;')}${/natural|online|neural/i.test(v.name)?' ★':''}</option>`).join('')||'<option>Voix de l’appareil</option>'}
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=remplirVoix;
 const pourDire=t=>String(t).replace(/[*_#`>|]/g,'').replace(/\p{Extended_Pictographic}/gu,'').replace(/\s+/g,' ').trim();
-async function dire(t){if(!$('iaTts')?.checked)return;t=pourDire(t);if(!t)return;
+let DIT='',DITQ=0;const norm=x=>String(x).toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const echo=x=>{const a=norm(x);if(!a||Date.now()-DITQ>20000)return false;const b=norm(DIT);if(b.includes(a))return true;const w=a.split(' '),n=w.filter(m=>b.split(' ').includes(m)).length;return w.length>=3&&n/w.length>=.8};
+async function dire(t){if(!$('iaTts')?.checked)return;t=pourDire(t);if(!t)return;DIT=t;DITQ=Date.now();
   const na=natChoisie();if(na){PARLE=true;try{REC&&REC.abort()}catch(e){}speechSynthesis?.cancel();try{AUD?.pause()}catch(e){}
-    try{const b=await A.tts(t.slice(0,900),na);const u=URL.createObjectURL(b);AUD=new Audio(u);const fin=()=>{URL.revokeObjectURL(u);PARLE=false;if(VOIX)ecouter()};AUD.onended=fin;AUD.onerror=fin;await AUD.play();return}
+    try{const b=await A.tts(t.slice(0,900),na);const u=URL.createObjectURL(b);AUD=new Audio(u);const fin=()=>{URL.revokeObjectURL(u);DITQ=Date.now();setTimeout(()=>{PARLE=false;if(VOIX)ecouter()},450)};AUD.onended=fin;AUD.onerror=fin;await AUD.play();return}
     catch(e){PARLE=false;if(e?.status===503||/non configurée/.test(e?.message||'')){NATOK=false;remplirVoix()}}}
   if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.slice(0,600));u.lang='fr-CA';u.rate=1.05;
   const v=voixChoisie();if(v){u.voice=v;u.lang=v.lang}
-  PARLE=true;try{REC&&REC.abort()}catch(e){}u.onend=u.onerror=()=>{PARLE=false;if(VOIX)ecouter()};speechSynthesis.cancel();speechSynthesis.speak(u)}
+  PARLE=true;try{REC&&REC.abort()}catch(e){}u.onend=u.onerror=()=>{DITQ=Date.now();setTimeout(()=>{PARLE=false;if(VOIX)ecouter()},450)};speechSynthesis.cancel();speechSynthesis.speak(u)}
 function ecouter(){if(!SR||!VOIX||PARLE||BUSY)return;try{REC.start()}catch(e){}}
 function voix(on){if(on&&!SR){LOG.push({r:'sys',t:'La reconnaissance vocale n’est pas offerte par ce navigateur : utilisez Chrome ou Edge.'});render();return}
   VOIX=on;try{sessionStorage.setItem('ia-voix',on?'1':'')}catch(e){}$('iaPan').classList.toggle('voix',on);$('iaMic').classList.toggle('on',on);$('iaMic').setAttribute('aria-pressed',on);$('iaBtn').classList.toggle('ecoute',on);
   if(on){if(!REC){REC=new SR();REC.lang='fr-CA';REC.continuous=true;REC.interimResults=true;
       REC.onresult=e=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else tmp+=r[0].transcript}
-        if(fin)tampon=(tampon+' '+fin).trim();$('iaHeard').textContent=(tampon+' '+tmp).trim()||'Je vous écoute…';
+        if(fin&&!echo(fin))tampon=(tampon+' '+fin).trim();$('iaHeard').textContent=(tampon+' '+tmp).trim()||'Je vous écoute…';
         clearTimeout(minuterie);if(tampon&&!tmp)minuterie=setTimeout(()=>{const t=tampon;tampon='';$('iaHeard').textContent='…';envoyer(t,1)},1300)};
       REC.onend=()=>{if(VOIX&&!PARLE&&!BUSY)setTimeout(ecouter,250)};REC.onerror=e=>{if(e.error==='not-allowed'){voix(false);LOG.push({r:'sys',t:'Le micro est bloqué : autorisez-le dans le navigateur.'});render()}}}
     ecouter()}else{try{REC&&REC.abort()}catch(e){}speechSynthesis?.cancel();try{AUD?.pause()}catch(e){}clearTimeout(minuterie);tampon=''}}
