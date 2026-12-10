@@ -119,6 +119,7 @@ function dictee(on){const b=$('iaDic');if(on&&!SR){dicEtat('La dictée n’est p
     DREC.onend=()=>{if(DIC){try{DREC.start()}catch(x){dictee(false)}}else finDictee()};
     try{DREC.start()}catch(x){}}
   else{DIC=false;try{DREC&&DREC.stop()}catch(x){finDictee()}}}
+function coupeDictee(){DIC=false;const r=DREC;if(r){r.onresult=null;r.onend=null;r.onerror=null;try{r.abort()}catch(x){}}DREC=null;const b=$('iaDic');if(b){b.classList.remove('on');b.textContent='🎤';b.setAttribute('aria-pressed','false')}dicEtat('','')}
 function finDictee(){const b=$('iaDic');if(!b)return;b.classList.remove('on');b.textContent='🎤';b.setAttribute('aria-pressed','false');DREC=null;
   const t=$('iaIn').value.trim();dicEtat(t?'✓ Voici ce que j’ai compris. Corrigez au besoin, puis cliquez sur « Envoyer ».':'',t?'fin':'');$('iaIn').focus();
   setTimeout(()=>{if($('iaDicEtat')?.className==='fin'&&!DIC)dicEtat('','')},12000)}
@@ -139,8 +140,8 @@ function init(cfg){A={exemples:[],outils:{},actions:{},accueil:'Bonjour! Que pui
     $('iaNew').onclick=()=>{if(BUSY)return;LOG=[];save();render()};
     remplirVoix();$('iaVoixSel').onchange=e=>{try{localStorage.setItem('tlVoix',e.target.value)}catch(x){}const t=$('iaTts');if(t&&!t.checked)t.checked=true;dire('Bonjour, voici ma nouvelle voix.')};
     $('iaMic').onclick=()=>{if(DIC)dictee(false);voix(!VOIX)};$('iaDic').onclick=()=>dictee(!DIC);$('iaIn').addEventListener('input',grandir);$('iaMin').onclick=()=>$('iaPan').classList.toggle('mini');
-    $('iaF').onsubmit=e=>{e.preventDefault();if(DIC){DIC=false;try{DREC&&DREC.stop()}catch(x){}}dicEtat('','');envoyer($('iaIn').value)};
-    $('iaIn').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(DIC){DIC=false;try{DREC&&DREC.stop()}catch(x){}}dicEtat('','');envoyer($('iaIn').value)}};
+    $('iaF').onsubmit=e=>{e.preventDefault();coupeDictee();envoyer($('iaIn').value)};
+    $('iaIn').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();coupeDictee();envoyer($('iaIn').value)}};
     $('iaLog').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
       if(b.dataset.ex){envoyer(b.dataset.ex);return}
       if(b.dataset.no){LOG[+b.dataset.no].s='no';save();render();return}
