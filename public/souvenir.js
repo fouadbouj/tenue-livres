@@ -11,6 +11,8 @@ function prep(){const e=document.getElementById('aE'),p=document.getElementById(
   lb.innerHTML='<input type="checkbox" id="aSouv" style="width:18px;height:18px;min-height:0;margin:0;padding:0"> <span>Se souvenir de mon courriel sur cet appareil</span>';
   apres.after(lb);const c=lb.querySelector('input');c.checked=true;
   if(m&&!e.value){e.value=m;if(document.activeElement===document.body||document.activeElement===e||!document.activeElement)setTimeout(()=>{if(!e.closest('[hidden]'))p.focus()},50)}
+  // courriel retenu : un clic dans le champ le sélectionne, pour qu'une autre personne tape le sien par-dessus
+  e.addEventListener('focus',()=>{const m2=lire();if(m2&&e.value===m2)e.select()});e.addEventListener('mouseup',ev=>{const m2=lire();if(m2&&e.value===m2&&e.selectionStart===e.selectionEnd)ev.preventDefault()});
   if(f)f.addEventListener('submit',()=>{const v=e.value.trim();ecrire(c.checked&&v?v:'')},true);
   c.addEventListener('change',()=>{if(!c.checked)ecrire('')})}
 prep();document.addEventListener('DOMContentLoaded',prep);

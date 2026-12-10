@@ -41,7 +41,7 @@
 
 <main id="app" hidden>
   <h1 id="hi">Bonjour</h1>
-  <nav class="tabs" id="space" style="margin-bottom:6px"><button data-sp="accueil" aria-pressed="true">Accueil</button><button data-sp="perso" aria-pressed="false">Impôts personnels</button><button data-sp="ent" aria-pressed="false">Mes dossiers</button><button data-sp="cmd" aria-pressed="false">Commander un service</button></nav>
+  <nav class="tabs" id="space" style="margin-bottom:6px"><button data-sp="accueil" aria-pressed="true">Accueil</button><button data-sp="perso" aria-pressed="false" aria-label="Impôts personnels"><span class="lg">Impôts personnels</span><span class="ct" aria-hidden="true">Impôts</span></button><button data-sp="ent" aria-pressed="false" aria-label="Mes dossiers"><span class="lg">Mes dossiers</span><span class="ct" aria-hidden="true">Dossiers</span></button><button data-sp="cmd" aria-pressed="false" aria-label="Commander un service"><span class="lg">Commander un service</span><span class="ct" aria-hidden="true">Commander</span></button></nav>
   <div id="accueil" style="margin-top:14px"></div>
   <div id="perso" hidden>
   <p class="sub" style="margin-top:14px">Préparez votre déclaration de revenus fédérale et du Québec en trois étapes : vos renseignements, vos documents, l’envoi.</p>
@@ -57,6 +57,7 @@
   <div id="cmd" hidden style="margin-top:14px"></div>
 </main>
 <footer>Boujrad CPA Inc. · 220-672, boulevard des Laurentides, Laval (Québec) H7G 2V9 · Vos renseignements sont conservés de façon confidentielle et servent uniquement à la préparation de vos déclarations.</footer>
+<script src="dates-fr.js"></script>
 <script src="adresse.js"></script>
 <script src="oeil.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

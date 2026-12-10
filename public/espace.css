@@ -76,3 +76,9 @@ details.bsec>summary{cursor:pointer;list-style:none;display:flex;align-items:cen
 @media (max-width:640px){.rcal{min-height:56px;padding:4px}.rcal small,.rcal .rr{display:none}}
 .cgrp{font-size:15px;text-transform:none;color:var(--muted,#5b6475);margin:26px 0 8px;font-weight:700;letter-spacing:.01em}
 .rr.ro{background:#eef1f6;color:#41506a;border-left:3px solid #7b8aa5}
+
+/* Portail sur téléphone : onglets courts pour que les quatre restent visibles */
+.tabs .ct{display:none}
+@media (max-width:560px){.tabs .lg{display:none}.tabs .ct{display:inline}#space button{padding-left:9px;padding-right:9px}}
+@media (max-width:560px){.kv{grid-template-columns:minmax(0,46%) minmax(0,1fr)}.kv dd{overflow-wrap:anywhere}}
+@media (max-width:560px){.tcartes thead{display:none}.tcartes,.tcartes tbody,.tcartes tr,.tcartes td{display:block;width:auto}.tcartes tr{padding:10px 0;border-bottom:1px solid var(--line)}.tcartes td{border:0;padding:2px 0;text-align:left}.tcartes td.r,.tcartes td:nth-child(4){display:inline-block;margin-right:10px}.tcartes td:last-child{margin-top:6px}}

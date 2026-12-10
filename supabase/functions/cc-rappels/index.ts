@@ -15,7 +15,7 @@ const CORS = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const finMois = (y: number, m: number) => new Date(Date.UTC(y, m, 0)); // m : 1-12
-const longue = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const longue = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(/^1 /, "1er ");
 
 type Client = { id: string; nom: string; contact: string | null; courriel: string | null; frequence: string; fin_exercice: string; depuis: string; documents: string; actif: boolean };
 type Periode = { periode: string; debut: string; fin: string; echeance: string };

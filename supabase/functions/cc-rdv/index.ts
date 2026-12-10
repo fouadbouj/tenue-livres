@@ -101,7 +101,7 @@ function versUTC(jour: string, hhmm: string): Date {
   return new Date(g - (vu - g));
 }
 const jourLocal = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-const longue = (d: Date) => new Intl.DateTimeFormat("fr-CA", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d).replace(" h ", " h ");
+const longue = (d: Date) => new Intl.DateTimeFormat("fr-CA", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d).replace(" h ", " h ").replace(/(\s)1 (?=[a-zéû])/, "$11er ");
 const min = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 const hh = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 

@@ -18,7 +18,7 @@ html = src[:main.start()] + (
   f'<script>window.APP_VERSION={json.dumps(VERSION)}</script>\n'
   '<script src="config.js"></script>\n'
   '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>\n'
-  '<script src="assistant.js"></script>\n<script src="deux-facteurs.js"></script>\n<script src="souvenir.js"></script>\n<script src="cloud.js"></script>\n<script src="guide.js"></script>\n') + src[main.end():]
+  '<script src="assistant.js"></script>\n<script src="deux-facteurs.js"></script>\n<script src="dates-fr.js"></script>\n<script src="souvenir.js"></script>\n<script src="cloud.js"></script>\n<script src="guide.js"></script>\n') + src[main.end():]
 out = pathlib.Path(__file__).parent / 'public'
 (out / 'app.js').write_text(app, encoding='utf-8')
 (out / 'index.html').write_text(html, encoding='utf-8')
