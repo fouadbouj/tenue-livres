@@ -1414,7 +1414,7 @@ ${ob.slice(0,250).map(o=>[o.client_id,nom(o.client_id),o.cle,o.titre,o.date].joi
 Questionnaires de service reçus à traiter : ${SVC.filter(x=>x.statut==='reçue').map(x=>x.titre+' — '+(nom(x.client_id)!=='—'?nom(x.client_id):x.courriel)).join(' ; ')||'aucun'}.
 Services offerts en demande (id : nom) : ${window.MODELES?.liste.map(x=>x.id+' : '+x.nom).join(' ; ')}.`}
 function iaInitC(){if(!window.ASSISTANT||iaInitC.ok)return;iaInitC.ok=1;
-  window.ASSISTANT.init({id:'centre',nom:'Gestion du cabinet',contexte:async()=>(await iaContexteC())+`
+  window.ASSISTANT.init({id:'centre',nom:'Gestion du cabinet',tts:async(t,v)=>{const{data,error}=await sb.functions.invoke('ia-voix',{body:{texte:t,voix:v}});if(error){const e=new Error(error.message);e.status=error.context?.status;throw e}return data},contexte:async()=>(await iaContexteC())+`
 
 Services préétablis (description | prix habituel avant taxes; vide = le prix varie) :
 ${catalogue().map(x=>`${x.d} | ${x.m||''}`).join('\n')}`,

@@ -39,7 +39,7 @@ function render(){const l=$('iaLog');if(!l)return;
 function carte(m,i){const d=A.actions[m.a.type];let prev='',err='';try{const v=d.verifier?d.verifier(m.a):null;if(v)err=v;prev=d.apercu(m.a)}catch(e){err=e.message}
   return `<div class="iact"><h4>${esc(d.titre(m.a))}</h4>${prev}${err?`<div class="err">${esc(err)}</div>`:''}<div class="row2">${m.s==='ok'?`<span class="st g">✓ ${esc(m.res||'Fait')}</span>`:m.s==='no'?'<span class="st r">Annulé</span>':m.s==='err'?`<span class="st r">${esc(m.res)}</span>`:m.s==='run'?'<span class="st">En cours…</span>':err?`<button type="button" data-no="${i}">Ignorer</button>`:`<button type="button" class="ok" data-ok="${i}">Confirmer</button><button type="button" data-no="${i}">Annuler</button>`}</div></div>`}
 
-function prompt(extra){const h=LOG.filter(m=>m.r!=='sys').slice(-24).map(m=>m.r==='me'?'Utilisateur : '+m.t:m.r==='act'?`(Action proposée ${m.a.type} — ${m.s==='ok'?'confirmée et exécutée : '+(m.res||''):m.s==='no'?'refusée':m.s==='err'?'échouée : '+m.res:'en attente'})`:m.r==='tool'?'Résultat de recherche :\n'+m.t:'Assistant : '+m.t).join('\n');
+function prompt(extra){const h=LOG.filter(m=>m.r!=='sys').slice(-24).map(m=>m.r==='me'?(m.v?'Utilisateur (dicté à voix haute, transcription automatique : des mots ou des noms de clients peuvent être mal écrits; interprète selon le contexte et la liste des clients, et demande seulement si c’est vraiment ambigu) : ':'Utilisateur : ')+m.t:m.r==='act'?`(Action proposée ${m.a.type} — ${m.s==='ok'?'confirmée et exécutée : '+(m.res||''):m.s==='no'?'refusée':m.s==='err'?'échouée : '+m.res:'en attente'})`:m.r==='tool'?'Résultat de recherche :\n'+m.t:'Assistant : '+m.t).join('\n');
   return `Tu es l'assistant IA de Boujrad CPA Inc. (cabinet comptable au Québec) dans ${A.nom}. Date du jour : ${new Date().toLocaleDateString('fr-CA')}.
 Tu es un comptable CPA d'expérience qui travaille avec l'équipe : tu parles comme un collègue, en français québécois naturel, chaleureux et direct, en phrases simples et courtes (pas de listes à puces, pas de formules toutes faites comme « Je comprends votre demande » ou « N'hésitez pas »). Tu tutoies si l'utilisateur tutoie. Tu peux répondre aux questions, chercher des données et proposer des actions.
 DICTÉE VOCALE : les messages arrivent souvent dictés à voix haute, avec des erreurs de reconnaissance. Comprends l'intention, pas les mots exacts : « TPS-TVK »/« TPS TV cas » = TPS-TVQ, « dix soixante »/« 10 60 »/« 10,60 » = compte 1060, « AMEX »/« à mex » = American Express, « BNR »/« bénéfice non réparti » = 3500, « acompte »/« à compte » = acompte d'impôt, « Elavon »/« et la von » = Elavon, « PayPal »/« pépal » = PayPal, « régul »/« régularisation », « CTI »/« c'est t'y » = crédit de taxe. Si un mot ne fait aucun sens, devine d'après l'écran et le contexte; ne demande de répéter que si deux lectures mènent à des actions différentes.
@@ -78,10 +78,19 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let REC=null,V
 const CONF=/^(oui|ok|confirme|confirmer|vas-y|vas y|go|c'est bon|parfait|approuve|applique)\b/i,ANNU=/^(non|annule|annuler|laisse faire|oublie)\b/i;
 /* voix : les voix françaises de l'appareil, les plus naturelles d'abord (Microsoft « Natural/Online », Google); le choix est retenu */
 const voixFr=()=>{const sc=v=>(/natural|online|neural/i.test(v.name)?0:/google/i.test(v.name)?1:2)*10+(/fr-CA/i.test(v.lang)?0:1);return(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^fr/i.test(v.lang)).sort((a,b)=>sc(a)-sc(b))};
-function voixChoisie(){const L=voixFr();let n='';try{n=localStorage.getItem('tlVoix')||''}catch(e){}return L.find(v=>v.name===n)||L[0]||null}
-function remplirVoix(){const sel=$('iaVoixSel');if(!sel)return;const L=voixFr(),c=voixChoisie();sel.innerHTML=L.map(v=>`<option value="${v.name.replace(/"/g,'&quot;')}"${c&&v.name===c.name?' selected':''}>${v.name.replace(/^Microsoft |^Google /,'').replace(/</g,'&lt;')}${/natural|online|neural/i.test(v.name)?' ★':''}</option>`).join('')||'<option>Voix de l’appareil</option>'}
+/* voix naturelles du Québec (Azure, par la fonction ia-voix) : proposées en premier; si elles ne sont pas configurées, la voix de l'appareil prend le relais */
+const NAT=[['fr-CA-SylvieNeural','Sylvie (Québec)'],['fr-CA-AntoineNeural','Antoine (Québec)'],['fr-CA-JeanNeural','Jean (Québec)'],['fr-CA-ThierryNeural','Thierry (Québec)']];let NATOK=true,AUD=null;
+const choixVoix=()=>{let n='';try{n=localStorage.getItem('tlVoix')||''}catch(e){}return n};
+const natChoisie=()=>{if(!NATOK||!A?.tts)return null;const n=choixVoix();return n.startsWith('az:')?n.slice(3):n?null:NAT[0][0]};
+function voixChoisie(){const L=voixFr(),n=choixVoix();return L.find(v=>v.name===n)||L[0]||null}
+function remplirVoix(){const sel=$('iaVoixSel');if(!sel)return;const L=voixFr(),c=voixChoisie(),na=natChoisie();sel.innerHTML=(NATOK&&A?.tts?`<optgroup label="Voix naturelles">${NAT.map(([k,l])=>`<option value="az:${k}"${na===k?' selected':''}>${l} ✦</option>`).join('')}</optgroup><optgroup label="Voix de l’appareil">`:'')+L.map(v=>`<option value="${v.name.replace(/"/g,'&quot;')}"${c&&v.name===c.name?' selected':''}>${v.name.replace(/^Microsoft |^Google /,'').replace(/</g,'&lt;')}${/natural|online|neural/i.test(v.name)?' ★':''}</option>`).join('')||'<option>Voix de l’appareil</option>'}
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=remplirVoix;
-function dire(t){if(!$('iaTts')?.checked||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(String(t).slice(0,600));u.lang='fr-CA';u.rate=1.05;
+const pourDire=t=>String(t).replace(/[*_#`>|]/g,'').replace(/\p{Extended_Pictographic}/gu,'').replace(/\s+/g,' ').trim();
+async function dire(t){if(!$('iaTts')?.checked)return;t=pourDire(t);if(!t)return;
+  const na=natChoisie();if(na){PARLE=true;try{REC&&REC.abort()}catch(e){}speechSynthesis?.cancel();try{AUD?.pause()}catch(e){}
+    try{const b=await A.tts(t.slice(0,900),na);const u=URL.createObjectURL(b);AUD=new Audio(u);const fin=()=>{URL.revokeObjectURL(u);PARLE=false;if(VOIX)ecouter()};AUD.onended=fin;AUD.onerror=fin;await AUD.play();return}
+    catch(e){PARLE=false;if(e?.status===503||/non configurée/.test(e?.message||'')){NATOK=false;remplirVoix()}}}
+  if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.slice(0,600));u.lang='fr-CA';u.rate=1.05;
   const v=voixChoisie();if(v){u.voice=v;u.lang=v.lang}
   PARLE=true;try{REC&&REC.abort()}catch(e){}u.onend=u.onerror=()=>{PARLE=false;if(VOIX)ecouter()};speechSynthesis.cancel();speechSynthesis.speak(u)}
 function ecouter(){if(!SR||!VOIX||PARLE||BUSY)return;try{REC.start()}catch(e){}}
@@ -90,13 +99,13 @@ function voix(on){if(on&&!SR){LOG.push({r:'sys',t:'La reconnaissance vocale n’
   if(on){if(!REC){REC=new SR();REC.lang='fr-CA';REC.continuous=true;REC.interimResults=true;
       REC.onresult=e=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else tmp+=r[0].transcript}
         if(fin)tampon=(tampon+' '+fin).trim();$('iaHeard').textContent=(tampon+' '+tmp).trim()||'Je vous écoute…';
-        clearTimeout(minuterie);if(tampon&&!tmp)minuterie=setTimeout(()=>{const t=tampon;tampon='';$('iaHeard').textContent='…';envoyer(t)},1300)};
+        clearTimeout(minuterie);if(tampon&&!tmp)minuterie=setTimeout(()=>{const t=tampon;tampon='';$('iaHeard').textContent='…';envoyer(t,1)},1300)};
       REC.onend=()=>{if(VOIX&&!PARLE&&!BUSY)setTimeout(ecouter,250)};REC.onerror=e=>{if(e.error==='not-allowed'){voix(false);LOG.push({r:'sys',t:'Le micro est bloqué : autorisez-le dans le navigateur.'});render()}}}
-    ecouter()}else{try{REC&&REC.abort()}catch(e){}speechSynthesis?.cancel();clearTimeout(minuterie);tampon=''}}
+    ecouter()}else{try{REC&&REC.abort()}catch(e){}speechSynthesis?.cancel();try{AUD?.pause()}catch(e){}clearTimeout(minuterie);tampon=''}}
 function confirmerTout(oui){const P=LOG.map((m,i)=>[m,i]).filter(([m])=>m.r==='act'&&!m.s);if(!P.length)return false;
   (async()=>{for(const[m]of P){if(!oui){m.s='no';continue}m.s='run';render();try{m.res=await A.actions[m.a.type].executer(m.a)||'Fait';m.s='ok';try{A.apres&&A.apres()}catch(e){}}catch(err){m.res='Impossible : '+(err.message||err);m.s='err'}}save();render();
     const r=P.map(([m])=>m.s==='ok'?m.res:m.s==='no'?'Annulé':m.res).join('. ');if(VOIX)dire(r)})();return true}
-function envoyer(t){t=String(t||'').trim();if(!t||BUSY)return;LOG.push({r:'me',t});$('iaIn').value='';
+function envoyer(t,vocal){t=String(t||'').trim();if(!t||BUSY)return;LOG.push({r:'me',t,...(vocal?{v:1}:{})});$('iaIn').value='';
   if(t.length<40&&(CONF.test(t)||ANNU.test(t))&&confirmerTout(CONF.test(t))){save();render();return}
   tour()}
 

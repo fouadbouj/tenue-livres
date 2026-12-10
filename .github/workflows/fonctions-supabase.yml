@@ -47,3 +47,6 @@ jobs:
       # cc-commande : commandes de services en ligne (carte enregistrée, débitée à la livraison); vérifie elle-même l'appelant
       - name: Commandes de services en ligne
         run: npx --yes supabase@latest functions deploy cc-commande --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # ia-voix : voix naturelle de l'assistant (Azure Speech); vérifie elle-même l'appelant
+      - name: Voix naturelle de l'assistant
+        run: npx --yes supabase@latest functions deploy ia-voix --project-ref "$PROJET" --no-verify-jwt --use-api --yes
