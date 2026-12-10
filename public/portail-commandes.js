@@ -21,7 +21,8 @@ if(QS.get('commande'))store.set('cmd-ouvrir',QS.get('commande')+(QS.get('carte')
 if(QS.get('commander')||QS.get('commande')){history.replaceState(null,'',location.pathname);
   if($('aS')){$('aT').textContent='Commander un service';$('aS').textContent='Pour commander et déposer vos documents en toute sécurité, connectez-vous ou créez votre compte avec votre adresse courriel.'}}
 
-const prixDe=s=>{const m=+String(s.m??'').replace(',','.')||0,f=+String(s.f??'').replace(',','.')||0;return m>0?{m,f}:null};
+const prixDe=s=>{const m=+String(s.m??'').replace(',','.')||0,f=+String(s.f??'').replace(',','.')||0;return m>0&&!s.u?{m,f}:null};
+const tauxDe=s=>{const m=+String(s.m??'').replace(',','.')||0;return m>0&&s.u?`${money(m)} ${{h:'l’heure',mois:'par mois',unite:'l’unité'}[s.u]||''}, total sur évaluation`:''};
 const montants=(prix,frais)=>{const st=r2(prix||0),fr=r2(frais||0),tps=r2(st*0.05),tvq=r2(st*0.09975);return{st,fr,tps,tvq,total:r2(st+tps+tvq+fr)}};
 const ST={brouillon:['g','À terminer'],'à évaluer':['g','Demande envoyée : prix à venir'],'prix proposé':['g','Prix reçu : à accepter'],reçue:['ok','Commande reçue'],'en cours':['ok','En cours'],terminée:['ok','Terminée'],'paiement refusé':['r','Paiement à faire'],annulée:['','Annulée']};
 
@@ -42,7 +43,7 @@ function liste(){CUR=null;const z=$('cmd'),act=MES.filter(c=>!['annulée'].inclu
   <div class="card"><h2 style="margin-top:0">Commander un service</h2>
     <p class="sub" style="margin-top:0">Le prix est connu d’avance. Votre carte est enregistrée à la commande, mais elle n’est débitée qu’à la livraison du travail. Pour un service « sur évaluation », décrivez votre demande : nous vous enverrons un prix à accepter avant de commencer.</p>
     ${CAT.length?gs.map(g=>`<h3>${esc(g)}</h3>${CAT.filter(s=>(s.g||'Autres services')===g).map(s=>{const p=prixDe(s);return `<div style="border-top:1px solid var(--line);padding:12px 0"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div style="flex:1;min-width:220px"><strong>${esc(s.d)}</strong><br>
-      <span>${p?`${money(p.m)} plus taxes${p.f?` <small class="sub">+ ${money(p.f)} ${esc(String(s.fd||'de frais gouvernementaux').toLowerCase())}</small>`:''}`:'<span class="sub">Prix sur évaluation</span>'}</span>${s.dl&&!/évaluation/i.test(s.dl)?` <small class="sub">· délai habituel : ${esc(s.dl)}</small>`:''}
+      <span>${p?`${money(p.m)} plus taxes${p.f?` <small class="sub">+ ${money(p.f)} ${esc(String(s.fd||'de frais gouvernementaux').toLowerCase())}</small>`:''}`:`<span class="sub">${tauxDe(s)||'Prix sur évaluation'}</span>`}</span>${s.dl&&!/évaluation/i.test(s.dl)?` <small class="sub">· délai habituel : ${esc(s.dl)}</small>`:''}
       ${s.inc?`<p class="sub" style="margin:6px 0 0;font-size:14px">${esc(s.inc)}</p>`:''}${s.docs?`<details style="margin-top:6px;font-size:14px"><summary>Documents à fournir</summary><ul style="margin:6px 0 0">${s.docs.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}</div>
       <button class="${p?'pri':'sm'}" data-cmdnew="${esc(s.d)}">${p?'Commander':'Demander un prix'}</button></div></div>`}).join('')}`).join(''):'<p class="sub">Aucun service n’est offert en ligne pour le moment. Écrivez-nous dans vos messages : nous vous répondrons rapidement.</p>'}
   </div>`}

@@ -33,10 +33,10 @@ function dessine(){const gs=[...new Set(L.map(s=>s.g||'Autres services'))];
   $('f').innerHTML=gs.length>1?[['tous','Tous'],...gs.map(g=>[g,g])].map(([k,l])=>`<button aria-pressed="${G===k}" data-g="${esc(k)}">${esc(l)}</button>`).join(''):'';
   const V=L.filter(s=>G==='tous'||(s.g||'Autres services')===G);
   $('liste').innerHTML=V.length?V.map(s=>{const m=num(s.m),f=num(s.f);return `<article class="svc"><h2>${esc(s.d)}</h2>
-    <div class="px">${m>0?`${money(m)}<small>plus taxes${f?` · + ${money(f)} de frais gouvernementaux`:''}</small>`:'Sur évaluation<small>prix envoyé avant le travail</small>'}</div>
+    <div class="px">${m>0&&!s.u?`${money(m)}<small>plus taxes${f?` · + ${money(f)} de frais gouvernementaux`:''}</small>`:m>0&&s.u?`${money(m)}<small>${{h:'l’heure',mois:'par mois',unite:'l’unité'}[s.u]||''} plus taxes · total sur évaluation</small>`:'Sur évaluation<small>prix envoyé avant le travail</small>'}</div>
     ${s.inc?`<p>${esc(s.inc)}</p>`:''}${s.dl&&!/évaluation/i.test(s.dl)?`<p><strong>Délai habituel :</strong> ${esc(s.dl)}, à partir de la réception de tous les documents.</p>`:''}
     ${s.docs?`<details><summary>Documents à fournir</summary><ul>${s.docs.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
-    <a class="btn pri go" href="portail.html?commander=${encodeURIComponent(s.d)}">${m>0?'Commander':'Demander un prix'}</a></article>`}).join(''):'<p class="sub">Aucun service n’est offert en ligne pour le moment. Écrivez-nous à <a href="mailto:admin@boujradcpa.com">admin@boujradcpa.com</a>.</p>'}
+    <a class="btn pri go" href="portail.html?commander=${encodeURIComponent(s.d)}">${m>0&&!s.u?'Commander':'Demander un prix'}</a></article>`}).join(''):'<p class="sub">Aucun service n’est offert en ligne pour le moment. Écrivez-nous à <a href="mailto:admin@boujradcpa.com">admin@boujradcpa.com</a>.</p>'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){G=b.dataset.g;dessine()}});
 (async()=>{try{const c=window.CONFIG,sb=window.supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY,{auth:{persistSession:false}});
   const{data,error}=await sb.rpc('pc_catalogue_en_ligne');if(error)throw error;L=data||[];dessine()}

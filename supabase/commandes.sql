@@ -57,7 +57,7 @@ create policy cc_cmd_client  on public.cc_commandes for select using (user_id = 
 create or replace function public.pc_catalogue_en_ligne() returns jsonb
   language sql stable security definer set search_path = public as
 $$ select coalesce(jsonb_agg(jsonb_build_object('d', s->>'d', 'g', s->>'g', 'm', s->'m', 'f', s->'f', 'fd', s->>'fd',
-          'inc', s->>'inc', 'docs', s->>'docs', 'dl', s->>'dl')), '[]'::jsonb)
+          'u', s->>'u', 'inc', s->>'inc', 'docs', s->>'docs', 'dl', s->>'dl')), '[]'::jsonb)
      from public.cc_parametres p, jsonb_array_elements(coalesce(p.valeur->'services','[]'::jsonb)) s
     where p.cle = 'facturation' and (s->>'en') = 'true' $$;
 grant execute on function public.pc_catalogue_en_ligne() to anon, authenticated;
@@ -73,6 +73,7 @@ $$ declare s jsonb; v uuid; m numeric; f numeric; u record; begin
   select id into v from public.cc_commandes where user_id = auth.uid() and service = p_service and statut = 'brouillon' order by created_at desc limit 1;
   if v is not null then return v; end if;
   m := nullif(regexp_replace(coalesce(s->>'m',''), '[^0-9.]', '', 'g'), '')::numeric;
+  if coalesce(s->>'u','') <> '' then m := null; end if;   -- prix à l'heure, par mois ou par unité : sur évaluation (le taux est affiché au client)
   f := nullif(regexp_replace(coalesce(s->>'f',''), '[^0-9.]', '', 'g'), '')::numeric;
   select email, raw_user_meta_data->>'nom' as nom into u from auth.users where id = auth.uid();
   insert into public.cc_commandes (user_id, client_id, service, groupe, mode, prix, frais, frais_desc, contact)
