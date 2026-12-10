@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Services en ligne · Boujrad CPA Inc.</title><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="description" content="Commandez en ligne vos services comptables et fiscaux à prix fixe : inscription TPS/TVQ, Registraire des entreprises, relevé d’emploi, déclarations d’années passées. Carte débitée seulement à la livraison.">
+<link rel="stylesheet" href="espace.css">
+<style>.wrap{max-width:900px;margin:0 auto;padding:28px 18px}h1{margin:0 0 6px}
+.etapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0 6px;padding:0;list-style:none;counter-reset:e}
+.etapes li{counter-increment:e;background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14.5px}.etapes li::before{content:counter(e);display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--night,#0b1626);color:#fff;font-weight:700;margin-right:8px;font-size:13px}
+.filtres{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}.filtres button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer;min-height:40px}
+.filtres button[aria-pressed="true"]{background:var(--night,#0b1626);color:#fff;border-color:var(--night,#0b1626)}
+.svc{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0;background:#fff;display:grid;grid-template-columns:1fr auto;gap:6px 18px;align-items:start}
+.svc h2{font-size:18px;margin:0}.svc .px{font-weight:700;font-size:17px;white-space:nowrap;text-align:right}.svc .px small{display:block;font-weight:400;color:var(--mute,#5b6b82);font-size:13px}
+.svc p{margin:0;grid-column:1/-1;font-size:14.5px;color:#33415a}.svc details{grid-column:1/-1;font-size:14px}.svc .go{grid-column:1/-1;justify-self:start;margin-top:6px;text-decoration:none}
+.note{background:#f6f2e7;border-radius:12px;padding:12px 16px;margin-top:16px;font-size:14.5px}@media (max-width:560px){.svc{grid-template-columns:1fr}.svc .px{text-align:left}}</style></head>
+<body>
+<header class="top"><div class="in"><a class="brand" href="https://boujradcpa.com"><img class="wm" src="bcpa-blanc.svg" alt="bCPA."> <span>Services en ligne</span></a></div></header>
+<main class="wrap"><div class="card">
+<h1>Commandez un service en ligne</h1>
+<p class="sub" style="margin:0">Le prix est affiché d’avance. Vous déposez vos documents dans votre portail client sécurisé, et votre carte n’est débitée qu’une fois le travail livré.</p>
+<ol class="etapes"><li>Choisissez un service et connectez-vous à votre portail (ou créez votre compte).</li><li>Décrivez votre demande et déposez vos documents.</li><li>Acceptez le prix et enregistrez votre carte : rien n’est débité.</li><li>Nous faisons le travail. La carte est débitée à la livraison, avec votre facture.</li></ol>
+<div class="filtres" id="f" role="group" aria-label="Catégories"></div>
+<div id="liste"><p class="sub">Chargement des services…</p></div>
+<div class="note"><strong>Un service n’est pas dans la liste?</strong> Les services marqués « sur évaluation » commencent par votre description : nous vous envoyons un prix, que vous acceptez avant tout travail. Pour tout le reste, <a href="rdv.html">prenez rendez-vous</a> ou écrivez-nous à <a href="mailto:admin@boujradcpa.com">admin@boujradcpa.com</a>.</div>
+<p class="sub" style="font-size:13px;margin:14px 0 0">Prix en dollars canadiens, avant TPS et TVQ. Les frais gouvernementaux (par exemple les droits du Registraire des entreprises) sont indiqués à part et ne sont pas taxables. Paiement par carte de crédit avec Stripe : nous ne voyons jamais le numéro de votre carte.</p>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(()=>{const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=v=>new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD'}).format(+v||0),num=v=>+String(v??'').replace(',','.')||0;
+let L=[],G='tous';
+function dessine(){const gs=[...new Set(L.map(s=>s.g||'Autres services'))];
+  $('f').innerHTML=gs.length>1?[['tous','Tous'],...gs.map(g=>[g,g])].map(([k,l])=>`<button aria-pressed="${G===k}" data-g="${esc(k)}">${esc(l)}</button>`).join(''):'';
+  const V=L.filter(s=>G==='tous'||(s.g||'Autres services')===G);
+  $('liste').innerHTML=V.length?V.map(s=>{const m=num(s.m),f=num(s.f);return `<article class="svc"><h2>${esc(s.d)}</h2>
+    <div class="px">${m>0?`${money(m)}<small>plus taxes${f?` · + ${money(f)} de frais gouvernementaux`:''}</small>`:'Sur évaluation<small>prix envoyé avant le travail</small>'}</div>
+    ${s.inc?`<p>${esc(s.inc)}</p>`:''}${s.dl&&!/évaluation/i.test(s.dl)?`<p><strong>Délai habituel :</strong> ${esc(s.dl)}, à partir de la réception de tous les documents.</p>`:''}
+    ${s.docs?`<details><summary>Documents à fournir</summary><ul>${s.docs.split('\n').filter(x=>x.trim()).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:''}
+    <a class="btn pri go" href="portail.html?commander=${encodeURIComponent(s.d)}">${m>0?'Commander':'Demander un prix'}</a></article>`}).join(''):'<p class="sub">Aucun service n’est offert en ligne pour le moment. Écrivez-nous à <a href="mailto:admin@boujradcpa.com">admin@boujradcpa.com</a>.</p>'}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){G=b.dataset.g;dessine()}});
+(async()=>{try{const c=window.CONFIG,sb=window.supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY,{auth:{persistSession:false}});
+  const{data,error}=await sb.rpc('pc_catalogue_en_ligne');if(error)throw error;L=data||[];dessine()}
+  catch(e){$('liste').innerHTML='<p class="sub">La liste des services n’a pas pu se charger. Réessayez dans un instant, ou écrivez-nous à <a href="mailto:admin@boujradcpa.com">admin@boujradcpa.com</a>.</p>'}})();
+})();
+</script>
+</body></html>

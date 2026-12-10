@@ -14,7 +14,7 @@ const jetonAttente=store.get('svc-jeton');
 if(jetonAttente&&$('aS')){$('aT').textContent='Votre questionnaire';$('aS').textContent='Pour remplir votre questionnaire et déposer vos documents en toute sécurité, connectez-vous ou créez votre compte avec votre adresse courriel.'}
 
 const box=()=>{let b=$('svc');if(!b){b=document.createElement('div');b.id='svc';$('hi').after(b)}return b};
-const autres=v=>{['space','accueil','perso','ent'].forEach(id=>{const e=$(id);if(!e)return;if(v){e.style.display=''}else e.style.display='none'})};
+const autres=v=>{['space','accueil','perso','ent','cmd'].forEach(id=>{const e=$(id);if(!e)return;if(v){e.style.display=''}else e.style.display='none'})};
 
 document.addEventListener('portail-pret',async()=>{({sb,U,esc}=window.PORTAIL);let ouvrir=null;
   const j=store.get('svc-jeton');if(j){store.set('svc-jeton',null);const{data,error}=await sb.rpc('pc_service_ouvrir',{p_jeton:j});

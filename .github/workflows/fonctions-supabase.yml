@@ -44,3 +44,6 @@ jobs:
       # tl-2fa : double authentification par courriel et coffre-fort clicSÉQUR; vérifie elle-même le membre connecté
       - name: Double authentification et coffre-fort
         run: npx --yes supabase@latest functions deploy tl-2fa --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # cc-commande : commandes de services en ligne (carte enregistrée, débitée à la livraison); vérifie elle-même l'appelant
+      - name: Commandes de services en ligne
+        run: npx --yes supabase@latest functions deploy cc-commande --project-ref "$PROJET" --no-verify-jwt --use-api --yes
