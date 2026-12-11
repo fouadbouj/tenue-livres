@@ -4,6 +4,7 @@
 // - { action: "accuse", type: impots|depot|questionnaire|documents, ref } (client connecté) : accusé de réception au client (modèle « accuse_reception »).
 // - { action: "paiement", publication_id } (client connecté au portail) : avise le cabinet (NOTIF_CABINET) qu'un client a payé.
 // - { action: "signature", publication_id } (client) : avise le cabinet qu'un contrat de services a été signé.
+// - { action: "invitation", email } (administrateur) : courriel d'invitation à un nouveau membre de l'équipe (tl_invitations).
 // - { action: "rappels" } avec l'en-tête x-cron-secret : rappel 5 jours avant la date limite aux clients qui n'ont pas confirmé leur paiement.
 // Secrets : MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, COURRIEL_EXPEDITEUR (ou RESEND_API_KEY), CRON_SECRET ; facultatifs : NOTIF_CABINET, COURRIEL_EXPEDITEUR, COURRIEL_REPONSE, SITE_URL.
 // Le courriel au client ne contient ni le montant ni le code de paiement : le client les obtient dans son portail.
@@ -253,6 +254,31 @@ Deno.serve(async (req) => {
     });
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "non connecté" }, 401);
+    // Invitation d'un membre de l'équipe (administrateur seulement) : courriel avec le lien de création du compte
+    if (body.action === "invitation") {
+      if (!(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      const to = String(body.email || "").trim().toLowerCase();
+      const { data: inv } = await admin.from("tl_invitations").select("email,role").eq("email", to).maybeSingle();
+      if (!inv) return json({ error: "aucune invitation pour ce courriel" }, 404);
+      const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
+      const qui = String(user.user_metadata?.nom || user.user_metadata?.full_name || user.email || "Boujrad CPA");
+      const role = inv.role === "admin" ? "administrateur" : "employé";
+      await courriel([to], "Invitation : votre accès à la plateforme Boujrad CPA",
+`Bonjour,
+
+${qui} vous invite à rejoindre l'équipe de Boujrad CPA sur la plateforme du cabinet, avec le rôle ${role}.
+
+Pour activer votre accès :
+• Allez à ${site}
+• Cliquez sur « Première connexion : créer mon mot de passe »
+• Entrez cette adresse courriel : ${to}
+• Suivez le lien que vous recevrez pour choisir votre mot de passe
+
+Votre rôle s'applique automatiquement dès votre première connexion. Ensuite, la gestion du cabinet est à ${site}/centre.html.
+
+Boujrad CPA Inc.`);
+      return json({ ok: true });
+    }
     // Accusé de réception au client : il a déposé des documents (impôts, TPS/TVQ, divers, questionnaire). Un seul courriel par dépôt, jamais deux en 2 heures.
     if (body.action === "accuse") {
       const to = String(user.email || "").toLowerCase(); if (!to) return json({ ok: true });
