@@ -253,7 +253,14 @@ Deno.serve(async (req) => {
         const { data: c30 } = await A.from("cc_rendezvous").select("conseiller").eq("statut", "confirmé").gte("debut", new Date().toISOString());
         const n = (k: string) => (c30 || []).filter((x: any) => String(x.conseiller || "").toLowerCase() === k).length; conseiller = L.sort((x, y) => n(x) - n(y))[0]; }
       const { data: cli } = await A.from("cc_clients").select("id").ilike("courriel", courriel).limit(1);
-      const { data: r, error } = await A.from("cc_rendezvous").insert({ debut: debut.toISOString(), fin: fin.toISOString(), nom, courriel, telephone: tel || null, motif: String(b.motif || "").slice(0, 160) || null, mode, message: String(b.message || "").slice(0, 2000) || null, client_id: cli?.[0]?.id || null, statut: "confirmé", conseiller }).select().single();
+      const ligne: Record<string, unknown> = { debut: debut.toISOString(), fin: fin.toISOString(), nom, courriel, telephone: tel || null, motif: String(b.motif || "").slice(0, 160) || null, mode, message: String(b.message || "").slice(0, 2000) || null, client_id: cli?.[0]?.id || null, statut: "confirmé", conseiller };
+      let { data: r, error } = await A.from("cc_rendezvous").insert(ligne).select().single();
+      // Base pas tout à fait à jour (gestion_suivi.sql pas exécuté) : on réessaie sans la colonne manquante plutôt que de refuser le client
+      if (error && /conseiller|schema cache|column/i.test(error.message)) { const { conseiller: _c, ...sans } = ligne; ({ data: r, error } = await A.from("cc_rendezvous").insert(sans).select().single()); }
+      if (error && !/unique|duplicate/i.test(error.message)) {
+        const notifE = Deno.env.get("NOTIF_CABINET");
+        if (notifE) await envoyerCourriel({ to: [notifE], subject: `⚠️ Rendez-vous en ligne refusé : ${nom}`, text: `${nom} (${courriel}${tel ? ", " + tel : ""}) a voulu prendre rendez-vous le ${j} à ${h}, mais l'enregistrement a échoué.\n\nErreur technique : ${error.message}\n\nRappelez cette personne. Si l'erreur parle d'une colonne ou d'une table, exécutez supabase/gestion_suivi.sql dans Supabase › SQL Editor.` }).catch(() => {});
+      }
       if (error) return /unique|duplicate/i.test(error.message) ? json({ error: "Cette plage vient d'être prise. Choisissez-en une autre." }, 409)
         : json({ error: "La réservation n'a pas pu être enregistrée. Écrivez-nous ou réessayez plus tard.", detail: error.message }, 500);
       let teams = "";
