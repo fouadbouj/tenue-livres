@@ -211,12 +211,12 @@ const automatique = (m: Courriel) => {
 };
 const gouvernement = (a: string) => /(revenuquebec\.ca|cra-arc\.gc\.ca|canada\.ca|cnesst\.gouv\.qc\.ca|registreentreprises\.gouv\.qc\.ca|gouv\.qc\.ca)$/i.test(a);
 
-async function analyser(admin: ReturnType<typeof createClient>, opt: { depuis?: string } = {}) {
+async function analyser(admin: ReturnType<typeof createClient>, opt: { depuis?: string; source?: string } = {}) {
   // Rattrapage (« depuis » une date) : courriels déjà dans la boîte de réception, sans brouillon de réponse (ils sont vieux)
   const rattrapage = !!opt.depuis && !isNaN(Date.parse(opt.depuis));
   const { data: p } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels_ia").maybeSingle();
   const R = (p?.valeur || {}) as { actif?: boolean; boites?: { adresse: string; nom?: string }[] };
-  if (!R.actif || !R.boites?.length) return { ok: true, message: "désactivé", traites: 0 };
+  if (!R.actif || !R.boites?.length) { await etat(admin, { le: new Date().toISOString(), source: opt.source || "manuel", bilan: [], desactive: true }); return { ok: true, message: "désactivé", traites: 0 }; }
   const [{ data: cl }, { data: acc }] = await Promise.all([
     admin.from("cc_clients").select("id,nom,contact,courriel,actif"),
     admin.from("cc_acces").select("client_id,courriel"),
@@ -299,7 +299,15 @@ async function analyser(admin: ReturnType<typeof createClient>, opt: { depuis?: 
       console.error("boîte", boite, e);
     }
   }
+  await etat(admin, { le: new Date().toISOString(), source: opt.source || "manuel", bilan, reste });
   return { ok: true, bilan, reste };
+}
+// Mémorise le résultat de la dernière analyse (affiché dans ⚙ › Courriels → tâches) : une panne ne passe plus inaperçue
+async function etat(admin: ReturnType<typeof createClient>, v: Record<string, unknown>) {
+  const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels_ia_etat").maybeSingle();
+  const prec = (data?.valeur || {}) as Record<string, unknown>;
+  const n = { ...prec, ...v, ...(v.source === "auto" ? { auto_le: v.le } : {}) };
+  await admin.from("cc_parametres").upsert({ cle: "courriels_ia_etat", valeur: n, updated_at: new Date().toISOString() });
 }
 
 async function archiver(admin: ReturnType<typeof createClient>, tacheId: string) {
@@ -317,6 +325,34 @@ async function archiver(admin: ReturnType<typeof createClient>, tacheId: string)
   return { ok: true };
 }
 
+// Diagnostic (⚙ › Courriels → tâches) : vérifie chaque maillon sans rien écrire dans les boîtes
+async function diagnostic(admin: ReturnType<typeof createClient>) {
+  const L: { etape: string; ok: boolean; detail: string }[] = [];
+  const { data: p } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels_ia").maybeSingle();
+  const R = (p?.valeur || {}) as { actif?: boolean; boites?: { adresse: string }[] };
+  L.push({ etape: "Activé dans la Gestion", ok: !!R.actif, detail: R.actif ? "oui" : "non : cochez « Activé » et enregistrez" });
+  L.push({ etape: "Boîtes à analyser", ok: !!R.boites?.length, detail: R.boites?.length ? R.boites.map((b) => b.adresse).join(", ") : "aucune boîte inscrite" });
+  L.push({ etape: "Secret CRON_SECRET (analyse automatique)", ok: !!Deno.env.get("CRON_SECRET"), detail: Deno.env.get("CRON_SECRET") ? "présent" : "manquant" });
+  const k = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!k) L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: false, detail: "manquante dans les secrets des fonctions" });
+  else {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: Deno.env.get("MODELE_COURRIELS") || "claude-sonnet-5-5", max_tokens: 5, messages: [{ role: "user", content: "ok" }] }) });
+      const j = await r.json().catch(() => ({}));
+      L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: r.ok, detail: r.ok ? "répond" : `refusée : ${j?.error?.message || r.status}` });
+    } catch (e) { L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: false, detail: String((e as Error).message || e) }); }
+  }
+  try { await jeton(); L.push({ etape: "Connexion à Microsoft 365", ok: true, detail: "acceptée" }); }
+  catch (e) { L.push({ etape: "Connexion à Microsoft 365", ok: false, detail: String((e as Error).message || e) }); return { ok: true, etapes: L }; }
+  for (const b of R.boites || []) {
+    try {
+      const r = await graph(`/users/${encodeURIComponent(b.adresse)}/mailFolders/inbox/messages?$top=1&$select=id,receivedDateTime`);
+      L.push({ etape: `Lecture de ${b.adresse}`, ok: true, detail: r?.value?.length ? `dernier courriel reçu le ${new Date(r.value[0].receivedDateTime).toLocaleString("fr-CA", { timeZone: "America/Toronto" })}` : "boîte de réception vide" });
+    } catch (e) { L.push({ etape: `Lecture de ${b.adresse}`, ok: false, detail: String((e as Error).message || e) }); }
+  }
+  return { ok: true, etapes: L };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -324,6 +360,7 @@ Deno.serve(async (req) => {
     const corps = await req.json().catch(() => ({}));
     const cron = Deno.env.get("CRON_SECRET");
     let autorise = !!cron && req.headers.get("x-cron-secret") === cron;
+    const viaCron = autorise;
     if (!autorise) {
       const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
       const { data: { user } } = await sb.auth.getUser();
@@ -347,7 +384,8 @@ Deno.serve(async (req) => {
       if (!corps.tache_id) return json({ error: "tâche manquante" }, 400);
       return json(await archiver(admin, corps.tache_id));
     }
-    return json(await analyser(admin, { depuis: corps.depuis }));
+    if (corps.action === "diagnostic") return json(await diagnostic(admin));
+    return json(await analyser(admin, { depuis: corps.depuis, source: viaCron ? "auto" : "manuel" }));
   } catch (e) {
     console.error(e);
     return json({ error: String((e as Error).message || e) }, 500);
