@@ -1,3 +1,6 @@
 # Le logiciel est déjà construit dans public/ (python3 build.py src/index.html).
 [build]
   publish = "public"
+  # Chaque mise en ligne coûte des crédits Netlify : on ne publie que si le site lui-même a changé.
+  # (Un changement seulement dans supabase/ — fonctions, SQL — est déployé par GitHub Actions, pas par Netlify.)
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify.toml"
