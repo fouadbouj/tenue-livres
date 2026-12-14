@@ -163,7 +163,7 @@ Votre contrat de services professionnels avec Boujrad CPA Inc. est prêt.
 
 Pour le lire et le signer électroniquement, connectez-vous à votre portail client :
 ${site}/portail.html
-(onglet « Mes dossiers », section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)
+(section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)
 
 Si vous avez des questions avant de signer, écrivez-nous dans la section « Messages » du portail.
 
@@ -187,7 +187,7 @@ ${paie
 
 Connectez-vous à votre portail client pour obtenir le montant et le code de paiement :
 ${site}/portail.html
-(onglet « Mes dossiers », section « À payer et documents du cabinet »)
+(section « À payer et documents du cabinet »)
 
 Une fois le paiement fait, cliquez sur « J'ai fait le paiement » dans le portail pour nous en informer.${p.instructions ? `
 
