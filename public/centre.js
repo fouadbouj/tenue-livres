@@ -834,17 +834,20 @@ document.addEventListener('input',e=>{if(['pRb','pNe'].includes(e.target.id)&&ED
 async function comptesAcces(c){try{const{data,error}=await sb.rpc('cc_acces_comptes',{p_client:c.id});if(error)return;
   (data||[]).forEach(x=>{const el=$('accU-'+x.acces_id);if(!el)return;const a=ACC.find(y=>y.id===x.acces_id),diff=a?.courriel&&x.email&&a.courriel.toLowerCase()!==x.email.toLowerCase();
     el.innerHTML=`Compte : <b>${esc(x.email||'?')}</b>${x.nom?` (${esc(x.nom)})`:''}${x.derniere_connexion?` · dernière connexion ${dl(x.derniere_connexion)}`:''}${diff?' <span class="pill r" title="Le code a été utilisé par un autre compte que l’adresse invitée">⚠ autre adresse que l’invitation</span>':''}`})}catch(_){}}
-async function lireDeclaration(c){const f=[...($('pF')?.files||[])].find(x=>/\.pdf$/i.test(x.name)||x.type==='application/pdf');const org=$('pOr')?.value;
-  if(!f||!['Revenu Québec','ARC'].includes(org))return;if(f.size>9e6){$('pAide').textContent='Déclaration trop lourde pour la lecture automatique : entrez le montant et le code vous-même.';return}
-  const aide=$('pAide'),avant=aide.textContent;aide.textContent='🤖 Lecture de la déclaration en cours (montant, code de paiement, date limite)…';
-  try{const data=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(f)});
-    const d=await fn(cfg.FONCTION_IA||'ai',{tier:'default',documents:[{media_type:'application/pdf',data}],prompt:`Ce PDF est une déclaration ou un bordereau produit pour un client (${org}). Trouve-y seulement ce qui est écrit, sans rien inventer :
+async function extraireDecl(data,org){
+  const d=await fn(cfg.FONCTION_IA||'ai',{tier:'default',documents:[{media_type:'application/pdf',data}],prompt:`Ce PDF est une déclaration ou un bordereau produit pour un client (${org}). Trouve-y seulement ce qui est écrit, sans rien inventer :
 - montant : le montant total à payer (nombre, point décimal, sans $), ou null s'il n'y a rien à payer ou si tu ne le trouves pas;
 - code : le code de paiement de Revenu Québec (20 caractères, lettres et chiffres, sans espaces) ou, pour l'ARC, le numéro de compte de 15 caractères (ex. 123456789RP0001); null si absent;
 - echeance : la date limite de paiement (AAAA-MM-JJ) ou null;
 - periode : la période visée, en mots (ex. « novembre 2026 ») ou null.
 Réponds uniquement par un objet JSON : {"montant":…,"code":…,"echeance":…,"periode":…}`});
-    const t=String(d?.text||''),i=t.indexOf('{'),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));const fait=[];
+    const t=String(d?.text||''),i=t.indexOf('{'),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));
+  return o}
+async function lireDeclaration(c){const f=[...($('pF')?.files||[])].find(x=>/\.pdf$/i.test(x.name)||x.type==='application/pdf');const org=$('pOr')?.value;
+  if(!f||!['Revenu Québec','ARC'].includes(org))return;if(f.size>9e6){$('pAide').textContent='Déclaration trop lourde pour la lecture automatique : entrez le montant et le code vous-même.';return}
+  const aide=$('pAide'),avant=aide.textContent;aide.textContent='🤖 Lecture de la déclaration en cours (montant, code de paiement, date limite)…';
+  try{const data=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(f)});
+    const o=await extraireDecl(data,org);const fait=[];
     const mo=o.montant!=null?Number(String(o.montant).replace(/[^\d.,-]/g,'').replace(',','.')):NaN;
     if(!$('pMo').value.trim()&&isFinite(mo)&&mo>0){$('pMo').value=mo.toFixed(2).replace('.',',');fait.push('montant '+mo.toLocaleString('fr-CA',{style:'currency',currency:'CAD'}))}
     const co=String(o.code||'').replace(/\s|-/g,'').toUpperCase();
@@ -905,10 +908,20 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
       <label class="f"><b>Titre</b><input id="pmT" value="${esc(p.titre||'')}"></label>
       ${paie?`<div class="grid"><label class="f"><b>Montant à payer ($)</b><input id="pmMo" inputmode="decimal" value="${p.montant!=null?String(p.montant).replace('.',','):''}"></label><label class="f"><b>Date limite</b><input id="pmEc" type="date" value="${p.echeance||''}"></label>
       <label class="f"><b>${p.organisme==='ARC'?'Numéro de compte ARC':'Code de paiement'}</b><input id="pmCo" value="${esc(p.code_paiement||'')}"></label></div>
+      ${(p.fichiers||[]).some(f=>/\.pdf$/i.test(f.nom||f.path))&&['Revenu Québec','ARC'].includes(p.organisme)?`<div class="row" style="gap:8px;align-items:center;margin:6px 0"><button class="sm" id="pmIA" type="button">🤖 Lire la déclaration jointe</button><span class="sub" id="pmIAm" style="font-size:13px">Remplit le montant, le code et la date limite à partir du PDF publié.</span></div>`:''}
       <label class="f"><b>Comment payer</b><textarea id="pmIn" style="min-height:140px">${esc(p.instructions||'')}</textarea></label>`:''}
       <label class="opt" style="margin-top:8px"><input type="checkbox" id="pmAv" ${p.avise_le?'checked':''}> <span>Envoyer un nouvel avis au client après l’enregistrement (« Mise à jour : … »)</span></label>
       <div class="row" style="margin-top:12px;gap:8px"><button class="pri" id="pmGo">Enregistrer</button><button id="pmX">Annuler</button><span class="msg" id="pmM"></span></div>`;
     d.showModal();$('pmX').onclick=()=>d.close();
+    if($('pmIA'))$('pmIA').onclick=async()=>{const f=(p.fichiers||[]).find(x=>/\.pdf$/i.test(x.nom||x.path)),m=$('pmIAm');$('pmIA').disabled=true;m.textContent='Lecture de la déclaration en cours…';
+      try{const{data:bl,error}=await sb.storage.from('documents').download(f.path);if(error)throw error;
+        const data=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(bl)});
+        const o=await extraireDecl(data,p.organisme),fait=[];const mo=o.montant!=null?Number(String(o.montant).replace(/[^\d.,-]/g,'').replace(',','.')):NaN;
+        if(isFinite(mo)&&mo>0){$('pmMo').value=mo.toFixed(2).replace('.',',');fait.push('montant '+mo.toLocaleString('fr-CA',{style:'currency',currency:'CAD'}))}
+        const co=String(o.code||'').replace(/\s|-/g,'').toUpperCase();if(co&&(p.organisme==='Revenu Québec'?/^[A-Z0-9]{20}$/.test(co):/^\d{9}R[A-Z]\d{4}$/.test(co))){$('pmCo').value=co;fait.push('code '+co)}
+        if(/^\d{4}-\d\d-\d\d$/.test(String(o.echeance||''))){$('pmEc').value=o.echeance;fait.push('date limite '+o.echeance)}
+        m.textContent=fait.length?'Lu : '+fait.join(' · ')+'. Vérifiez, puis Enregistrer.':'Rien de sûr trouvé dans la déclaration : entrez-les vous-même.'}
+      catch(err){m.textContent='Lecture impossible : '+(err.message||err)}finally{$('pmIA').disabled=false}};
     $('pmGo').onclick=async()=>{const t=$('pmT').value.trim();if(!t){$('pmM').textContent='Titre requis.';return}
       const maj={titre:t};if(paie){const mv=$('pmMo').value.trim();const mo=mv?parseFloat(mv.replace(/\s/g,'').replace(',','.')):null;if(mv&&isNaN(mo)){$('pmM').textContent='Montant invalide.';return}
         Object.assign(maj,{montant:mo,echeance:$('pmEc').value||null,code_paiement:$('pmCo').value.trim()||null,instructions:$('pmIn').value.trim()||null});
