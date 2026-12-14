@@ -30,6 +30,7 @@
       const acc=await vrai.from('cc_acces').select('user_id,courriel,joint_le').eq('client_id',CID).not('user_id','is',null).order('joint_le',{ascending:true});
       const a0=(acc.data||[])[0];
       FAUX={id:a0?.user_id||'00000000-0000-0000-0000-000000000000',email:a0?.courriel||CLIENT.courriel||'',user_metadata:{nom:CLIENT.contact||''},apercu:true};
+      try{const k=await vrai.rpc('cc_acces_comptes',{p_client:CID});const x=(k.data||[]).find(y=>y.user_id===FAUX.id);if(x?.email)FAUX.email=x.email}catch(_){} /* adresse réelle du compte relié */
     })());
     const filtre=(t,b)=>!FAUX?b:PAR_CLIENT.includes(t)?b.eq('client_id',CID):PAR_COMPTE.includes(t)?b.eq('user_id',FAUX.id):t==='cc_clients'?b.eq('id',CID):b;
     const depuis=t=>{const q=vrai.from(t);return{select:(...x)=>filtre(t,q.select(...x)),insert:bloque,update:bloque,upsert:bloque,delete:bloque}};
