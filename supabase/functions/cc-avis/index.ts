@@ -163,7 +163,7 @@ Votre contrat de services professionnels avec Boujrad CPA Inc. est prêt.
 
 Pour le lire et le signer électroniquement, connectez-vous à votre portail client :
 ${site}/portail.html
-(onglet « Entreprise », section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)
+(onglet « Mes dossiers », section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)
 
 Si vous avez des questions avant de signer, écrivez-nous dans la section « Messages » du portail.
 
@@ -171,7 +171,8 @@ Merci de votre confiance!
 
 Boujrad CPA Inc.`,
   };
-  const paie = p.montant > 0 && p.organisme !== "Aucun paiement";
+  // Paiement au gouvernement : avec un montant, ou sans montant quand il figure seulement sur la déclaration jointe
+  const paie = !!p.organisme && p.organisme !== "Aucun paiement" && !p.signature_requise && (p.montant > 0 || p.montant == null);
   const quoi = p.titre + (p.periode ? ` (${p.periode})` : "");
   const sujet = paie
     ? (jours !== null && jours < 0 ? `En retard : ${p.titre} — paiement dû le ${longue(p.echeance)}`
@@ -186,7 +187,7 @@ ${paie
 
 Connectez-vous à votre portail client pour obtenir le montant et le code de paiement :
 ${site}/portail.html
-(onglet « Entreprise », section « À payer et documents du cabinet »)
+(onglet « Mes dossiers », section « À payer et documents du cabinet »)
 
 Une fois le paiement fait, cliquez sur « J'ai fait le paiement » dans le portail pour nous en informer.${p.instructions ? `
 
@@ -224,10 +225,10 @@ Deno.serve(async (req) => {
       const ymdT = (d: Date) => d.toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
       const auj = ymdT(new Date()), dec = (n: number) => ymdT(new Date(Date.now() + n * 864e5));
       const { data: L } = await admin.from("cc_publications").select("*, cc_clients(*)")
-        .gt("montant", 0).is("paye_le", null).neq("organisme", "Aucun paiement")
+        .or("montant.gt.0,montant.is.null").is("paye_le", null).not("organisme", "is", null).neq("organisme", "Aucun paiement")
         .gte("echeance", dec(-7)).lte("echeance", dec(14));
       let n = 0;
-      for (const p of L || []) {
+      for (const p of (L || []).filter((x) => !x.signature_requise)) {
         const jours = Math.round((new Date(p.echeance + "T12:00:00Z").getTime() - new Date(auj + "T12:00:00Z").getTime()) / 864e5);
         if (!JOURS.has(jours)) continue;
         // Le client a dit qu'il ne pourra pas payer à temps : le cabinet s'en occupe, seul le rappel du jour même part
