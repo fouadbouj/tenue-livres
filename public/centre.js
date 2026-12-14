@@ -775,20 +775,40 @@ function perList(c){const L=periodes(c).reverse().slice(0,8);DEM.filter(d=>d.cli
 const perLbl=p=>`${dLong(p.debut)} au ${dLong(p.fin)}`;
 function perOpts(c){return perList(c).map((p,i)=>`<option value="${p.fin}"${i===0?' selected':''}>${perLbl(p)}</option>`).join('')+'<option value="">Aucune période</option>'}
 function perOf(c,fin){const p=perList(c).find(x=>x.fin===fin);return p?{fin:p.fin,lbl:perLbl(p),echeance:p.echeance,debut:p.debut}:null}
-function instr(org,type){
+/* Numéro de compte ARC (15 caractères) tiré du numéro d'entreprise au dossier : RP pour les DAS, RT pour la TPS, RC pour l'impôt des sociétés */
+function compteARC(c,type){const ne=String(c?.no_entreprise||'').replace(/\D/g,'').slice(0,9);if(ne.length!==9)return'';return ne+(/DAS/.test(type)?'RP0001':/TPS/.test(type)?'RT0001':'RC0001')}
+const compteLisible=x=>x?x.slice(0,9)+' '+x.slice(9,11)+' '+x.slice(11):'';
+function instr(org,type,compte){
   if(org==='Revenu Québec')return `Comment payer à Revenu Québec, par le site ou l’application de votre institution financière :
 1. Connectez-vous au compte bancaire de l’entreprise.
 2. Ajoutez la facture (le fournisseur) « Revenu Québec – Code de paiement ». Selon votre banque, elle se trouve dans la liste des fournisseurs ou dans la section « Remises gouvernementales ».
 3. Sélectionnez cette facture et inscrivez le code de paiement de 20 caractères comme numéro de compte.
 4. Inscrivez le montant exact et confirmez le paiement.${type==='Déclaration TPS/TVQ'?'\nLa TPS et la TVQ se paient ensemble, en un seul paiement à Revenu Québec.':''}
 Le code de paiement ne sert qu’une fois. Payez quelques jours ouvrables avant la date limite pour éviter les intérêts et les pénalités.`;
-  if(org==='ARC'){const f=/DAS/.test(type)?'« Retenues sur la paye fédérales – Régulier ou trimestriel – EMPTX (PD7A) » (ou la variante « Seuil 1 » ou « Seuil 2 » si c’est votre cas)':/Acomptes/.test(type)?'« Fédéral – Paiements de l’impôt des sociétés – TXINS »':/TPS/.test(type)?'« Fédéral – Déclaration de la TPS/TVH – TPS-P »':'« Fédéral – Solde de l’impôt sur le revenu des sociétés dû – TXBAL »';
-    return `Comment payer à l’Agence du revenu du Canada (ARC), par le site ou l’application de votre institution financière :
-1. Connectez-vous au compte bancaire de l’entreprise.
-2. Ajoutez le fournisseur ${f}. Le nom peut varier légèrement d’une banque à l’autre.
-3. Comme numéro de compte, inscrivez le numéro indiqué dans le portail (numéro d’entreprise de 15 caractères).
-4. Inscrivez le montant exact et confirmez le paiement.
-Payez quelques jours ouvrables avant la date limite : le paiement est réputé fait le jour ouvrable où la banque le traite.`}
+  if(org==='ARC'){const das=/DAS/.test(type),f=das?'« Retenues sur la paye fédérales – Régulier ou trimestriel – EMPTX (PD7A) » (ou « Seuil 1 » / « Seuil 2 » si c’est votre cas)':/Acomptes/.test(type)?'« Fédéral – Paiements de l’impôt des sociétés – TXINS »':/TPS/.test(type)?'« Fédéral – Déclaration de la TPS/TVH – GST34 »':'« Fédéral – Solde de l’impôt sur le revenu des sociétés dû – TXBAL »';
+    const no=compte?`${compteLisible(compte)} (sans espaces : ${compte})`:'votre numéro d’entreprise de 15 caractères, indiqué dans le portail';
+    return `Comment payer à l’Agence du revenu du Canada (ARC) dans les services bancaires en ligne de l’entreprise.
+Numéro de compte à inscrire : ${no}
+
+DESJARDINS (AccèsD Affaires)
+1. Menu Payer › Remises gouvernementales – Desjardins.
+2. Choisissez le formulaire ${das?'« Versement de retenues à la source courantes (PD7A) »':'fédéral correspondant au paiement'} (gouvernement du Canada), puis Saisir.
+3. Inscrivez le numéro de compte, la période et le montant, puis validez.
+4. Choisissez la date du paiement et le compte à débiter, puis validez.
+
+BANQUE NATIONALE (services bancaires en ligne pour entreprises)
+1. Menu de gauche › Transferts de fonds › Remises gouvernementales.
+2. Choisissez le formulaire ${das?'« Retenues à la source fédérales »':'fédéral correspondant au paiement'}.
+3. Remplissez les champs, choisissez la date et le compte, puis confirmez.
+(La première fois, la banque doit avoir votre numéro d’entreprise fédéral : demandez-le-lui par la section Nous joindre.)
+
+RBC, TD, BMO, SCOTIA, CIBC ET LES AUTRES
+1. Paiement de factures › Ajouter un fournisseur (ou « bénéficiaire »).
+2. Cherchez ${f}.${das?' Chez TD, le nom est « Fédéral – Retenues sur la paie périodiques ou trimestrielles ».':''} Le nom peut varier légèrement d’une banque à l’autre.
+3. Comme numéro de compte, inscrivez le numéro ci-dessus.
+4. Inscrivez le montant exact et confirmez.
+${das?'\nSi votre banque demande aussi la rémunération brute ou le nombre d’employés de la période, écrivez-nous : nous vous les donnerons.\n':''}
+Payez quelques jours ouvrables avant la date limite : le paiement peut prendre quelques jours à paraître à l’ARC.`}
   return ''}
 function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
   if(force==='type'){$('pOr').value=/fédéral/.test(ty)?'ARC':/États|Lettre|Avis de cotisation|Autre/.test(ty)?'Aucun paiement':'Revenu Québec'}
@@ -796,9 +816,11 @@ function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
   $('pMo').disabled=$('pCo').disabled=org==='Aucun paiement';
   const short=/TPS/.test(ty)?'Déclaration de TPS/TVQ':ty;if(!$('pT').dataset.touched)$('pT').value=per?`${short} — ${per.lbl}`:short;
   if(ty==='Déclaration TPS/TVQ'&&per&&!$('pEc').dataset.touched)$('pEc').value=per.echeance;
-  if(!$('pIn').dataset.touched)$('pIn').value=instr(org,ty)}
-document.addEventListener('input',e=>{if(['pT','pEc','pIn'].includes(e.target.id))e.target.dataset.touched='1'});
-document.addEventListener('change',e=>{if(!EDIT?.id)return;if(e.target.id==='pTy')syncPub(EDIT,'type');else if(['pPs','pOr'].includes(e.target.id))syncPub(EDIT)});
+  if(org==='ARC'&&!$('pCo').dataset.touched){const k=compteARC(c,ty);if(k)$('pCo').value=k}
+  if(org!=='ARC'&&!$('pCo').dataset.touched&&/^\d{9}R[PTC]\d{4}$/.test($('pCo').value))$('pCo').value='';
+  if(!$('pIn').dataset.touched)$('pIn').value=instr(org,ty,org==='ARC'?($('pCo').value||'').replace(/\s/g,'').toUpperCase():'')}
+document.addEventListener('input',e=>{if(['pT','pEc','pIn','pCo'].includes(e.target.id))e.target.dataset.touched='1'});
+document.addEventListener('change',e=>{if(!EDIT?.id)return;if(e.target.id==='pTy')syncPub(EDIT,'type');else if(['pPs','pOr','pCo'].includes(e.target.id))syncPub(EDIT)});
 
 /* ---------- suivi des paiements ---------- */
 const money=v=>v==null?'—':Number(v).toLocaleString('fr-CA',{style:'currency',currency:'CAD'});
