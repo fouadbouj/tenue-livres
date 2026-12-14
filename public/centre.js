@@ -816,7 +816,7 @@ ${das&&!(x.rb&&x.ne)?'\nSi votre banque demande la rémunération brute ou le no
 Payez quelques jours ouvrables avant la date limite : le paiement peut prendre quelques jours à paraître à l’ARC.`}
   return ''}
 function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
-  if(force==='type'){$('pOr').value=/fédéral/.test(ty)?'ARC':/États|Lettre|Avis de cotisation|Autre/.test(ty)?'Aucun paiement':'Revenu Québec'}
+  if(force==='type'){$('pOr').value=/fédéral/.test(ty)?'ARC':/États|Lettre|Avis de cotisation|Autre|Procuration|Document à signer/.test(ty)?'Aucun paiement':'Revenu Québec'}
   const org=$('pOr').value;$('pCoL').textContent=org==='ARC'?'Numéro de compte ARC (15 caractères)':org==='Revenu Québec'?'Code de paiement (20 caractères)':'Code ou référence';
   $('pMo').disabled=$('pCo').disabled=org==='Aucun paiement';
   const short=/TPS/.test(ty)?'Déclaration de TPS/TVQ':ty;if(!$('pT').dataset.touched)$('pT').value=per?`${short} — ${per.lbl}`:short;
