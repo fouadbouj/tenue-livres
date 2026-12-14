@@ -1,5 +1,5 @@
 // Fonction serveur « cc-avis » : avis par courriel liés aux documents publiés dans le portail client (espace Entreprise).
-// - { action: "publication", publication_id } (membre du cabinet) : avise le client qu'un document ou un paiement l'attend.
+// - { action: "publication", publication_id, maj? } (membre du cabinet; maj = avis corrigé) : avise le client qu'un document ou un paiement l'attend.
 // - { action: "service", service_id } (client connecté) : avise le cabinet qu'un questionnaire de service est rempli.
 // - { action: "accuse", type: impots|depot|questionnaire|documents, ref } (client connecté) : accusé de réception au client (modèle « accuse_reception »).
 // - { action: "paiement", publication_id } (client connecté au portail) : avise le cabinet (NOTIF_CABINET) qu'un client a payé.
@@ -351,7 +351,10 @@ Boujrad CPA Inc.`);
       const to = await destinataires(admin, p.cc_clients);
       if (!to.length) return json({ error: "aucun courriel pour ce client (ajoutez-en un dans sa fiche ou dans Accès au portail)" }, 400);
       const m = message(p, p.cc_clients, false);
-      await courriel(to, m.sujet, m.texte);
+      // Correction d'une publication déjà annoncée : l'avis le dit clairement et remplace le précédent
+      const sujet = body.maj ? `Mise à jour : ${m.sujet}` : m.sujet;
+      const texte = body.maj ? m.texte.replace(/^(Bonjour[^\n]*\n\n)/, "$1Cet avis remplace notre message précédent : nous avons corrigé une information (par exemple la date limite ou le montant). Fiez-vous à celui-ci.\n\n") : m.texte;
+      await courriel(to, sujet, texte);
       await admin.from("cc_publications").update({ avise_le: new Date().toISOString() }).eq("id", p.id);
       return json({ ok: true, envoye_a: to });
     }
