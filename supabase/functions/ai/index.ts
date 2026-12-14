@@ -26,11 +26,16 @@ Deno.serve(async (req) => {
     const { data: membre } = await sb.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle();
     if (!membre) return json({ error: "non autorisé" }, 403);
 
-    const { prompt, images = [], tier = "default", web = false } = await req.json();
+    const { prompt, images = [], tier = "default", web = false, documents = [] } = await req.json();
     if (!prompt || typeof prompt !== "string") return json({ error: "demande vide" }, 400);
     const content: unknown[] = images.slice(0, 5).map((i: { media_type: string; data: string }) => ({
       type: "image", source: { type: "base64", media_type: i.media_type, data: i.data },
     }));
+    // PDF joints (ex. une déclaration produite dont on veut extraire le montant et le code de paiement)
+    for (const d of (documents as { media_type: string; data: string }[]).slice(0, 3)) {
+      if (d?.media_type === "application/pdf" && typeof d.data === "string" && d.data.length < 14e6)
+        content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: d.data } });
+    }
     content.push({ type: "text", text: prompt.slice(0, 200000) });
 
     const r = await fetch("https://api.anthropic.com/v1/messages", {

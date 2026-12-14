@@ -828,6 +828,27 @@ function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
   const rb=$('pRb').value.trim(),ne=$('pNe').value.trim();
   if(!$('pIn').dataset.touched)$('pIn').value=instr(org,ty,org==='ARC'?($('pCo').value||'').replace(/\s/g,'').toUpperCase():'',{rb,ne,per:per?.lbl||''})}
 document.addEventListener('input',e=>{if(['pRb','pNe'].includes(e.target.id)&&EDIT?.id)syncPub(EDIT)});
+/* Déclaration jointe (PDF) : l'IA lit le montant à payer, le code de paiement et la date limite, et remplit les champs vides.
+   Rien n'est publié tant que vous n'avez pas vérifié et cliqué « Publier ». */
+async function lireDeclaration(c){const f=[...($('pF')?.files||[])].find(x=>/\.pdf$/i.test(x.name)||x.type==='application/pdf');const org=$('pOr')?.value;
+  if(!f||!['Revenu Québec','ARC'].includes(org))return;if(f.size>9e6){$('pAide').textContent='Déclaration trop lourde pour la lecture automatique : entrez le montant et le code vous-même.';return}
+  const aide=$('pAide'),avant=aide.textContent;aide.textContent='🤖 Lecture de la déclaration en cours (montant, code de paiement, date limite)…';
+  try{const data=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(f)});
+    const d=await fn(cfg.FONCTION_IA||'ai',{tier:'default',documents:[{media_type:'application/pdf',data}],prompt:`Ce PDF est une déclaration ou un bordereau produit pour un client (${org}). Trouve-y seulement ce qui est écrit, sans rien inventer :
+- montant : le montant total à payer (nombre, point décimal, sans $), ou null s'il n'y a rien à payer ou si tu ne le trouves pas;
+- code : le code de paiement de Revenu Québec (20 caractères, lettres et chiffres, sans espaces) ou, pour l'ARC, le numéro de compte de 15 caractères (ex. 123456789RP0001); null si absent;
+- echeance : la date limite de paiement (AAAA-MM-JJ) ou null;
+- periode : la période visée, en mots (ex. « novembre 2026 ») ou null.
+Réponds uniquement par un objet JSON : {"montant":…,"code":…,"echeance":…,"periode":…}`});
+    const t=String(d?.text||''),i=t.indexOf('{'),j=t.lastIndexOf('}');const o=JSON.parse(t.slice(i,j+1));const fait=[];
+    const mo=o.montant!=null?Number(String(o.montant).replace(/[^\d.,-]/g,'').replace(',','.')):NaN;
+    if(!$('pMo').value.trim()&&isFinite(mo)&&mo>0){$('pMo').value=mo.toFixed(2).replace('.',',');fait.push('montant '+mo.toLocaleString('fr-CA',{style:'currency',currency:'CAD'}))}
+    const co=String(o.code||'').replace(/\s|-/g,'').toUpperCase();
+    if(co&&(!$('pCo').value.trim()||!$('pCo').dataset.touched)&&(org==='Revenu Québec'?/^[A-Z0-9]{20}$/.test(co):/^\d{9}R[A-Z]\d{4}$/.test(co))){$('pCo').value=co;$('pCo').dataset.touched='1';fait.push((org==='ARC'?'numéro de compte ':'code de paiement ')+co)}
+    if(!$('pEc').value&&/^\d{4}-\d\d-\d\d$/.test(String(o.echeance||''))){$('pEc').value=o.echeance;fait.push('date limite '+o.echeance)}
+    syncPub(c);aide.textContent=fait.length?`🤖 Lu dans la déclaration : ${fait.join(' · ')}. Vérifiez avant de publier.`:'🤖 Je n’ai rien trouvé de sûr dans la déclaration : entrez le montant et le code vous-même.'}
+  catch(err){aide.textContent=avant+' (Lecture automatique impossible : '+(err.message||err)+')'}}
+document.addEventListener('change',e=>{if(e.target.id==='pF'&&EDIT?.id)lireDeclaration(EDIT)});
 document.addEventListener('input',e=>{if(['pT','pEc','pIn','pCo'].includes(e.target.id))e.target.dataset.touched='1'});
 document.addEventListener('change',e=>{if(!EDIT?.id)return;if(e.target.id==='pTy')syncPub(EDIT,'type');else if(['pPs','pOr','pCo'].includes(e.target.id))syncPub(EDIT)});
 
