@@ -6,7 +6,11 @@ const dl=x=>x?new Date((x.length===10?x+'T12:00':x)).toLocaleDateString('fr-CA',
 const money=v=>v==null?'':new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD'}).format(v);
 const safe=n=>n.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_').slice(-120);
 const iso=d=>d.toISOString().slice(0,10),finMois=(y,m)=>new Date(Date.UTC(y,m,0));
-const QS=new URLSearchParams(location.search),invite=QS.get('invite')||'';let depot=QS.get('depot')||'';
+/* Code d'invitation : gardé sur l'appareil jusqu'à ce qu'il soit utilisé, pour survivre à la création du compte
+   (le lien de confirmation du courriel ramène au portail sans le code) */
+const QS=new URLSearchParams(location.search),INVK='bcpa-invite',invG=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+if(QS.get('invite')){try{localStorage.setItem(INVK,QS.get('invite'))}catch(e){}}
+const invite=QS.get('invite')||invG(INVK)||'';let depot=QS.get('depot')||'';
 
 document.addEventListener('click',e=>{if(e.target.closest('#aCodeGo')){space('ent');setTimeout(()=>{const i=document.getElementById('iCode');if(i){i.scrollIntoView({block:'center'});i.focus()}},400)}});
 document.addEventListener('portail-pret',()=>{({sb,U,esc}=window.PORTAIL);space(invite||depot?'ent':window.PORTAIL_CMD_ATTENTE?.()?'cmd':'accueil')});
@@ -56,7 +60,7 @@ let LIE=false;
 async function mesIds(){if(!LIE){LIE=true;try{await limite(sb.rpc('pc_lier_par_courriel'),8000)}catch(e){}}const r=await limite(sb.rpc('pc_mes_entreprises'));if(r.error)throw r.error;return (r.data||[]).map(x=>typeof x==='string'?x:x.pc_mes_entreprises||Object.values(x)[0])}
 async function mesEnts(){const ids=await mesIds();if(!ids.length)return{data:[],error:null};return limite(sb.from('cc_clients').select('*').in('id',ids).order('nom'))}
 async function loadEnts0(){
-  if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');await limite(join(invite,true))}
+  if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');const err=await limite(join(invite,false)).catch(e=>e?.message||'erreur');if(!err||/utilis|déjà|already|invalide|introuvable/i.test(String(err))){try{localStorage.removeItem(INVK)}catch(e){}}}
   const{data,error}=await mesEnts();ENTS=data||[];
   if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Vos dossiers sont indisponibles pour le moment.</p></div>`;return}
   if(depot&&ENTS.length){const{data:d}=await limite(sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle());if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
