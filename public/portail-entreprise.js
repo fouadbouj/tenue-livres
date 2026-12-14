@@ -67,7 +67,10 @@ async function loadEnts0(){
   if(error){$('ent').innerHTML=`<div class="card"><p class="msg err">Vos dossiers sont indisponibles pour le moment.</p></div>`;return}
   if(depot&&ENTS.length){const{data:d}=await limite(sb.from('cc_demandes').select('id,client_id').eq('id',depot).maybeSingle());if(d){CUR=d.client_id;SUB='dep';DEP=d.id;depot=''}}
   if(!CUR||!ENTS.some(x=>x.id===CUR))CUR=ENTS[0]?.id||null;render()}
-async function join(code,quiet){const{data,error}=await sb.rpc('pc_rejoindre',{p_code:code});if(error){if(!quiet)return error.message;return}return null}
+/* Un compte du cabinet ne doit jamais se relier au dossier d'un client (ex. en ouvrant le lien d'invitation pour l'essayer) */
+async function estCabinet(){try{const r=await sb.from('tl_membres').select('user_id').eq('user_id',U.id).maybeSingle();return !!r.data}catch(_){return false}}
+async function join(code,quiet){if(!window.PORTAIL_APERCU&&await estCabinet()){const m='Vous êtes connecté avec un compte du cabinet : ce code d’invitation est réservé au client. Il n’a pas été utilisé. Pour voir le portail du client, utilisez « 👁 Voir son portail » dans sa fiche.';if(!quiet)return m;alert(m);try{localStorage.removeItem(INVK)}catch(_){}return m}
+const{data,error}=await sb.rpc('pc_rejoindre',{p_code:code});if(error){if(!quiet)return error.message;return}return null}
 
 function render(){const ent=ENTS.find(x=>x.id===CUR);
   if(!ent){$('ent').innerHTML=`<div class="card"><h2>Espace entreprise</h2><p>Déposez les documents de votre entreprise (taxes, tenue de livres), retrouvez les déclarations préparées par le cabinet avec le montant et le code de paiement, et suivez vos échéances.</p>
