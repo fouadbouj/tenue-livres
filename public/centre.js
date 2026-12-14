@@ -24,6 +24,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c
 const DLF=new Intl.DateTimeFormat('fr-CA',{day:'numeric',month:'short',year:'numeric'}),DLC=new Map(),MLF=new Intl.DateTimeFormat('fr-CA',{month:'long',year:'numeric',timeZone:'UTC'});
 const SITE=cfg.APP_URL||location.origin,dl=x=>{if(!x)return'—';let r=DLC.get(x);if(r===undefined){const d=new Date(x.length===10?x+'T12:00':x);r=isNaN(d)?'Invalid Date':DLF.format(d);if(DLC.size>20000)DLC.clear();DLC.set(x,r)}return r};
 let CMD=[],CMDERR='',CMDV=null,CMDF='atraiter',PCM=[],SVC=[],ACC=[],PUB=[],MSG=[],CLI=[],DEM=[],PCS=[],TAB=location.hash==='#paiements'?'pay':location.hash==='#services'?'dt':location.hash==='#commandes'?'cmd':location.hash==='#echeancier'?'board':'acc',PAYF='',NEWPAY=new Set(),EDIT=null,FILT='atraiter',PCY=null;
+window.ccClients=()=>CLI; /* pour cherche.js : reconnaître les menus de clients */
 const notify=(m,err)=>{let t=document.getElementById('ntf');if(!t){t=document.createElement('div');t.id='ntf';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=(err?'':'✓ ')+m;t.className=(err?'err ':'')+'on';clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),4200)};
 window.CCsb=sb;window.CCnotify=(m,e)=>notify(m,e);
 window.tlGuideFn=n=>sb.functions.invoke('guide',{body:{nom:n}});
