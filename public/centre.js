@@ -757,7 +757,10 @@ function portalPanel(c){{const sv=PUB.filter(p=>p.client_id===c.id&&p.signe_le&&
       <label class="f"><b>Période</b><select id="pPs">${perOpts(c)}</select></label>
       <label class="f"><b class="req">Titre</b><input id="pT"></label><label class="f"><b>Payable à</b><select id="pOr">${['Revenu Québec','ARC','Aucun paiement'].map(o=>`<option>${o}</option>`).join('')}</select></label>
       <label class="f"><b>Montant à payer ($)</b><input id="pMo" inputmode="decimal"></label><label class="f"><b>Date limite</b><input id="pEc" type="date"></label>
-      <label class="f"><b id="pCoL">Code de paiement (20 caractères)</b><input id="pCo" autocomplete="off"></label></div>
+      <label class="f"><b id="pCoL">Code de paiement (20 caractères)</b><input id="pCo" autocomplete="off"></label>
+      <label class="f" id="pRbL" hidden><b>Rémunération brute de la période ($)</b><input id="pRb" inputmode="decimal" placeholder="ex. 12 500,00"></label>
+      <label class="f" id="pNeL" hidden><b>Nombre d’employés (dernière paie de la période)</b><input id="pNe" inputmode="numeric" placeholder="ex. 4"></label></div>
+    <p class="sub" id="pAide" style="font-size:13px;margin:6px 0 0"></p>
     <label class="f" style="margin-top:10px"><b>Comment payer (envoyé au client, modifiable)</b><textarea id="pIn" style="min-height:150px"></textarea></label>
     <label class="f" style="margin-top:10px"><b>Fichier(s)</b><input type="file" id="pF" multiple></label>
     <label class="opt" style="margin-top:10px"><input type="checkbox" id="pSig"> <span><strong>Demander la signature du client</strong> : il lit le document et le signe électroniquement dans son portail; le PDF signé vous revient ici et vous êtes avisé (ex. procuration MR-69 sortie de Mon dossier pour les représentants professionnels).</span></label>
@@ -778,17 +781,19 @@ function perOf(c,fin){const p=perList(c).find(x=>x.fin===fin);return p?{fin:p.fi
 /* Numéro de compte ARC (15 caractères) tiré du numéro d'entreprise au dossier : RP pour les DAS, RT pour la TPS, RC pour l'impôt des sociétés */
 function compteARC(c,type){const ne=String(c?.no_entreprise||'').replace(/\D/g,'').slice(0,9);if(ne.length!==9)return'';return ne+(/DAS/.test(type)?'RP0001':/TPS/.test(type)?'RT0001':'RC0001')}
 const compteLisible=x=>x?x.slice(0,9)+' '+x.slice(9,11)+' '+x.slice(11):'';
-function instr(org,type,compte){
+function instr(org,type,compte,x={}){
   if(org==='Revenu Québec')return `Comment payer à Revenu Québec, par le site ou l’application de votre institution financière :
 1. Connectez-vous au compte bancaire de l’entreprise.
 2. Ajoutez la facture (le fournisseur) « Revenu Québec – Code de paiement ». Selon votre banque, elle se trouve dans la liste des fournisseurs ou dans la section « Remises gouvernementales ».
 3. Sélectionnez cette facture et inscrivez le code de paiement de 20 caractères comme numéro de compte.
 4. Inscrivez le montant exact et confirmez le paiement.${type==='Déclaration TPS/TVQ'?'\nLa TPS et la TVQ se paient ensemble, en un seul paiement à Revenu Québec.':''}
-Le code de paiement ne sert qu’une fois. Payez quelques jours ouvrables avant la date limite pour éviter les intérêts et les pénalités.`;
+Le montant et le code de paiement sont indiqués dans votre portail et sur la déclaration jointe. Le code ne sert qu’une fois. Payez quelques jours ouvrables avant la date limite pour éviter les intérêts et les pénalités.`;
   if(org==='ARC'){const das=/DAS/.test(type),f=das?'« Retenues sur la paye fédérales – Régulier ou trimestriel – EMPTX (PD7A) » (ou « Seuil 1 » / « Seuil 2 » si c’est votre cas)':/Acomptes/.test(type)?'« Fédéral – Paiements de l’impôt des sociétés – TXINS »':/TPS/.test(type)?'« Fédéral – Déclaration de la TPS/TVH – GST34 »':'« Fédéral – Solde de l’impôt sur le revenu des sociétés dû – TXBAL »';
     const no=compte?`${compteLisible(compte)} (sans espaces : ${compte})`:'votre numéro d’entreprise de 15 caractères, indiqué dans le portail';
+    const info=das?[x.per?`Période de paie : ${x.per}`:'',x.rb?`Rémunération brute de la période : ${x.rb} $`:'',x.ne?`Nombre d’employés (dernière paie de la période) : ${x.ne}`:''].filter(Boolean):[];
     return `Comment payer à l’Agence du revenu du Canada (ARC) dans les services bancaires en ligne de l’entreprise.
 Numéro de compte à inscrire : ${no}
+Montant à payer : indiqué dans votre portail.${info.length?'\n'+info.join('\n'):''}
 
 DESJARDINS (AccèsD Affaires)
 1. Menu Payer › Remises gouvernementales – Desjardins.
@@ -807,7 +812,7 @@ RBC, TD, BMO, SCOTIA, CIBC ET LES AUTRES
 2. Cherchez ${f}.${das?' Chez TD, le nom est « Fédéral – Retenues sur la paie périodiques ou trimestrielles ».':''} Le nom peut varier légèrement d’une banque à l’autre.
 3. Comme numéro de compte, inscrivez le numéro ci-dessus.
 4. Inscrivez le montant exact et confirmez.
-${das?'\nSi votre banque demande aussi la rémunération brute ou le nombre d’employés de la période, écrivez-nous : nous vous les donnerons.\n':''}
+${das&&!(x.rb&&x.ne)?'\nSi votre banque demande la rémunération brute ou le nombre d’employés de la période et qu’ils ne sont pas indiqués ci-dessus, écrivez-nous : nous vous les donnerons.\n':''}
 Payez quelques jours ouvrables avant la date limite : le paiement peut prendre quelques jours à paraître à l’ARC.`}
   return ''}
 function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
@@ -818,7 +823,11 @@ function syncPub(c,force){const ty=$('pTy').value,per=perOf(c,$('pPs').value);
   if(ty==='Déclaration TPS/TVQ'&&per&&!$('pEc').dataset.touched)$('pEc').value=per.echeance;
   if(org==='ARC'&&!$('pCo').dataset.touched){const k=compteARC(c,ty);if(k)$('pCo').value=k}
   if(org!=='ARC'&&!$('pCo').dataset.touched&&/^\d{9}R[PTC]\d{4}$/.test($('pCo').value))$('pCo').value='';
-  if(!$('pIn').dataset.touched)$('pIn').value=instr(org,ty,org==='ARC'?($('pCo').value||'').replace(/\s/g,'').toUpperCase():'')}
+  const dasF=org==='ARC'&&/DAS/.test(ty);$('pRbL').hidden=$('pNeL').hidden=!dasF;
+  $('pAide').textContent=org==='Revenu Québec'?'Revenu Québec : joignez la déclaration produite. Le montant et le code de paiement sont facultatifs ici (le client les trouve sur la déclaration), mais le montant permet de suivre le paiement dans Taxes à payer.':dasF?'ARC : le numéro de compte vient du numéro d’entreprise de la fiche. Inscrivez le montant, la rémunération brute et le nombre d’employés : le client en a besoin dans sa banque.':'';
+  const rb=$('pRb').value.trim(),ne=$('pNe').value.trim();
+  if(!$('pIn').dataset.touched)$('pIn').value=instr(org,ty,org==='ARC'?($('pCo').value||'').replace(/\s/g,'').toUpperCase():'',{rb,ne,per:per?.lbl||''})}
+document.addEventListener('input',e=>{if(['pRb','pNe'].includes(e.target.id)&&EDIT?.id)syncPub(EDIT)});
 document.addEventListener('input',e=>{if(['pT','pEc','pIn','pCo'].includes(e.target.id))e.target.dataset.touched='1'});
 document.addEventListener('change',e=>{if(!EDIT?.id)return;if(e.target.id==='pTy')syncPub(EDIT,'type');else if(['pPs','pOr','pCo'].includes(e.target.id))syncPub(EDIT)});
 
@@ -827,7 +836,7 @@ const money=v=>v==null?'—':Number(v).toLocaleString('fr-CA',{style:'currency',
 function badge(){{const nd=DEM.filter(d=>['reçue','apportée au bureau'].includes(d.statut)).length,bt=document.querySelector('#tabs [data-t=dem]');if(bt)bt.innerHTML='Documents'+(nd?` <span class="pill ok" style="margin-left:4px" title="Documents reçus à traiter">${nd} reçu${nd>1?'s':''}</span>`:'')}{const nc=CMD.filter(x=>['reçue','à évaluer'].includes(x.statut)&&!x.vu).length,bc=document.querySelector('#tabs [data-t=cmd]');if(bc)bc.innerHTML='Commandes'+(nc?` <span class="pill ok" style="margin-left:4px">${nc} nouvelle${nc>1?'s':''}</span>`:'')}const ns=SVC.filter(x=>x.statut==='reçue'&&!x.vu).length,bd=document.querySelector('#tabs [data-t=dt]');if(bd)bd.innerHTML='Questionnaires'+(ns?` <span class="pill ok" style="margin-left:4px">${ns} reçu${ns>1?'s':''}</span>`:'');
   const n=PUB.filter(p=>p.paye_le&&!p.paye_vu).length,bt=document.querySelector('#tabs [data-t=pay]');if(bt)bt.innerHTML='Taxes à payer'+(n?` <span class="pill ok" style="margin-left:4px">${n} nouveau${n>1?'x':''}</span>`:'');
   const sg=PUB.filter(p=>p.signe_le&&!p.signe_vu);const t=$('toast');if(t){const h=[n&&TAB!=='pay'?`<span><strong>${n} client${n>1?'s ont':' a'} confirmé ${n>1?'leurs paiements':'son paiement'}.</strong> <button class="sm" data-t="pay">Voir les paiements</button></span>`:'',...sg.map(p=>`<span><strong>✍ ${esc(CLI.find(c=>c.id===p.client_id)?.nom||'Un client')} a signé « ${esc(p.titre)} ».</strong> <button class="sm" data-sigvoir="${p.client_id}">Voir le document signé</button></span>`)].filter(Boolean);t.hidden=!h.length;t.innerHTML=h.join('')}}
-function rPay(){const P=PUB.filter(p=>p.montant>0&&p.organisme!=='Aucun paiement');
+function rPay(){const P=PUB.filter(p=>p.organisme&&p.organisme!=='Aucun paiement'&&(p.montant>0||p.montant==null)&&!p.signature_requise);
   const cles=[...new Set(P.map(p=>p.periode_fin||(p.echeance||'').slice(0,7)||'—'))].sort().reverse();if(!PAYF||!cles.includes(PAYF))PAYF=cles[0]||'';
   const lbl=k=>/^\d{4}-\d\d-\d\d$/.test(k)?'Périodes se terminant le '+dLong(k):/^\d{4}-\d\d$/.test(k)?'Date limite en '+new Date(k+'-15T12:00').toLocaleDateString('fr-CA',{month:'long',year:'numeric'}):'Sans date';
   const L=P.filter(p=>(p.periode_fin||(p.echeance||'').slice(0,7)||'—')===PAYF).sort((a,b)=>(!!a.paye_le-!!b.paye_le)||(a.echeance||'').localeCompare(b.echeance||''));
@@ -839,7 +848,7 @@ function rPay(){const P=PUB.filter(p=>p.montant>0&&p.organisme!=='Aucun paiement
   <div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end"><label class="f" style="width:440px;max-width:100%"><b>Période</b><select id="payF">${cles.map(k=>`<option value="${k}"${k===PAYF?' selected':''}>${lbl(k)}</option>`).join('')||'<option>Aucun paiement publié</option>'}</select></label>
     <div style="text-align:right"><strong style="font-size:22px;color:var(--ok)">${nP} sur ${L.length} payé${nP>1?'s':''}</strong><br><span class="sub" style="font-size:14px">${money(totP)} sur ${money(tot)}</span></div></div>
     <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Client</th><th>Document</th><th>Montant</th><th>Date limite</th><th>Statut</th></tr></thead><tbody>${L.map(p=>{const ret=!p.paye_le&&p.echeance&&p.echeance<auj;
-      return `<tr style="background:${p.paye_le?'#e6f5ec':ret?'#fdecea':'transparent'}"><td><a href="#" data-cli="${p.client_id}"><strong>${esc(nom(p.client_id))}</strong></a></td><td>${esc(p.titre)}<br><small class="sub">${esc(p.organisme)}</small>${!p.paye_le&&p.difficulte_le?`<br><span class="pill g" title="${esc(p.difficulte?.message||'')}">⚠ Ne pourra pas payer à temps : ${esc(p.difficulte?.choix||'')}</span>${p.difficulte?.message?`<br><small class="sub">« ${esc(p.difficulte.message)} »</small>`:''}`:''}</td><td>${money(p.montant)}</td><td>${dl(p.echeance)}</td>
+      return `<tr style="background:${p.paye_le?'#e6f5ec':ret?'#fdecea':'transparent'}"><td><a href="#" data-cli="${p.client_id}"><strong>${esc(nom(p.client_id))}</strong></a></td><td>${esc(p.titre)}<br><small class="sub">${esc(p.organisme)}</small>${!p.paye_le&&p.difficulte_le?`<br><span class="pill g" title="${esc(p.difficulte?.message||'')}">⚠ Ne pourra pas payer à temps : ${esc(p.difficulte?.choix||'')}</span>${p.difficulte?.message?`<br><small class="sub">« ${esc(p.difficulte.message)} »</small>`:''}`:''}</td><td>${p.montant!=null?money(p.montant):'<small class="sub">Sur la déclaration</small>'}</td><td>${dl(p.echeance)}</td>
       <td>${p.paye_le?`<span class="pill ok">✓ Payé le ${dl(p.paye_le)}</span>${NEWPAY.has(p.id)?' <span class="pill g">Nouveau</span>':''}`:ret?'<span class="pill r">En retard</span>':p.vu_le?`<span class="pill">Vu le ${dl(p.vu_le)}, pas payé</span>`:p.avise_le?'<span class="pill g">Avisé, pas encore vu</span>':'<span class="pill g">Pas avisé</span>'}</td></tr>`}).join('')||'<tr><td colspan="5" class="sub">Aucun paiement publié pour cette période. Utilisez « + Publier un paiement » ci-dessus.</td></tr>'}</tbody></table></div>
     <p class="sub" style="font-size:13px;margin-top:10px">Vert : le client a cliqué sur « J’ai fait le paiement ». Rouge : date limite passée sans confirmation. Un rappel part automatiquement 5 jours avant la date limite si le rappel quotidien est activé.</p></div>`}
 document.addEventListener('change',e=>{if(e.target.id==='payF'){PAYF=e.target.value;rPay()}});
