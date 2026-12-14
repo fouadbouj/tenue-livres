@@ -807,11 +807,18 @@ BANQUE NATIONALE (services bancaires en ligne pour entreprises)
 3. Remplissez les champs, choisissez la date et le compte, puis confirmez.
 (La première fois, la banque doit avoir votre numéro d’entreprise fédéral : demandez-le-lui par la section Nous joindre.)
 
-RBC, TD, BMO, SCOTIA, CIBC ET LES AUTRES
+Les grandes banques ont un service à part pour les taxes et les retenues (la première fois, il faut s’y inscrire en ligne, une seule fois). Choisissez-y le type ${das?'« Retenues sur la paie fédérales – Régulier ou trimestriel (PD7A) »':'fédéral correspondant au paiement'}, inscrivez le numéro de compte ci-dessus${das?', la période':''} et le montant, puis confirmez.
+• RBC : Banque en direct › Payer des factures et transférer des fonds › Télédéclaration des revenus.
+• TD : BanqueNet › Paiement de factures › Service de paiement et de déclaration de taxes${das?' (destinataire « Fédéral – Retenues sur la paie périodiques ou trimestrielles »)':''}.
+• BMO : Services bancaires en ligne pour entreprises › Paiements et recettes › Paiement de taxes et de factures.
+• Banque Scotia : Service de paiement et de déclaration des taxes gouvernementales (« Payer et produire les taxes d’entreprise »).
+• CIBC : Service de paiement et de déclaration au gouvernement, dans les Services bancaires CIBC en direct pour entreprises.
+
+AUTRES BANQUES ET CAISSES
 1. Paiement de factures › Ajouter un fournisseur (ou « bénéficiaire »).
-2. Cherchez ${f}.${das?' Chez TD, le nom est « Fédéral – Retenues sur la paie périodiques ou trimestrielles ».':''} Le nom peut varier légèrement d’une banque à l’autre.
-3. Comme numéro de compte, inscrivez le numéro ci-dessus.
-4. Inscrivez le montant exact et confirmez.
+2. Cherchez ${f}. Le nom peut varier légèrement.
+3. Comme numéro de compte, inscrivez le numéro ci-dessus, puis le montant exact, et confirmez.
+Si vous ne trouvez pas, appelez le soutien aux entreprises de votre banque ou écrivez-nous.
 ${das&&!(x.rb&&x.ne)?'\nSi votre banque demande la rémunération brute ou le nombre d’employés de la période et qu’ils ne sont pas indiqués ci-dessus, écrivez-nous : nous vous les donnerons.\n':''}
 Payez quelques jours ouvrables avant la date limite : le paiement peut prendre quelques jours à paraître à l’ARC.`}
   return ''}
