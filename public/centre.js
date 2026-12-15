@@ -76,7 +76,7 @@ function rCli(){if(EDIT)return rFiche();
   const q=CQ.toLowerCase(),estP=c=>c.type==='particulier',L=CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(CT==='tous'||(CT==='part')===estP(c))&&(!q||[c.nom,c.registre?.nom2,c.contact,c.courriel,c.neq,c.no_entreprise,c.groupe,c.telephone,...(c.contacts||[]).map(k=>k.nom)].some(v=>(v||'').toLowerCase().includes(q))));
   const nb=k=>CLI.filter(c=>(c.statut||'actif')===k&&(CT==='tous'||(CT==='part')===estP(c))).length,nt=k=>CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(k==='tous'||(k==='part')===estP(c))).length;
   const ong=(k,l)=>`<button data-ct="${k}" style="border:0;background:none;padding:8px 2px;margin-right:18px;font-weight:700;font-size:16px;cursor:pointer;color:${CT===k?'var(--ink,#14213d)':'var(--mute,#6b7a90)'};border-bottom:3px solid ${CT===k?'var(--gold,#c99d45)':'transparent'}">${l} <span style="font-weight:500;color:var(--mute,#6b7a90)">${nt(k)}</span></button>`;
-  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><button class="pri" id="cNew">+ Nouveau client</button></div>
+  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><span class="row" style="gap:8px"><button class="sm" id="cImp" title="Liste des entreprises à imprimer, pour suivre l’envoi des trousses et des contrats">🖨 Liste de suivi à imprimer</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
     <div class="row" style="gap:8px;align-items:center"><input id="cQ" value="${esc(CQ)}" placeholder="Rechercher : nom, courriel, téléphone, groupe…" style="flex:1;max-width:420px">
       <select id="cS" title="Statut" style="width:auto">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous les statuts']].map(([k,l])=>`<option value="${k}"${CS===k?' selected':''}>${l}${k!=='tous'?` (${nb(k)})`:''}</option>`).join('')}</select>${(()=>{const n=ADMIN?dbls().reduce((x,g)=>x+g.length-1,0):0;return n?`<button class="sm" id="cDbl" title="Même nom : garde la fiche la plus complète, supprime les autres si rien n’y est rattaché">🧹 ${n} doublon${n>1?'s':''} — nettoyer</button>`:''})()}</div>
     <style>.tpart th:nth-child(2),.tpart td:nth-child(2),.tpart th:nth-child(4),.tpart td:nth-child(4),.tpart th:nth-child(5),.tpart td:nth-child(5){display:none}</style><div class="scroll" style="margin-top:12px"><table class="${CT==='part'?'tpart':''}"><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
@@ -123,6 +123,24 @@ function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d
     try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:$('rdS').value,text:$('rdT').value});await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`Demande d’autorisation comme représentant (ARC) envoyée à ${to}`,auteur:who()});
       d.close();notify(`Demande de représentant envoyée à ${to}`);await reopen();if(FT==='trousse')rCli()}catch(e){$('rdM').textContent='Envoi impossible : '+(e.message||e);b.disabled=false}};
   d.showModal()}
+/* Liste de suivi à imprimer : toutes les entreprises actives, avec l'état actuel et des cases à cocher à la main */
+document.addEventListener('click',e=>{if(!e.target.closest('#cImp'))return;
+  const L=CLI.filter(c=>societe(c)&&!['inactif','prospect'].includes(c.statut||'actif')).sort((a,b)=>(a.nom||'').localeCompare(b.nom||'','fr'));
+  const st=c=>{const k=CTR.filter(x=>x.client_id===c.id&&x.statut!=='annulé').sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];
+    return{tr:NOT.some(n=>n.client_id===c.id&&/Trousse d’accueil envoyée/.test(n.texte||'')),env:!!k&&['envoyé','signé'].includes(k.statut),sig:k?.statut==='signé',por:ACC.some(a=>a.client_id===c.id&&a.user_id)}};
+  const cb=v=>v?'☑':'☐',e2=t=>String(t??'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+  const rows=L.map((c,i)=>{const x=st(c);return`<tr><td>${i+1}</td><td><b>${e2(c.nom)}</b>${c.neq?`<br><small>NEQ ${e2(c.neq)}</small>`:''}</td><td>${e2(c.contact||'')}<br><small>${e2(c.courriel||'')}${c.telephone?' · '+e2(c.telephone):''}</small></td><td class="c">${!manquants(c).m.length?'☑':'☐'}</td><td class="c">${cb(x.tr)}</td><td class="c">${cb(x.por)}</td><td class="c">${cb(x.env)}</td><td class="c">${cb(x.sig)}</td><td></td></tr>`}).join('');
+  const w=window.open('','_blank');if(!w){notify('Autorisez les fenêtres surgissantes pour imprimer la liste',1);return}
+  w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Suivi des contrats — entreprises</title><style>
+    body{font:12px Arial,sans-serif;margin:18px;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0 12px;color:#444}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px 5px;vertical-align:top}th{background:#eee;font-size:11px;text-align:left}
+    td.c{text-align:center;font-size:16px;width:58px}td:last-child{width:22%}tr{page-break-inside:avoid}small{color:#444}
+    @media print{button{display:none}@page{size:letter landscape;margin:12mm}}</style></head><body>
+    <h1>Suivi des contrats de services — clients entreprises (${L.length})</h1>
+    <p>Boujrad CPA Inc. · imprimé le ${new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'})} · ☑ = déjà fait dans la Gestion au moment de l’impression · objectif : contrats signés et débits préautorisés avant le 31 décembre</p>
+    <button onclick="print()" style="margin-bottom:10px;padding:6px 12px">Imprimer</button>
+    <table><thead><tr><th>#</th><th>Entreprise</th><th>Contact</th><th>Fiche à jour</th><th>Trousse envoyée</th><th>Portail activé</th><th>Contrat envoyé</th><th>Contrat signé</th><th>Notes</th></tr></thead><tbody>${rows||'<tr><td colspan="9">Aucune entreprise active.</td></tr>'}</tbody></table></body></html>`);
+  w.document.close()});
 /* ---------- trousse d'accueil d'un nouveau client : tout ce qu'il faut obtenir de lui, envoyé en un seul courriel ---------- */
 let TRMR=null;
 function trEtat(c){const soc=societe(c),acc=ACC.filter(a=>a.client_id===c.id),svc=SVC.filter(x=>x.client_id===c.id&&x.service==='nouveau'&&x.statut!=='annulée').sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0],
@@ -156,7 +174,7 @@ Dans le portail, vous trouverez :
 ${acces}
 
 Dans les prochains jours, vous recevrez aussi, dans des courriels séparés :
-• votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents à compter de janvier;
+• votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents, prélevés au début de chaque mois à compter de janvier;
 • les autorisations dont nous avons besoin pour agir en votre nom auprès de l’ARC et de Revenu Québec.
 
 Vous avez une question? Répondez simplement à ce courriel ou écrivez-nous dans la section « Messages » du portail.

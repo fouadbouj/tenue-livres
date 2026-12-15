@@ -172,7 +172,7 @@ Dans le cadre de la réorganisation de notre cabinet, chaque client a maintenant
 
 Ce qui change à compter du ${longue(debut)} :
 
-• Débits préautorisés pour les services récurrents. Les services prévus à votre contrat (par exemple la tenue de livres, les déclarations de taxes, les états financiers et la déclaration de revenus de la société) sont payés uniquement par débit préautorisé. Leur coût annuel est réparti en 12 versements égaux : ${money(mt)} plus taxes, prélevé le ${jour === "1" ? "1er" : jour} de chaque mois. C'est désormais le seul mode de paiement pour ces services.
+• Débits préautorisés pour les services récurrents. Les services prévus à votre contrat (par exemple la tenue de livres, les déclarations de taxes, les états financiers et la déclaration de revenus de la société) sont payés uniquement par débit préautorisé. Leur coût annuel est réparti en 12 versements égaux : ${money(mt)} plus taxes, prélevé au début de chaque mois (le ${jour === "1" ? "1er" : jour} du mois), à partir du ${longue(debut)}. C'est désormais le seul mode de paiement pour ces services.
 
 • Une facture avant chaque prélèvement. Elle est déposée dans votre portail, avec le détail.
 
