@@ -1,4 +1,5 @@
 // Fonction serveur « cc-avis » : avis par courriel liés aux documents publiés dans le portail client (espace Entreprise).
+// - { action: "apercu_contrat", client_id, contrat_id } (membre du cabinet) : sujet et texte du courriel du contrat, sans rien envoyer.
 // - { action: "publication", publication_id, maj? } (membre du cabinet; maj = avis corrigé) : avise le client qu'un document ou un paiement l'attend.
 // - { action: "service", service_id } (client connecté) : avise le cabinet qu'un questionnaire de service est rempli.
 // - { action: "accuse", type: impots|depot|questionnaire|documents, ref } (client connecté) : accusé de réception au client (modèle « accuse_reception »).
@@ -378,6 +379,17 @@ Boujrad CPA Inc.`);
       L.push({ sujet: "Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.", texte: texteDPA(cli, { numero: "C-ESSAI" }, { categorie: "entreprise", titulaire: cli.nom, institution: "815", transit: "00000", compte: "0000000", montant: 100, jour: 15, debut: ymdT(20), renonce_preavis: false }) });
       for (const m of L) await courriel(to, T + m.sujet, m.texte);
       return json({ ok: true, envoyes: L.length, a: to });
+    }
+
+    // Aperçu du courriel du contrat, avant l'envoi (Gestion › Contrat de services › Envoyer)
+    if (body.action === "apercu_contrat") {
+      const { data: membre } = await admin.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle();
+      if (!membre) return json({ error: "non autorisé" }, 403);
+      const { data: cli } = await admin.from("cc_clients").select("*").eq("id", body.client_id).maybeSingle();
+      const { data: k } = await admin.from("cc_contrats").select("id,numero,donnees").eq("id", body.contrat_id).maybeSingle();
+      if (!cli || !k) return json({ error: "contrat introuvable" }, 404);
+      const m = message({ contrat_id: k.id, titre: `Contrat de services ${k.numero} à signer`, contrat_donnees: k.donnees || {}, cc_clients: cli }, cli, false);
+      return json({ ok: true, sujet: m.sujet, texte: m.texte, a: await destinataires(admin, cli) });
     }
 
     const { data: p } = await admin.from("cc_publications").select("*, cc_clients(*)").eq("id", body.publication_id).maybeSingle();
