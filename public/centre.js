@@ -76,7 +76,7 @@ function rCli(){if(EDIT)return rFiche();
   const q=CQ.toLowerCase(),estP=c=>c.type==='particulier',L=CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(CT==='tous'||(CT==='part')===estP(c))&&(!q||[c.nom,c.registre?.nom2,c.contact,c.courriel,c.neq,c.no_entreprise,c.groupe,c.telephone,...(c.contacts||[]).map(k=>k.nom)].some(v=>(v||'').toLowerCase().includes(q))));
   const nb=k=>CLI.filter(c=>(c.statut||'actif')===k&&(CT==='tous'||(CT==='part')===estP(c))).length,nt=k=>CLI.filter(c=>(CS==='tous'||(c.statut||'actif')===CS)&&(k==='tous'||(k==='part')===estP(c))).length;
   const ong=(k,l)=>`<button data-ct="${k}" style="border:0;background:none;padding:8px 2px;margin-right:18px;font-weight:700;font-size:16px;cursor:pointer;color:${CT===k?'var(--ink,#14213d)':'var(--mute,#6b7a90)'};border-bottom:3px solid ${CT===k?'var(--gold,#c99d45)':'transparent'}">${l} <span style="font-weight:500;color:var(--mute,#6b7a90)">${nt(k)}</span></button>`;
-  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><span class="row" style="gap:8px"><button class="sm" id="cImp" title="Liste des entreprises à imprimer, pour suivre l’envoi des trousses et des contrats">🖨 Liste de suivi à imprimer</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
+  $('tcli').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);margin-bottom:12px"><span>${ong('ent','Entreprises')+ong('part','Particuliers')}</span><span class="row" style="gap:8px"><button class="sm" id="reqImp" title="Importer l’échéancier des mises à jour annuelles (Excel) : NEQ, contact, date limite et mot de passe clicSÉQUR dans le coffre">Importer l’échéancier REQ</button><button class="sm" id="cImp" title="Liste des entreprises à imprimer, pour suivre l’envoi des trousses et des contrats">🖨 Liste de suivi à imprimer</button><button class="pri" id="cNew">+ Nouveau client</button></span></div>
     <div class="row" style="gap:8px;align-items:center"><input id="cQ" value="${esc(CQ)}" placeholder="Rechercher : nom, courriel, téléphone, groupe…" style="flex:1;max-width:420px">
       <select id="cS" title="Statut" style="width:auto">${[['actif','Actifs'],['prospect','Prospects'],['inactif','Inactifs'],['tous','Tous les statuts']].map(([k,l])=>`<option value="${k}"${CS===k?' selected':''}>${l}${k!=='tous'?` (${nb(k)})`:''}</option>`).join('')}</select>${(()=>{const n=ADMIN?dbls().reduce((x,g)=>x+g.length-1,0):0;return n?`<button class="sm" id="cDbl" title="Même nom : garde la fiche la plus complète, supprime les autres si rien n’y est rattaché">🧹 ${n} doublon${n>1?'s':''} — nettoyer</button>`:''})()}</div>
     <style>.tpart th:nth-child(2),.tpart td:nth-child(2),.tpart th:nth-child(4),.tpart td:nth-child(4),.tpart th:nth-child(5),.tpart td:nth-child(5){display:none}</style><div class="scroll" style="margin-top:12px"><table class="${CT==='part'?'tpart':''}"><thead><tr><th>Client</th><th>Type</th><th>Coordonnées</th><th>Fin d’exercice</th><th title="Ce que le cabinet produit pour ce client : TPS/TVQ (et sa fréquence), paie et remises de DAS">Obligations</th><th>Dossier</th><th></th></tr></thead><tbody>
@@ -123,6 +123,55 @@ function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d
     try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:$('rdS').value,text:$('rdT').value});await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`Demande d’autorisation comme représentant (ARC) envoyée à ${to}`,auteur:who()});
       d.close();notify(`Demande de représentant envoyée à ${to}`);await reopen();if(FT==='trousse')rCli()}catch(e){$('rdM').textContent='Envoi impossible : '+(e.message||e);b.disabled=false}};
   d.showModal()}
+/* Importation de l'échéancier du Registraire (Excel du cabinet) : relie chaque ligne à sa fiche par le NEQ (ou le nom),
+   complète les champs vides, inscrit la date limite de la mise à jour annuelle, et range chaque mot de passe clicSÉQUR
+   directement dans le coffre-fort chiffré (fonction tl-2fa) : les mots de passe ne sont jamais enregistrés ailleurs. */
+const MOIS_FR=['JANVIER','FEVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOUT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DECEMBRE'];
+function reqLignes(wb){const out=[];
+  for(const nom of wb.SheetNames){const n=sansAcc(nom),cat=/^req/.test(n)?'actif':/confirm/.test(n)?'confirmer':/effectu/.test(n)?'client':/fermer/.test(n)?'fermer':/ancien/.test(n)?'ancien':null;if(!cat)continue;
+    const ws=wb.Sheets[nom];if(!ws['!ref'])continue;const rg=XLSX.utils.decode_range(ws['!ref']);rg.s.c=0;rg.s.r=0;   // toujours à partir de la colonne A
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,range:rg});
+    rows.forEach(r=>{const nm=String(r[1]??'').trim();if(!nm||/^nom de l/i.test(nm))return;let neq=String(r[4]??'').replace(/\D/g,'');if(neq.length!==10)neq='';
+      if(!neq&&!r[5]&&!r[2])return;
+      const pv=r[8];let ech='',mois='';if(pv instanceof Date){const t=new Date(),d=new Date(t.getFullYear(),pv.getMonth(),pv.getDate());if(d<new Date(t.getFullYear(),t.getMonth(),t.getDate()))d.setFullYear(d.getFullYear()+1);ech=d.toLocaleDateString('fr-CA')}
+      else if(pv){const m=sansAcc(String(pv)).toUpperCase().trim();if(MOIS_FR.includes(m))mois=m.charAt(0)+m.slice(1).toLowerCase()}
+      const cons=r[3] instanceof Date?r[3].toLocaleDateString('fr-CA'):String(r[3]??'').trim();
+      out.push({feuille:nom,cat,etat:/^\d*$/.test(String(r[0]??'').trim())?'':String(r[0]).trim(),nom:String(r[1]).trim().replace(/\s+/g,' '),contact:String(r[2]??'').trim(),cons,neq,mdp:r[5]!=null&&String(r[5]).trim()?String(r[5]).trim():'',adresse:String(r[6]??'').trim().replace(/\s+/g,' '),tel:String(r[7]??'').trim(),ech,mois})})}
+  return out}
+async function reqOuvrir(){let d=$('reqDlg');if(!d){d=document.createElement('dialog');d.id='reqDlg';d.style.cssText='max-width:1020px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
+  d.innerHTML=`<h2 style="margin:0 0 6px">Importer l’échéancier du Registraire (Excel)</h2>
+    <p class="sub" style="margin:0 0 10px;font-size:14px">Chaque ligne est reliée à la fiche du client par son NEQ (sinon par son nom). Les champs vides de la fiche sont complétés (NEQ, contact, adresse, téléphone), la date limite de la mise à jour annuelle est inscrite, et le <b>mot de passe clicSÉQUR va directement dans le coffre-fort chiffré</b> : il n’est conservé nulle part ailleurs. Les champs déjà remplis ne sont pas remplacés.</p>
+    <label class="f"><b>Fichier (.xlsx)</b><input type="file" id="reqF" accept=".xlsx,.xls"></label><div id="reqR" style="margin-top:12px"></div>
+    <label class="opt" style="margin-top:8px"><input type="checkbox" id="reqSep" checked> <span>Marquer ces mises à jour comme <b>non jumelées</b> (produites dans Mon bureau du Registraire, avec la date limite du fichier)</span></label>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="pri" id="reqGo" disabled>Importer</button><button id="reqX">Fermer</button><span class="msg" id="reqM"></span></div>`;
+  d.showModal();$('reqX').onclick=()=>d.close();let L=[];
+  $('reqF').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('reqR').innerHTML='<p class="sub">Lecture…</p>';
+    try{const X=await chargerXLSX(),wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:true});L=reqLignes(wb);
+      const parNeq=new Map(CLI.filter(c=>c.neq).map(c=>[String(c.neq).replace(/\D/g,''),c])),parNom=new Map(CLI.map(c=>[cleNom(c),c]));
+      L.forEach(x=>{x.c=(x.neq&&parNeq.get(x.neq))||parNom.get(cleNom({nom:x.nom}))||null});
+      const CAT={actif:'Échéancier (REQ)',confirmer:'À confirmer avec le client',client:'Le client produit lui-même',fermer:'À fermer',ancien:'Anciens clients (faillite, fermé)'};
+      const coche=x=>['actif','confirmer','client'].includes(x.cat);
+      $('reqR').innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><span class="pill ok">${L.filter(x=>x.c).length} reliées à une fiche</span><span class="pill">${L.filter(x=>!x.c).length} sans fiche (cochez pour la créer)</span><span class="pill">${L.filter(x=>x.mdp).length} mots de passe pour le coffre</span></div>
+        <div style="max-height:400px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table style="font-size:13px"><thead><tr><th><input type="checkbox" id="reqTout"></th><th>Entreprise</th><th>NEQ</th><th>Feuille</th><th>Fiche</th><th>Date limite</th><th>Mot de passe</th></tr></thead><tbody>
+        ${L.map((x,i)=>`<tr><td><input type="checkbox" data-req="${i}" ${coche(x)?'checked':''}></td><td>${esc(x.nom)}${x.etat?` <small class="sub">(${esc(x.etat)})</small>`:''}</td><td>${x.neq?esc(x.neq):'<small class="sub">absent</small>'}</td><td><small>${esc(CAT[x.cat])}</small></td><td>${x.c?`<small>${esc(x.c.nom)}</small>`:'<span class="pill">à créer</span>'}</td><td>${x.ech?dl(x.ech):x.mois?esc(x.mois):'—'}</td><td>${x.mdp?'🔒 au coffre':'—'}</td></tr>`).join('')}</tbody></table></div>
+        <p class="sub" style="font-size:13px;margin:6px 0 0">Cochées d’office : l’échéancier, « à confirmer » et « le client produit lui-même ». Les feuilles « à fermer » et « anciens clients » sont décochées. La feuille Corporations Canada n’est pas importée. Les mots de passe ne sont pas affichés ici.</p>`;
+      $('reqTout').onchange=ev=>d.querySelectorAll('[data-req]').forEach(c=>c.checked=ev.target.checked);$('reqGo').disabled=!L.length}
+    catch(err){$('reqR').innerHTML=`<p class="msg err">Fichier illisible : ${esc(err.message||err)}</p>`}};
+  $('reqGo').onclick=async()=>{const sel=[...d.querySelectorAll('[data-req]:checked')].map(c=>L[+c.dataset.req]);if(!sel.length){$('reqM').textContent='Cochez au moins une ligne.';return}
+    if(!confirm(`Importer ${sel.length} entreprise(s)? ${sel.filter(x=>!x.c).length} fiche(s) seront créées, et ${sel.filter(x=>x.mdp).length} mot(s) de passe iront au coffre.`))return;
+    $('reqGo').disabled=true;let n=0,cr=0,mp=0;const err=[];const sep=$('reqSep').checked;
+    for(const x of sel){try{let c=x.c||(x.neq&&CLI.find(k=>String(k.neq||'').replace(/\D/g,'')===x.neq))||CLI.find(k=>cleNom(k)===cleNom({nom:x.nom}))||null;
+        const reg={...(c?.registre||{})};if(sep&&(x.ech||x.mois))reg.mode='separee';if(x.ech&&!reg.ech)reg.ech=x.ech;if(x.mois&&!reg.mois)reg.mois=x.mois;if(x.cons&&!reg.constituee)reg.constituee=x.cons;if(x.cat==='client')reg.client=true;if(x.cat==='confirmer')reg.a_confirmer=true;
+        if(!c){const row={nom:x.nom,type:'entreprise',statut:'actif',...(/^22/.test(x.neq)?{forme:'Entreprise individuelle'}:/^33/.test(x.neq)?{forme:'Société de personnes'}:/^11/.test(x.neq)?{forme:'Société par actions'}:{}),contact:x.contact||null,neq:x.neq||null,adresse:x.adresse||null,telephone:x.tel||null,province:'QC',langue:'fr',registre:reg,notes:`Importé de l’échéancier du Registraire (${x.feuille})`};
+          const r=await sb.from('cc_clients').insert(row).select().single();if(r.error)throw r.error;c=r.data;CLI.push(c);x.c=c;cr++}
+        else{const u={registre:reg,updated_at:new Date().toISOString()};if(!c.neq&&x.neq)u.neq=x.neq;if(!c.contact&&x.contact)u.contact=x.contact;if(!c.adresse&&x.adresse)u.adresse=x.adresse;if(!c.telephone&&x.tel)u.telephone=x.tel;
+          const r=await sb.from('cc_clients').update(u).eq('id',c.id);if(r.error)throw r.error}
+        if(x.mdp){await window.deuxFacteursAppel(sb,{action:'secret_ecrire',client_id:c.id,valeur:x.mdp});mp++}
+        n++;$('reqM').textContent=`${n} / ${sel.length} importées…`}
+      catch(e2){err.push(`${x.nom} : ${e2.message||e2}`)}}
+    L.forEach(x=>{x.mdp=''});
+    await load();$('reqR').innerHTML=`<p class="msg ok">${n} entreprise(s) importée(s) : ${cr} fiche(s) créée(s), ${mp} mot(s) de passe rangé(s) dans le coffre.</p>${err.length?`<p class="msg err">${err.length} erreur(s) :<br>${err.map(esc).join('<br>')}</p>`:''}`;$('reqM').textContent='';notify(`Échéancier importé : ${n} entreprise(s)`,!!err.length);render()}}
+document.addEventListener('click',e=>{if(e.target.closest('#reqImp'))reqOuvrir()});
 /* Liste de suivi à imprimer : toutes les entreprises actives, avec l'état actuel et des cases à cocher à la main */
 document.addEventListener('click',e=>{if(!e.target.closest('#cImp'))return;
   const L=CLI.filter(c=>societe(c)&&!['inactif','prospect'].includes(c.statut||'actif')).sort((a,b)=>(a.nom||'').localeCompare(b.nom||'','fr'));
@@ -300,6 +349,7 @@ function fFiche(){const c={type:'entreprise',statut:'actif',forme:'Société par
       <label class="opt"><input type="checkbox" id="cA"${c.actif?' checked':''}> <span>Envoyer automatiquement les demandes de documents et les rappels</span></label></div>
       <h3 style="margin-top:16px">Registraire des entreprises — mise à jour annuelle</h3>
       <div class="grid"><label class="f"><b>Production de la mise à jour annuelle</b><select id="cRgM"><option value="jumelee"${(c.registre?.mode||'jumelee')==='jumelee'?' selected':''}>Jumelée à la déclaration de revenus (CO-17 ligne 39 / TP-1 ligne 436)</option><option value="separee"${c.registre?.mode==='separee'?' selected':''}>Non jumelée (produite dans Mon bureau du Registraire)</option></select></label>
+        <label class="opt" style="align-self:end"><input type="checkbox" id="cRgC"${c.registre?.client?' checked':''}> <span>Le client produit lui-même sa mise à jour (pas dans l’échéancier du cabinet)</span></label>
         ${c.no_tvq?'':`<label class="f"><b>Numéro d’identification (Revenu Québec)</b><input id="cRgN" value="${esc(c.registre?.nid||'')}" placeholder="10 chiffres"><small class="sub">Rempli automatiquement à partir du numéro de TVQ quand il est inscrit.</small></label>`}
         <label class="f"><b>Identifiant clicSÉQUR (Entreprises ou Express)</b><input id="cRgId" value="${esc(c.registre?.id||'')}" autocomplete="off"></label>
         ${c.id?`<div class="f"><b>Mot de passe clicSÉQUR</b><div id="cSec" data-cid="${c.id}" style="min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sub">Chargement…</span></div><small class="sub">Chiffré dans un coffre-fort. Votre mot de passe est redemandé pour l’afficher, et chaque consultation est notée au journal.</small></div>`:''}
@@ -358,7 +408,7 @@ async function saveFiche(){const c=EDIT,g=id=>$(id)?.value.trim()||null,tx=$('cT
     neq:g('cNeq'),no_entreprise:g('cBn'),no_tps:g('cTps'),no_tvq:g('cTvq'),fin_exercice:/^\d\d-\d\d$/.test($('cX')?.value||'')?$('cX').value:'12-31',spcc_dpe:!!$('cDpe')?.checked,employeur:!!$('cEmp')?.checked,tps_fin_exercice:/^\d\d-\d\d$/.test($('cTxX')?.value.trim()||'')?$('cTxX').value.trim():null,...($('cEmp')?.checked?{das_frequence:$('cDasF')?.value||'mensuelle'}:{}),tps_tvq:tx,
     frequence:$('cF')?.value||'trimestrielle',depuis:g('cD')||new Date().toLocaleDateString('fr-CA'),documents:g('cT')||c.documents||'Relevés bancaires et de cartes de crédit, factures de ventes et factures d’achats de la période.',actif:tx&&st==='actif'&&!!$('cA')?.checked,
     contacts:[...document.querySelectorAll('.pers')].map(r=>Object.fromEntries([...r.querySelectorAll('[data-p]')].map(i=>[i.dataset.p,i.value.trim()]))).filter(p=>p.nom||p.courriel),checklist:chk,notes:g('cNo'),description:g('cDs'),updated_at:new Date().toISOString()};
-  if($('cRgM'))row.registre={...(c.registre||{}),nom2:g('cN2')||'',mode:$('cRgM').value,nid:g('cRgN')||String(g('cTvq')||'').replace(/\D/g,'').slice(0,10)||c.registre?.nid||'',id:g('cRgId')||'',ech:g('cRgE')||'',fait:g('cRgF')||''};
+  if($('cRgM'))row.registre={...(c.registre||{}),nom2:g('cN2')||'',mode:$('cRgM').value,nid:g('cRgN')||String(g('cTvq')||'').replace(/\D/g,'').slice(0,10)||c.registre?.nid||'',id:g('cRgId')||'',ech:g('cRgE')||'',fait:g('cRgF')||'',client:!!$('cRgC')?.checked};
   document.querySelectorAll('#fBody .manq').forEach(x=>{x.classList.remove('manq');x.style.borderColor=''});
   {const{m,fmt}=manquants(row);const all=[...m.map(id=>[id,'obligatoire']),...fmt];if(all.length){all.forEach(([id])=>{const el=$(id);if(el){el.classList.add('manq');el.style.borderColor='#c0392b'}});
     $('cM').innerHTML=`<strong>À compléter avant d’enregistrer :</strong> ${all.map(([id,w])=>`${esc(CHAMPS[id]||id)} (${w})`).join(' · ')}`;$('cM').className='msg err';$(all[0][0])?.focus();$('cSave').disabled=false;return}}
@@ -479,7 +529,7 @@ function obligations0(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inacti
         add('t2:'+fe,'T2/CO-17','Production des déclarations T2 et CO-17',plusMois(fe,6),`Exercice terminé le ${dl(fe)} (6 mois)`)}
       /* Registraire des entreprises : jumelée = avec la déclaration de revenus (société : 6 mois après la fin d'exercice; individuelle : 15 juin);
          non jumelée = personne morale du 15 mai au 15 novembre, entreprise individuelle ou société de personnes du 1er janvier au 15 juin */
-      if(c.neq||c.registre?.mode){const R=c.registre||{},soc=societe(c),jum=(R.mode||'jumelee')==='jumelee';
+      if((c.neq||c.registre?.mode)&&!c.registre?.client){const R=c.registre||{},soc=societe(c),jum=(R.mode||'jumelee')==='jumelee';
         let dt=jum?(soc?plusMois(fe,6):`${y+1}-06-15`):(soc?`${y}-11-15`:`${y}-06-15`);const an=dt.slice(0,4);if(R.ech&&R.ech.slice(0,4)===an)dt=R.ech;
         add('dma:'+an,'REQ','Déclaration de mise à jour annuelle — Registraire des entreprises',dt,(jum?(soc?`Jumelée à la CO-17 de l’exercice terminé le ${dl(fe)} : cocher la ligne 39 si rien n’a changé, sinon la produire dans Mon bureau`:`Jumelée à la TP-1 ${y} (ligne 436)`):(soc?`Période du 15 mai au 15 novembre ${an}`:`Période du 1er janvier au 15 juin ${an}`))+(R.id?` · clicSÉQUR : ${R.id}`:'')+' · en retard : pénalité de 50 % des droits annuels')}
       else add('t1ind:'+y,'T1/TP-1','Production des déclarations T1 et TP-1 (travailleur autonome)',`${y+1}-06-15`,`Année ${y} · solde payable le 30 avril`)}
