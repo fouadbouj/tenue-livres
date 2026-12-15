@@ -104,7 +104,7 @@ Pour que nous puissions communiquer avec l’Agence du revenu du Canada (ARC) en
 Vous n’avez pas encore de compte de l’ARC? Voici comment le créer : https://boujradcpa.com/guides/compte-arc.html
 Le guide complet : https://boujradcpa.com/guides/autoriser-representant.html
 
-Pour Revenu Québec, nous vous faisons signer la procuration (formulaire MR-69) : vous la recevrez dans votre portail.
+Pour Revenu Québec, vous n’avez rien à faire de ce côté : nous préparons la procuration (formulaire MR-69) et vous la recevrez dans votre portail client, à signer en ligne. Un courriel vous avisera quand elle sera prête.
 
 Vous pouvez retirer cet accès en tout temps dans votre compte de l’ARC. Répondez simplement à ce courriel une fois que c’est fait, ou si vous avez la moindre question.
 
@@ -131,40 +131,48 @@ function trEtat(c){const soc=societe(c),acc=ACC.filter(a=>a.client_id===c.id),sv
   arcEnv=NOT.some(n=>n.client_id===c.id&&/représentant \(ARC\)/.test(n.texte||''));
   return[
    {k:'portail',t:'Accès au portail client',ok:acc.some(a=>a.user_id),etat:acc.some(a=>a.user_id)?'Compte lié':acc.length?'Code créé, en attente du client':'À créer (automatique à l’envoi)'},
-   ...(soc?[{k:'quest',t:'Questionnaire d’ouverture et pièces (statuts, registres, états financiers, avis, relevés, prêts, identité)',ok:['reçue','traitée'].includes(svc?.statut)||(!svc&&!manquants(c).m.length),etat:svc?(svc.statut==='envoyée'?'Envoyé, pas encore ouvert':svc.statut==='en cours'?'Le client le remplit':svc.statut==='reçue'?'Reçu : à traiter (onglet Questionnaires)':'Traité'):!manquants(c).m.length?'Pas nécessaire : la fiche du client est déjà complète':'Inclus à l’envoi (la fiche est incomplète)',annuler:svc&&['envoyée','en cours'].includes(svc.statut)?svc.id:null}]:[]),
    {k:'contrat',t:'Contrat de services (et accord de DPA)',ok:k?.statut==='signé',etat:!k?'Pas encore préparé : préparez-le dans l’onglet « Contrat de services »':k.statut==='signé'?'Signé le '+dl(k.signe_le):k.statut==='envoyé'?'Envoyé, en attente de signature':'Brouillon : envoyez-le depuis l’onglet Contrat',lien:k?.statut==='signé'?null:'contrat'},
    {k:'arc',t:'Autorisation ARC (le client nous ajoute avec notre numéro d’entreprise)',ok:!!c.checklist?.procARC,etat:c.checklist?.procARC?'Nous sommes représentant autorisé':(c.checklist?.arcDemande||arcEnv)?'Instructions envoyées : quand le client nous voit dans Représenter un client, cliquez « Autorisation confirmée »':'Envoyez-lui les instructions : il nous ajoute lui-même dans son compte de l’ARC avec notre numéro d’entreprise',chk:(c.checklist?.arcDemande||arcEnv)?'procARC':'arcDemande'},
    {k:'mr69',t:'Procuration Revenu Québec (MR-69) à signer',ok:!!mr?.signe_le||!!c.checklist?.procRQ,etat:mr?.signe_le?'Signée le '+dl(mr.signe_le):mr?'Envoyée, en attente de signature':TRMR?`Prête à envoyer : ${TRMR.name}`:'Produisez-la dans Mon dossier pour les représentants professionnels, puis joignez le PDF ici',file:!mr},
    {k:'identite',t:'Identité vérifiée et conflits d’intérêts',ok:!!(c.checklist?.identite&&c.checklist?.conflits),etat:c.checklist?.identite&&c.checklist?.conflits?'Faits':'À cocher dans la fiche après vérification',lien:'fiche'}]}
-function trTexte(c,o){const ct=(c.contact||'').split(' ')[0],L=[];let n=0;const R=REPR||{},kk=R.affiche&&R[R.affiche]?R.affiche:['ne','idgroupe','idrep'].find(x=>R[x]),idv=kk?R[kk]:'[identifiant du cabinet]';
-  if(o.invite)L.push(`${++n}. Créez votre accès au portail client, votre espace sécurisé pour tout nous transmettre.\n   Choisissez « Créer un compte » avec cette adresse courriel, puis entrez votre code.\n   Code d’invitation : ${o.code}\n   ${o.invite}`);
-  if(o.quest)L.push(`${++n}. Remplissez le questionnaire d’ouverture de dossier et déposez vos documents (environ 15 minutes).\n   Vous pouvez l’enregistrer et y revenir plus tard.\n   ${o.quest}`);
+function trTexte(c,o,nouveau=false){const ct=(c.contact||'').split(' ')[0],soc=societe(c),nom=soc&&c.nom?c.nom.replace(/\.$/,''):'';
+  const acces=o.invite?`Pour activer votre accès (2 minutes) :
+1. Ouvrez ce lien : ${o.invite}
+2. Choisissez « Créer un compte » avec cette adresse courriel (ou connectez-vous si vous avez déjà un compte).
+3. Si on vous le demande, entrez votre code d’invitation : ${o.code}`:`Votre accès est déjà actif : ${SITE}/portail.html`;
   return`Bonjour${ct?' '+ct:''},
 
-Bienvenue chez Boujrad CPA Inc.! Merci de votre confiance.
+${nouveau?`Bienvenue chez Boujrad CPA Inc.! Merci de votre confiance.
 
-Pour ouvrir votre dossier${c.nom&&societe(c)?' de '+c.nom:''}, voici ${n>1?'les '+n+' étapes':'la seule étape'} à faire de votre côté. Tout se fait en ligne, à votre rythme :
+Votre dossier${nom?' de '+nom:''} sera géré à partir de notre portail client sécurisé.`:`Le cabinet Boujrad CPA Inc. se réorganise pour mieux vous servir, et nous avons mis en place un nouveau portail client sécurisé. À partir de maintenant, c’est là que se fera l’essentiel de notre travail ensemble${nom?' pour '+nom:''}.`}
 
-${L.join('\n\n')}
+Dans le portail, vous trouverez :
+• Vos dépôts de documents : relevés, factures et pièces, déposés en quelques clics au lieu d’être envoyés par courriel.
+• Les documents du cabinet : vos déclarations produites, vos états financiers, et les documents à signer ou à remplir, que vous signez en ligne.
+• Vos paiements aux gouvernements : les montants à payer à l’ARC et à Revenu Québec, avec la date limite, le code de paiement et les étapes pour votre banque. Vous recevez un rappel avant chaque date limite.
+• Vos messages avec nous : plus sécuritaire que le courriel pour vos renseignements confidentiels.
+• Votre contrat de services et vos factures.
 
-Nous vous enverrons séparément, au besoin, le contrat de services et les autorisations à confirmer (ARC et Revenu Québec).
+${acces}
 
-Ensuite, nous nous occupons du reste : transfert du dossier avec votre ancien comptable, reprise de la comptabilité et des échéances.
+Dans les prochains jours, vous recevrez deux autres courriels :
+1. Vos autorisations : les étapes pour nous ajouter comme représentant auprès de l’ARC, et la procuration de Revenu Québec à signer dans le portail.
+2. Votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents à compter de janvier.
 
 Vous avez une question? Répondez simplement à ce courriel ou écrivez-nous dans la section « Messages » du portail.
 
-Au plaisir de travailler avec vous,`}
+Au plaisir de continuer à travailler avec vous,`}
 function fTrousse(){const c=EDIT,soc=societe(c),E=trEtat(c),G=k=>E.filter(e=>k.includes(e.k)),dejà=NOT.some(n=>n.client_id===c.id&&/Trousse d’accueil envoyée/.test(n.texte||'')),
     mr=PUB.find(p=>p.client_id===c.id&&p.signature_requise&&!p.signe_le&&/MR-69|procuration/i.test(p.titre+' '+p.type)),mrEnv=NOT.some(n=>n.client_id===c.id&&/MR-69\) à signer envoyée/.test(n.texte||''));
   const carte=e=>`<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;${e.ok?'background:#f1faf4':''}"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>${e.ok?'✓ ':''}${esc(e.t)}</strong><span class="pill ${e.ok?'ok':'g'}">${e.ok?'Fait':'À faire'}</span></div>
       <div class="sub" style="font-size:14px;margin:4px 0 0">${esc(e.etat)}</div>${((B)=>B.trim()?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${B}</div>`:'')(`${!e.ok&&e.lien?`<button class="sm" data-ft="${e.lien}">${e.lien==='contrat'?'Préparer ou envoyer le contrat':'Ouvrir la fiche'}</button>`:''}${e.annuler?`<button class="sm danger" data-svxq="${e.annuler}">Annuler le questionnaire (le retirer du portail du client)</button>`:''}${!e.ok&&e.chk?`<button class="sm" data-trchk="${e.chk}">${e.chk==='arcDemande'?'Instructions déjà envoyées':'Autorisation confirmée'}</button>`:''}${e.k==='arc'&&!e.ok&&c.checklist?.arcDemande?`<button class="sm pri" data-trsend="arc">✉ Envoyer au client le courriel ARC</button>`:''}${e.k==='arc'&&(c.checklist?.procARC||c.checklist?.arcDemande)?`<button class="sm" data-trun="${c.checklist?.procARC?'procARC':'arcDemande'}">↩ Annuler (${c.checklist?.procARC?'pas encore confirmée':'demande pas encore soumise'})</button>`:''}${e.file?`<label class="sm" style="display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:14px">${TRMR?'Changer le PDF':'Joindre le PDF de la procuration'}<input type="file" id="trMr" accept=".pdf" hidden></label>`:''}${e.k==='mr69'&&!e.ok&&(mr||TRMR)?`<button class="sm pri" data-trsend="mr69">✉ ${mrEnv?'Renvoyer':'Envoyer'} la procuration à signer</button>`:''}`)}</div>`;
   const sec=(t,d,L,pied='')=>L.length?`<h3 style="margin:18px 0 4px;font-size:16px">${t}</h3><p class="sub" style="margin:0 0 8px;font-size:14px">${d}</p><div style="display:grid;gap:8px">${L.map(carte).join('')}</div>${pied}`:'';
-  const acc=G(['portail','quest']),resteAcc=acc.filter(e=>!e.ok);
-  $('fBody').innerHTML=(c.checklist?.procNA?`<div class="info" style="margin-bottom:12px">Procurations marquées « pas nécessaires » le ${esc(c.checklist.procNA)} : ce client n’apparaît pas dans « Procurations à obtenir ». <button class="sm" data-procre="${c.id}">Remettre dans le suivi</button></div>`:'')+(soc?sec('1. Bienvenue et accès au portail','Un seul courriel de bienvenue : la création de son accès au portail et le questionnaire d’ouverture.',acc,
+  const acc=G(['portail']),resteAcc=acc.filter(e=>!e.ok);
+  $('fBody').innerHTML=(c.checklist?.procNA?`<div class="info" style="margin-bottom:12px">Procurations marquées « pas nécessaires » le ${esc(c.checklist.procNA)} : ce client n’apparaît pas dans « Procurations à obtenir ». <button class="sm" data-procre="${c.id}">Remettre dans le suivi</button></div>`:'')+(soc?sec('1. Bienvenue et nouveau portail','Courriel de bienvenue : présente le portail client et donne son accès. À envoyer en premier : le client en a besoin pour signer le contrat et la procuration.',acc,
       resteAcc.length?`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="pri" id="trGo">${dejà?'Relancer le client (étapes restantes)':'Envoyer la trousse d’accueil'}</button><span class="sub" style="font-size:13px">Vous verrez le courriel avant l’envoi.</span></div>`:'')
     :`<p class="sub" style="margin-top:0">Particulier : pas de trousse ni de courriel de bienvenue. Envoyez seulement les autorisations nécessaires; l’accès au portail est inclus au besoin dans le courriel de la procuration.</p>${sec('Accès au portail','',G(['portail']))}`)
-   +sec(`${soc?'2. ':''}Autorisations`,'Chacune part dans son propre courriel, quand vous en avez besoin.',G(['arc','mr69']))
-   +sec(`${soc?'3. ':''}Dossier`,'',G(['contrat','identite']))
+   +sec(`${soc?'2. ':''}Autorisations`,'Courriel ARC : les étapes pour nous ajouter comme représentant, et l’annonce de la procuration Revenu Québec qu’il signera dans son portail. Ensuite, la procuration MR-69 part dans son propre courriel.',G(['arc','mr69']))
+   +sec(`${soc?'3. ':''}Contrat de services et débits préautorisés`,'Préparez le contrat dans l’onglet « Contrat de services », puis envoyez-le : le client reçoit un courriel qui explique les débits préautorisés et le signe dans son portail, avec ses informations bancaires.',G(['contrat','identite']))
    +(E.every(e=>e.ok)?'<p class="info" style="margin-top:14px">✓ Dossier ouvert : tout est reçu.</p>':'');
   $('trMr')?.addEventListener('change',e=>{TRMR=e.target.files[0]||null;fTrousse()})}
 /* ks : ce que le courriel doit contenir. Trousse = accès au portail (+ questionnaire d'ouverture pour une société);
@@ -195,18 +203,20 @@ Nous la transmettons ensuite à Revenu Québec. Vous pouvez retirer cette procur
 Vous avez une question? Répondez simplement à ce courriel.
 
 Merci!`}
-const TR_SUJ={trousse:'Bienvenue chez Boujrad CPA Inc. — l’accès à votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Autoriser Boujrad CPA comme représentant auprès de l’ARC';
+const TR_SUJ={trousse:'Boujrad CPA Inc. — votre nouveau portail client',trousseN:'Bienvenue chez Boujrad CPA Inc. — votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Vos autorisations ARC et Revenu Québec — Boujrad CPA Inc.';
 function trDialogue(c,mode,o,b){const T={trousse:['Trousse d’accueil',TR_SUJ.trousse,trTexte(c,o)],relance:['Relance',TR_SUJ.relance,trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)',TR_SUJ.mr69,mrTexte(c,o)]}[mode];
   let d=$('trDlg');if(!d){d=document.createElement('dialog');d.id='trDlg';d.style.cssText='max-width:680px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
   d.innerHTML=`<h2 style="margin:0 0 6px">${T[0]} — ${esc(c.nom)}</h2><label class="f"><b>À</b><input id="trTo" type="email" value="${esc(c.courriel||'')}"></label>
+${mode!=='mr69'?`<label class="opt" style="margin-top:8px"><input type="checkbox" id="trNv"> <span>Nouveau client (sinon : client actuel, annonce du nouveau portail)</span></label>`:''}
     <label class="f" style="margin-top:8px"><b>Objet</b><input id="trS" value="${esc(T[1])}"></label>
     <label class="f" style="margin-top:8px"><b>Message</b><textarea id="trT" style="min-height:340px;font-size:14px">${esc(T[2])}</textarea></label><p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.${mode==='mr69'?'':' Une tâche de suivi est créée dans 7 jours.'}</p>
     <div class="row" style="margin-top:12px"><button class="pri" id="trSend">Envoyer</button><button id="trX">Annuler</button><span class="msg" id="trM"></span></div>`;
   d.querySelector('#trX').onclick=()=>{d.close();b.disabled=false};d.showModal();
+  d.querySelector('#trNv')?.addEventListener('change',e=>{const nv=e.target.checked;$('trT').value=trTexte(c,o,nv);$('trS').value=mode==='relance'?TR_SUJ.relance:nv?TR_SUJ.trousseN:TR_SUJ.trousse});
   d.querySelector('#trSend').onclick=async()=>{const to=$('trTo').value.trim();if(!okMail(to)){$('trM').textContent='Courriel invalide.';return}$('trSend').disabled=true;$('trM').textContent='Envoi…';
     try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:$('trS').value,text:$('trT').value});
       if(mode==='mr69')await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`Procuration Revenu Québec (MR-69) à signer envoyée à ${to}${o.invite?' (avec l’accès au portail)':''}`,auteur:who()});
-      else{await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`${mode==='relance'?'Relance de la trousse d’accueil':'Trousse d’accueil envoyée'} à ${to} : ${[o.invite&&'accès au portail',o.quest&&'questionnaire d’ouverture'].filter(Boolean).join(', ')||'bienvenue'}`,auteur:who()});
+      else{await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`${mode==='relance'?'Relance de la trousse d’accueil':'Trousse d’accueil envoyée'} à ${to} : bienvenue et nouveau portail${o.invite?' (avec l’accès)':''}`,auteur:who()});
         await sb.from('cc_taches').insert({client_id:c.id,titre:`Suivi de la trousse d’accueil — ${c.nom}`,echeance:new Date(Date.now()+7*864e5).toLocaleDateString('fr-CA'),priorite:'normale'})}
       d.close();notify(`${T[0]} envoyée à ${to}`);await reopen();FT='trousse';rCli()}
     catch(err){$('trM').textContent='Envoi impossible : '+(err.message||err);$('trSend').disabled=false}}}
@@ -216,7 +226,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('#trGo,[dat
   if(b.dataset.trsend==='arc'){repDlg(c);return}
   if(!c.courriel){notify('Ajoutez d’abord le courriel du client dans sa fiche.',1);return}
   const mode=b.dataset.trsend==='mr69'?'mr69':/Relancer/.test(b.textContent)?'relance':'trousse';
-  b.disabled=true;let o;try{o=await trPreparer(c,mode==='mr69'?['portail','mr69']:['portail','quest'])}catch(err){notify('Préparation impossible : '+(err.message||err),1);b.disabled=false;return}
+  b.disabled=true;let o;try{o=await trPreparer(c,mode==='mr69'?['portail','mr69']:['portail'])}catch(err){notify('Préparation impossible : '+(err.message||err),1);b.disabled=false;return}
   trDialogue(c,mode,o,b)});
 /* Famille et sociétés liées : liens entre fiches (dans les deux sens) et personnes à charge, visibles ensemble dans la fiche */
 const LIENS=[['Conjoint(e)','Conjoint(e)'],['Enfant','Parent'],['Parent','Enfant'],['Actionnaire','Société'],['Société','Actionnaire'],['Société mère (holding)','Filiale'],['Filiale','Société mère (holding)'],['Associé(e)','Associé(e)'],['Autre lien','Autre lien']];

@@ -155,9 +155,43 @@ Merci!
 
 Boujrad CPA Inc.`,
   };
-  if (p.contrat_id) return {
-    sujet: `Votre contrat de services avec Boujrad CPA Inc. est prêt à signer`,
-    texte: `Bonjour${cli.contact ? " " + cli.contact : ""},
+  if (p.contrat_id) {
+    // Contrat : explique les débits préautorisés quand le contrat en prévoit (montant, début, autres services, fin du contrat)
+    const d = (p.contrat_donnees || {}) as Record<string, string | boolean>;
+    const ct = String(cli.contact || "").split(" ")[0];
+    const mt = parseFloat(String(d.dpaMontant || "").replace(",", "."));
+    const debut = String(d.dpaDebut || "");
+    const veille = /^\d{4}-\d\d-\d\d$/.test(debut) ? new Date(Date.parse(debut + "T12:00:00Z") - 864e5).toISOString().slice(0, 10) : "";
+    const jour = String(d.dpaJour || "1");
+    const dpa = !!d.dpa && mt > 0;
+    return {
+      sujet: dpa ? `Votre contrat de services et vos débits préautorisés à signer${veille ? " avant le " + longue(veille) : ""} — Boujrad CPA Inc.` : `Votre contrat de services avec Boujrad CPA Inc. est prêt à signer`,
+      texte: dpa ? `Bonjour${ct ? " " + ct : ""},
+
+Dans le cadre de la réorganisation de notre cabinet, chaque client a maintenant un contrat de services en bonne et due forme. Le vôtre est prêt à signer dans votre portail client.
+
+Ce qui change à compter du ${longue(debut)} :
+
+• Débits préautorisés pour les services récurrents. Les services prévus à votre contrat (par exemple la tenue de livres, les déclarations de taxes, les états financiers et la déclaration de revenus de la société) sont payés uniquement par débit préautorisé. Leur coût annuel est réparti en 12 versements égaux : ${money(mt)} plus taxes, prélevé le ${jour === "1" ? "1er" : jour} de chaque mois. C'est désormais le seul mode de paiement pour ces services.
+
+• Une facture avant chaque prélèvement. Elle est déposée dans votre portail, avec le détail.
+
+• Les autres services sont facturés à part. Tout service qui n'est pas prévu au contrat (un travail ponctuel, une demande particulière, un rattrapage, etc.) fait l'objet d'une facture distincte dans votre portail, que vous payez sur réception. Ces factures ne sont pas prélevées automatiquement.
+
+• Si le contrat prend fin, nous faisons un ajustement selon les services réellement rendus : les sommes prélevées pour des services non rendus vous sont remboursées, et les services rendus qui ne sont pas encore couverts par les prélèvements sont facturés.
+
+Ce que nous vous demandons${veille ? ", au plus tard le " + longue(veille) : ""} :
+1. Connectez-vous à votre portail client : ${site}/portail.html
+2. Section « À payer et documents du cabinet », bouton « Lire et signer le contrat ».
+3. Lisez le contrat, signez-le, puis remplissez l'accord de débits préautorisés : nom de votre institution financière et numéros de transit, d'institution et de compte. Un spécimen de chèque ou votre relevé bancaire vous aide à les trouver.
+
+Vous recevrez une confirmation par courriel une fois l'accord enregistré.
+
+Vous avez une question avant de signer? Répondez à ce courriel ou écrivez-nous dans la section « Messages » du portail.
+
+Merci de votre confiance!
+
+Boujrad CPA Inc.` : `Bonjour${cli.contact ? " " + cli.contact : ""},
 
 Votre contrat de services professionnels avec Boujrad CPA Inc. est prêt.
 
@@ -170,7 +204,8 @@ Si vous avez des questions avant de signer, écrivez-nous dans la section « Mes
 Merci de votre confiance!
 
 Boujrad CPA Inc.`,
-  };
+    };
+  }
   // Paiement au gouvernement : avec un montant, ou sans montant quand il figure seulement sur la déclaration jointe
   const paie = !!p.organisme && p.organisme !== "Aucun paiement" && !p.signature_requise && (p.montant > 0 || p.montant == null);
   const quoi = p.titre + (p.periode ? ` (${p.periode})` : "");
@@ -345,6 +380,7 @@ Boujrad CPA Inc.`);
 
     const { data: p } = await admin.from("cc_publications").select("*, cc_clients(*)").eq("id", body.publication_id).maybeSingle();
     if (!p) return json({ error: "document introuvable" }, 404);
+    if (p.contrat_id) { const { data: k } = await admin.from("cc_contrats").select("donnees").eq("id", p.contrat_id).maybeSingle(); p.contrat_donnees = k?.donnees || {}; }
 
     if (body.action === "publication") {
       const { data: membre } = await admin.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle();
