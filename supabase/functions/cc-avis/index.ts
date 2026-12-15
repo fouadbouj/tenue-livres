@@ -174,6 +174,8 @@ Ce qui change à compter du ${longue(debut)} :
 
 • Débits préautorisés pour les services récurrents. Les services prévus à votre contrat (par exemple la tenue de livres, les déclarations de taxes, les états financiers et la déclaration de revenus de la société) sont payés uniquement par débit préautorisé. Leur coût annuel est réparti en 12 versements égaux : ${money(mt)} plus taxes, prélevé au début de chaque mois (le ${jour === "1" ? "1er" : jour} du mois), à partir du ${longue(debut)}. C'est désormais le seul mode de paiement pour ces services.
 
+• Les débits couvrent les services à partir du ${longue(debut)}. Les services de la période précédente ne sont pas inclus : vos factures déjà émises, et les travaux qui portent sur ${debut ? "l'année " + (parseInt(debut.slice(0, 4)) - 1) : "la période précédente"} (par exemple les états financiers et la déclaration de revenus d'un exercice terminé en ${debut ? parseInt(debut.slice(0, 4)) - 1 : "cours d'année"}), sont facturés à part, comme avant, et payables sur réception.
+
 • Une facture avant chaque prélèvement. Elle est déposée dans votre portail, avec le détail.
 
 • Les autres services sont facturés à part. Tout service qui n'est pas prévu au contrat (un travail ponctuel, une demande particulière, un rattrapage, etc.) fait l'objet d'une facture distincte dans votre portail, que vous payez sur réception. Ces factures ne sont pas prélevées automatiquement.
