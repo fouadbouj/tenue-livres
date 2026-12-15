@@ -22,8 +22,10 @@ type Periode = { periode: string; debut: string; fin: string; echeance: string }
 
 // Périodes terminées d'un client, de « depuis » jusqu'à aujourd'hui
 export function periodes(c: Client, aujourdhui: Date): Periode[] {
-  const M = +String((c as any).tps_fin_exercice || c.fin_exercice || "12-31").slice(0, 2) || 12, out: Periode[] = [];
-  const pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12;
+  const pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12, out: Periode[] = [];
+  // fin d'exercice TPS/TVQ distincte de celle de l'impôt : sans elle (trimestriel ou annuel), on ne devine pas
+  const M = +String((c as any).tps_fin_exercice || "").slice(0, 2) || (pas === 1 ? 12 : 0);
+  if (!M) return out;
   const dep = new Date(c.depuis + "T00:00:00Z");
   for (let y = dep.getUTCFullYear() - 1; y <= aujourdhui.getUTCFullYear(); y++) {
     for (let m = 1; m <= 12; m++) {
@@ -245,8 +247,8 @@ function obligations(c: any, y1: number, y2: number): Ob[] {
     if (c.type !== "particulier") {
       const fe = `${y}-${mmdd}`;
       if (c.tps_tvq !== false) {
-        const M = +String(c.tps_fin_exercice || mmdd).slice(0, 2), pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12;
-        for (let m = 1; m <= 12; m++) {
+        const pas = c.frequence === "mensuelle" ? 1 : c.frequence === "trimestrielle" ? 3 : 12, M = +String(c.tps_fin_exercice || "").slice(0, 2) || (pas === 1 ? 12 : 0);
+        for (let m = 1; M && m <= 12; m++) {
           if (pas > 1 && ((m - M) % pas + pas) % pas !== 0) continue;
           const fin = ymd(finMois(y, m));
           add("tps:" + fin, "TPS/TVQ", "Déclaration et paiement de TPS/TVQ", ymd(pas === 12 ? finMois(y, m + 3) : finMois(y, m + 1)), `période se terminant le ${court(fin)}`);

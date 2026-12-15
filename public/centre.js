@@ -32,7 +32,7 @@ const fn=async(name,body)=>{const{data,error}=await sb.functions.invoke(name,{bo
 
 /* périodes terminées (même logique que la fonction cc-rappels) */
 const iso=d=>d.toISOString().slice(0,10),finMois=(y,m)=>new Date(Date.UTC(y,m,0));
-function periodes(c,auj=new Date()){const M=+String(c.tps_fin_exercice||c.fin_exercice).slice(0,2)||12,pas=c.frequence==='mensuelle'?1:c.frequence==='trimestrielle'?3:12,dep=new Date(c.depuis+'T00:00:00Z'),out=[];
+function periodes(c,auj=new Date()){const pas=c.frequence==='mensuelle'?1:c.frequence==='trimestrielle'?3:12,M=+String(c.tps_fin_exercice||'').slice(0,2)||(pas===1?12:0),dep=new Date(c.depuis+'T00:00:00Z'),out=[];if(!M)return out;   /* fin d'exercice TPS/TVQ distincte de celle de l'impôt : sans elle (trimestriel ou annuel), aucune période */
   for(let y=dep.getUTCFullYear()-1;y<=auj.getUTCFullYear();y++)for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=finMois(y,m);if(fin>=auj||fin<dep)continue;
     out.push({periode:`${pas===1?'M':pas===3?'T':'A'}-${iso(fin)}`,debut:iso(new Date(Date.UTC(y,m-pas,1))),fin:iso(fin),echeance:iso(pas===12?finMois(y,m+3):finMois(y,m+1))})}return out}
 const STP={'à envoyer':'g','envoyée':'g','reçue':'ok','apportée au bureau':'ok','traitée':'','annulée':''};
@@ -343,8 +343,8 @@ function fFiche(){const c={type:'entreprise',statut:'actif',forme:'Société par
       <label class="opt"><input type="checkbox" id="cEmp"${c.employeur?' checked':''}> <span>Employeur (remises de DAS, T4/RL-1, CNESST)</span></label>
       <div class="grid" id="cDasBloc"${c.employeur?'':' hidden'}><label class="f"><b>Fréquence des remises de DAS</b><select id="cDasF">${[['mensuelle','Mensuelle — le 15 du mois suivant'],['trimestrielle','Trimestrielle — le 15 du mois suivant le trimestre'],['annuelle','Annuelle (Québec, petites retenues) — le 15 janvier']].map(([k,t])=>`<option value="${k}"${(c.das_frequence||'mensuelle')===k?' selected':''}>${t}</option>`).join('')}</select><small class="sub">Selon l’avis de Revenu Québec et de l’ARC. La fréquence annuelle n’existe qu’au Québec : au fédéral, inscrivez l’échéance dans une tâche.</small></label></div>
       <label class="opt"><input type="checkbox" id="cTx"${c.tps_tvq!==false?' checked':''}> <span>Inscrit à la TPS/TVQ</span></label>
-      <div class="grid" id="cTxBloc"${c.tps_tvq===false?' hidden':''}>${sel('cF','Fréquence de déclaration TPS/TVQ','frequence',['mensuelle','trimestrielle','annuelle'])}<label class="f"><b>Fin d’exercice TPS/TVQ</b><input id="cTxX" value="${esc(c.tps_fin_exercice||'')}" maxlength="5"><small class="sub">Laisser vide si c’est la même que pour l’impôt. Sinon MM-JJ (ex. 12-31).</small></label><label class="f"><b>Demander les documents à partir du</b><input id="cD" type="date" value="${v('depuis')}"><small class="sub">Première période suivie par le cabinet.</small></label></div>
-      <p class="sub" id="cTxAide"${c.tps_tvq===false?' hidden':''} style="font-size:13px;margin:4px 0 0">Les périodes de TPS/TVQ sont calculées à partir de la <strong>fin d’exercice TPS/TVQ</strong>, ou de celle de l’impôt si elle est vide. Exemple : exercice terminé le 31 mars en trimestriel → périodes finissant en juin, septembre, décembre et mars. Vérifiez sur l’avis d’inscription ou dans Mon dossier.</p>
+      <div class="grid" id="cTxBloc"${c.tps_tvq===false?' hidden':''}>${sel('cF','Fréquence de déclaration TPS/TVQ','frequence',['mensuelle','trimestrielle','annuelle'])}<label class="f"><b>Fin d’exercice TPS/TVQ</b><input id="cTxX" value="${esc(c.tps_fin_exercice||'')}" maxlength="5"><small class="sub">MM-JJ (ex. 12-31), selon l’avis d’inscription. Distincte de la fin d’exercice de l’impôt, même si c’est souvent la même date. Inutile en mensuel.</small></label><label class="f"><b>Demander les documents à partir du</b><input id="cD" type="date" value="${v('depuis')}"><small class="sub">Première période suivie par le cabinet.</small></label></div>
+      <p class="sub" id="cTxAide"${c.tps_tvq===false?' hidden':''} style="font-size:13px;margin:4px 0 0">Les périodes de TPS/TVQ sont calculées à partir de la <strong>fin d’exercice TPS/TVQ</strong> seulement (jamais celle de l’impôt). Tant qu’elle n’est pas inscrite, en trimestriel ou en annuel, aucune période n’est suivie ni demandée. Exemple : exercice terminé le 31 mars en trimestriel → périodes finissant en juin, septembre, décembre et mars. Vérifiez sur l’avis d’inscription ou dans Mon dossier.</p>
       <div id="cTxBloc2"${c.tps_tvq===false?' hidden':''}><label class="f" style="margin-top:10px"><b>Documents demandés (texte du courriel de rappel)</b><textarea id="cT">${v('documents')}</textarea></label>
       <label class="opt"><input type="checkbox" id="cA"${c.actif?' checked':''}> <span>Envoyer automatiquement les demandes de documents et les rappels</span></label></div>
       <h3 style="margin-top:16px">Registraire des entreprises — mise à jour annuelle</h3>
@@ -383,18 +383,18 @@ Réponds uniquement en JSON : {"trouve":true,"neq":"1234567890","nom":"nom léga
     m.innerHTML=`✓ ${n} champ(s) rempli(s) (en vert) d’après le Registraire${r.statut?` · statut : ${esc(r.statut)}`:''}${r.date_immatriculation?` · immatriculée le ${esc(r.date_immatriculation)}`:''}${r.source?` · <a href="${esc(r.source)}" target="_blank" rel="noopener">source</a>`:''}. Vérifiez avant d’enregistrer.`}
   catch(e){m.textContent='Recherche impossible : '+e.message}finally{$('cNeqGo').disabled=false}}
 /* ---------- fiche client : champs obligatoires ---------- */
-const CHAMPS={cN:'Nom',cC:'Personne-ressource',cE:'Courriel',cTel:'Téléphone',cFo:'Forme juridique',cNeq:'NEQ',cBn:'Numéro d’entreprise (ARC)',cX:'Fin d’exercice',cAd:'Adresse',cVi:'Ville',cCp:'Code postal',cTps:'Numéro de TPS',cTvq:'Numéro de TVQ'};
+const CHAMPS={cTxX:'Fin d’exercice TPS/TVQ',cN:'Nom',cC:'Personne-ressource',cE:'Courriel',cTel:'Téléphone',cFo:'Forme juridique',cNeq:'NEQ',cBn:'Numéro d’entreprise (ARC)',cX:'Fin d’exercice',cAd:'Adresse',cVi:'Ville',cCp:'Code postal',cTps:'Numéro de TPS',cTvq:'Numéro de TVQ'};
 /* astérisque rouge sur les champs obligatoires de la fiche, selon le type, la forme, le statut et l'inscription aux taxes */
 function marqueReq(){if(!$('cN'))return;const r={type:$('cTy')?.value,forme:$('cFo')?.value,statut:$('cSt')?.value},ids=new Set(manquants(r).m);
-  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&r.statut!=='prospect')ids.add('cFo');if($('cTx')?.checked&&r.type!=='particulier'&&r.statut!=='prospect'){ids.add('cTps');ids.add('cTvq')}
+  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&r.statut!=='prospect')ids.add('cFo');if($('cTx')?.checked&&r.type!=='particulier'&&r.statut!=='prospect'){ids.add('cTps');ids.add('cTvq');if(($('cF')?.value||'')!=='mensuelle')ids.add('cTxX')}
   Object.keys(CHAMPS).forEach(id=>{const b=$(id)?.closest('label')?.querySelector('b');if(b)b.classList.toggle('req',ids.has(id))})}
-document.addEventListener('change',e=>{if(['cTy','cFo','cSt','cTx'].includes(e.target.id))marqueReq()});
+document.addEventListener('change',e=>{if(['cTy','cFo','cSt','cTx','cF'].includes(e.target.id))marqueReq()});
 function manquants(r){const m=[],fmt=[],v=x=>String(x||'').trim(),soc=r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||''),pros=r.statut==='prospect';
   if(!v(r.nom))m.push('cN');
   if(pros){if(!v(r.courriel)&&!v(r.telephone))m.push('cE')}
   else{if(!v(r.contact))m.push('cC');if(!v(r.courriel))m.push('cE');
     if(soc){if(!v(r.forme))m.push('cFo');if(!v(r.neq))m.push('cNeq');if(!v(r.no_entreprise))m.push('cBn');if(!/^\d\d-\d\d$/.test(v(r.fin_exercice)))m.push('cX');if(!v(r.adresse))m.push('cAd');if(!v(r.ville))m.push('cVi');if(!v(r.code_postal))m.push('cCp')}
-    if(r.tps_tvq&&r.type!=='particulier'){if(!v(r.no_tps))m.push('cTps');if(!v(r.no_tvq))m.push('cTvq')}}
+    if(r.tps_tvq&&r.type!=='particulier'){if(!v(r.no_tps))m.push('cTps');if(!v(r.no_tvq))m.push('cTvq');if(r.frequence!=='mensuelle'&&!/^\d\d-\d\d$/.test(v(r.tps_fin_exercice)))m.push('cTxX')}}
   if(v(r.courriel)&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v(r.courriel)))fmt.push(['cE','adresse invalide']);
   if(v(r.neq)&&!/^\d{10}$/.test(v(r.neq).replace(/\s/g,'')))fmt.push(['cNeq','10 chiffres']);
   if(v(r.no_entreprise)&&!/^\d{9}/.test(v(r.no_entreprise).replace(/\s/g,'')))fmt.push(['cBn','9 chiffres']);
@@ -522,7 +522,7 @@ function obligations0(c,y1,y2){const out=[],st=c.statut||'actif';if(st==='inacti
   const mmdd=c.fin_exercice||'12-31';
   for(let y=y1-1;y<=y2;y++){
     if(c.type!=='particulier'){const fe=`${y}-${mmdd}`;
-      if(c.tps_tvq!==false){const M=+String(c.tps_fin_exercice||mmdd).slice(0,2),pas=c.frequence==='mensuelle'?1:c.frequence==='trimestrielle'?3:12;
+      if(c.tps_tvq!==false){const pas=c.frequence==='mensuelle'?1:c.frequence==='trimestrielle'?3:12,M=+String(c.tps_fin_exercice||'').slice(0,2)||(pas===1?12:0);if(M)
         for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=ymd(fMois(y,m));const ech=ymd(pas===12?fMois(y,m+3):fMois(y,m+1));add('tps:'+fin,'TPS/TVQ','Déclaration et paiement de TPS/TVQ',ech,`Période se terminant le ${dl(fin)}`)}}
       if(societe(c)){if(!c.checklist?.sansSolde){add('soldeqc:'+fe,'Impôt','Paiement du solde d’impôt — Québec',plusMois(fe,2),`Exercice terminé le ${dl(fe)} (2 mois)`);
         add('soldefed:'+fe,'Impôt','Paiement du solde d’impôt — fédéral',plusMois(fe,c.spcc_dpe?3:2),`Exercice terminé le ${dl(fe)} (${c.spcc_dpe?'3 mois, SPCC avec DPE':'2 mois'})`)}
