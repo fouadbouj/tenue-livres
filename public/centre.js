@@ -104,7 +104,7 @@ Pour que nous puissions communiquer avec l’Agence du revenu du Canada (ARC) en
 Vous n’avez pas encore de compte de l’ARC? Voici comment le créer : https://boujradcpa.com/guides/compte-arc.html
 Le guide complet : https://boujradcpa.com/guides/autoriser-representant.html
 
-Pour Revenu Québec, vous n’avez rien à faire de ce côté : nous préparons la procuration (formulaire MR-69) et vous la recevrez dans votre portail client, à signer en ligne. Un courriel vous avisera quand elle sera prête.
+Pour Revenu Québec, vous n’avez rien à faire pour l’instant : vous recevrez un autre courriel pour l’autorisation.
 
 Vous pouvez retirer cet accès en tout temps dans votre compte de l’ARC. Répondez simplement à ce courriel une fois que c’est fait, ou si vous avez la moindre question.
 
@@ -155,9 +155,9 @@ Dans le portail, vous trouverez :
 
 ${acces}
 
-Dans les prochains jours, vous recevrez deux autres courriels :
-1. Vos autorisations : les étapes pour nous ajouter comme représentant auprès de l’ARC, et la procuration de Revenu Québec à signer dans le portail.
-2. Votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents à compter de janvier.
+Dans les prochains jours, vous recevrez aussi, dans des courriels séparés :
+• votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents à compter de janvier;
+• les autorisations dont nous avons besoin pour agir en votre nom auprès de l’ARC et de Revenu Québec.
 
 Vous avez une question? Répondez simplement à ce courriel ou écrivez-nous dans la section « Messages » du portail.
 
@@ -171,7 +171,7 @@ function fTrousse(){const c=EDIT,soc=societe(c),E=trEtat(c),G=k=>E.filter(e=>k.i
   $('fBody').innerHTML=(c.checklist?.procNA?`<div class="info" style="margin-bottom:12px">Procurations marquées « pas nécessaires » le ${esc(c.checklist.procNA)} : ce client n’apparaît pas dans « Procurations à obtenir ». <button class="sm" data-procre="${c.id}">Remettre dans le suivi</button></div>`:'')+(soc?sec('1. Bienvenue et nouveau portail','Courriel de bienvenue : présente le portail client et donne son accès. À envoyer en premier : le client en a besoin pour signer le contrat et la procuration.',acc,
       resteAcc.length?`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="pri" id="trGo">${dejà?'Relancer le client (étapes restantes)':'Envoyer la trousse d’accueil'}</button><span class="sub" style="font-size:13px">Vous verrez le courriel avant l’envoi.</span></div>`:'')
     :`<p class="sub" style="margin-top:0">Particulier : pas de trousse ni de courriel de bienvenue. Envoyez seulement les autorisations nécessaires; l’accès au portail est inclus au besoin dans le courriel de la procuration.</p>${sec('Accès au portail','',G(['portail']))}`)
-   +sec(`${soc?'2. ':''}Autorisations`,'Courriel ARC : les étapes pour nous ajouter comme représentant, et l’annonce de la procuration Revenu Québec qu’il signera dans son portail. Ensuite, la procuration MR-69 part dans son propre courriel.',G(['arc','mr69']))
+   +sec(`${soc?'2. ':''}Autorisations`,'Indépendantes de la trousse : envoyez-les quand vous êtes prêt. Le courriel ARC donne les étapes pour vous ajouter comme représentant et annonce un autre courriel pour Revenu Québec; la procuration MR-69 part dans son propre courriel, quand vous l’avez produite.',G(['arc','mr69']))
    +sec(`${soc?'3. ':''}Contrat de services et débits préautorisés`,'Préparez le contrat dans l’onglet « Contrat de services », puis envoyez-le : le client reçoit un courriel qui explique les débits préautorisés et le signe dans son portail, avec ses informations bancaires.',G(['contrat','identite']))
    +(E.every(e=>e.ok)?'<p class="info" style="margin-top:14px">✓ Dossier ouvert : tout est reçu.</p>':'');
   $('trMr')?.addEventListener('change',e=>{TRMR=e.target.files[0]||null;fTrousse()})}
