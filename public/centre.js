@@ -101,8 +101,8 @@ Pour que nous puissions communiquer avec l’Agence du revenu du Canada (ARC) en
 3. Entrez ${lab} : ${val}. Vérifiez que le nom affiché est « Boujrad CPA Inc. ».
 4. Choisissez le NIVEAU 2, AUCUNE date de fin (sans limite) et l’accès EN LIGNE${soc?', pour le numéro d’entreprise au complet':''}, puis confirmez.
 
-Vous n’avez pas encore de compte de l’ARC? Voici comment le créer : https://boujradcpa.com/guides/compte-arc.html
-Le guide complet : https://boujradcpa.com/guides/autoriser-representant.html
+Vous n’avez pas encore de compte de l’ARC? Voici comment le créer : https://www.boujradcpa.com/guides/compte-arc.html
+Le guide complet : https://www.boujradcpa.com/guides/autoriser-representant.html
 
 Pour Revenu Québec, vous n’avez rien à faire pour l’instant : vous recevrez un autre courriel pour l’autorisation.
 

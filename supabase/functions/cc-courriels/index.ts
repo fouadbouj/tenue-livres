@@ -57,13 +57,13 @@ const TITRES: Record<string, string> = { "fouad.boujrad@boujradcpa.com": "Associ
 function signatureHtml(nom: string, adresse: string, titre?: string) {
   const t = titre || TITRES[adresse] || "", s = "font-size:13px;line-height:18px;color:#41506a";
   return `<br><table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#0b1626;border-collapse:collapse">
- <tr><td style="padding:2px 18px 0 0;vertical-align:top;border-right:3px solid #c99d45"><a href="https://boujradcpa.com" style="text-decoration:none"><img src="https://app.boujradcpa.com/courriel/bcpa.png" width="96" height="38" alt="bCPA. — Boujrad CPA" style="display:block;border:0"></a></td>
+ <tr><td style="padding:2px 18px 0 0;vertical-align:top;border-right:3px solid #c99d45"><a href="https://www.boujradcpa.com" style="text-decoration:none"><img src="https://app.boujradcpa.com/courriel/bcpa.png" width="96" height="38" alt="bCPA. — Boujrad CPA" style="display:block;border:0"></a></td>
   <td style="padding:0 0 0 16px;vertical-align:top">
    <div style="font-size:16px;font-weight:bold;line-height:20px;color:#0b1626">${esc(nom)}</div>${t ? `<div style="${s}">${esc(t)}</div>` : ""}
-   <div style="${s}"><a href="https://boujradcpa.com" style="color:#41506a;text-decoration:none">Boujrad CPA Inc. · Comptables professionnels agréés</a></div>
+   <div style="${s}"><a href="https://www.boujradcpa.com" style="color:#41506a;text-decoration:none">Boujrad CPA Inc. · Comptables professionnels agréés</a></div>
    <div style="${s};padding-top:6px">220-672, boulevard des Laurentides, Laval (Québec) H7G 2V9</div>
    <div style="font-size:13px;line-height:18px;padding-top:2px"><a href="mailto:${esc(adresse)}" style="color:#0b1626;text-decoration:none">${esc(adresse)}</a></div>
-   <div style="font-size:13px;line-height:18px;padding-top:2px"><a href="https://boujradcpa.com" style="color:#0b1626;text-decoration:none;font-weight:bold">www.boujradcpa.com</a></div>
+   <div style="font-size:13px;line-height:18px;padding-top:2px"><a href="https://www.boujradcpa.com" style="color:#0b1626;text-decoration:none;font-weight:bold">www.boujradcpa.com</a></div>
    <div style="font-size:13px;line-height:18px;padding-top:8px"><a href="https://app.boujradcpa.com/rdv.html" style="color:#9a7224;text-decoration:none;font-weight:bold">Prendre rendez-vous</a> &nbsp;·&nbsp; <a href="https://app.boujradcpa.com/portail.html" style="color:#9a7224;text-decoration:none;font-weight:bold">Portail client</a></div></td></tr>
  <tr><td colspan="2" style="padding-top:12px;font-size:10px;line-height:14px;color:#8a94a6;max-width:560px"><strong>CONFIDENTIEL</strong> — Ce courriel peut contenir des renseignements confidentiels destinés uniquement à son destinataire. Si vous l’avez reçu par erreur, merci de nous en aviser et de le supprimer. Pour votre sécurité, n’envoyez jamais votre numéro d’assurance sociale par courriel : déposez-le dans votre portail client.<br><strong>CONFIDENTIAL</strong> — This e-mail may contain confidential information intended only for its addressee. If you received it in error, please notify us and delete it.</td></tr></table>`;
 }
@@ -92,21 +92,21 @@ async function savoirCabinet(admin: any): Promise<string> {
   parts.push(`Liens utiles à donner aux clients :
 - Prendre rendez-vous en ligne : ${site}/rdv.html
 - Portail client sécurisé (déposer des documents, signer, voir ses avis, payer) : ${site}/portail.html
-- Site du cabinet : https://boujradcpa.com
-- Guides pas à pas (donner le lien qui répond à la question) : https://boujradcpa.com/guides/
-  · Créer son compte de l'ARC (Mon dossier) : https://boujradcpa.com/guides/compte-arc.html
-  · Mon dossier de Revenu Québec (citoyens) : https://boujradcpa.com/guides/mon-dossier-revenu-quebec.html
-  · Nous autoriser comme représentant (ARC et Revenu Québec) : https://boujradcpa.com/guides/autoriser-representant.html
-  · Mon dossier d'entreprise de l'ARC : https://boujradcpa.com/guides/mon-dossier-entreprise-arc.html
-  · Mon dossier pour les entreprises et clicSÉQUR : https://boujradcpa.com/guides/mon-dossier-entreprises-revenu-quebec.html
-  · Payer l'ARC et Revenu Québec : https://boujradcpa.com/guides/payer-arc-revenu-quebec.html
-  · Dépôt direct : https://boujradcpa.com/guides/depot-direct.html
-  · Acomptes provisionnels : https://boujradcpa.com/guides/acomptes-provisionnels.html
-  · Inscription à la TPS et à la TVQ : https://boujradcpa.com/guides/inscription-tps-tvq.html
-  · CNESST (dossier d'employeur, déclaration des salaires) : https://boujradcpa.com/guides/cnesst-employeur.html
-  · Mise à jour annuelle au Registraire des entreprises : https://boujradcpa.com/guides/mise-a-jour-registraire.html
-  · Utiliser le portail client : https://boujradcpa.com/guides/portail-client.html
-  · Allocations pour enfants : https://boujradcpa.com/guides/allocations-enfants.html
+- Site du cabinet : https://www.boujradcpa.com
+- Guides pas à pas (donner le lien qui répond à la question) : https://www.boujradcpa.com/guides/
+  · Créer son compte de l'ARC (Mon dossier) : https://www.boujradcpa.com/guides/compte-arc.html
+  · Mon dossier de Revenu Québec (citoyens) : https://www.boujradcpa.com/guides/mon-dossier-revenu-quebec.html
+  · Nous autoriser comme représentant (ARC et Revenu Québec) : https://www.boujradcpa.com/guides/autoriser-representant.html
+  · Mon dossier d'entreprise de l'ARC : https://www.boujradcpa.com/guides/mon-dossier-entreprise-arc.html
+  · Mon dossier pour les entreprises et clicSÉQUR : https://www.boujradcpa.com/guides/mon-dossier-entreprises-revenu-quebec.html
+  · Payer l'ARC et Revenu Québec : https://www.boujradcpa.com/guides/payer-arc-revenu-quebec.html
+  · Dépôt direct : https://www.boujradcpa.com/guides/depot-direct.html
+  · Acomptes provisionnels : https://www.boujradcpa.com/guides/acomptes-provisionnels.html
+  · Inscription à la TPS et à la TVQ : https://www.boujradcpa.com/guides/inscription-tps-tvq.html
+  · CNESST (dossier d'employeur, déclaration des salaires) : https://www.boujradcpa.com/guides/cnesst-employeur.html
+  · Mise à jour annuelle au Registraire des entreprises : https://www.boujradcpa.com/guides/mise-a-jour-registraire.html
+  · Utiliser le portail client : https://www.boujradcpa.com/guides/portail-client.html
+  · Allocations pour enfants : https://www.boujradcpa.com/guides/allocations-enfants.html
 - Documents à fournir pour les impôts : ${site}/documents-impots.html
 Adresse du bureau : 220-672, boulevard des Laurentides, Laval (Québec) H7G 2V9.`);
   // Tarifs du catalogue (⚙ › Facturation)

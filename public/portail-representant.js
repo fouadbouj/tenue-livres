@@ -12,6 +12,6 @@ document.addEventListener('portail-pret',async()=>{const{sb,esc}=window.PORTAIL|
       <li>Entrez notre numéro ci-dessus et vérifiez que le nom affiché est « Boujrad CPA Inc. ».</li>
       <li>Choisissez : <b>niveau 2</b>, <b>aucune date de fin</b> (sans limite), <b>accès en ligne</b>, et pour une entreprise la portée <b>numéro d’entreprise au complet</b>. Puis confirmez.</li>
       <li>Revenu Québec : nous vous faisons signer la procuration (formulaire MR-69) dans ce portail.</li></ol>
-    <p style="margin:10px 0 0"><a href="https://boujradcpa.com/guides/autoriser-representant.html" target="_blank" rel="noopener">Voir le guide complet, étape par étape →</a></p></details>`;
+    <p style="margin:10px 0 0"><a href="https://www.boujradcpa.com/guides/autoriser-representant.html" target="_blank" rel="noopener">Voir le guide complet, étape par étape →</a></p></details>`;
   const main=document.querySelector('main');(main||document.body).appendChild(box);
   box.querySelector('#repCp')?.addEventListener('click',async e=>{try{await navigator.clipboard.writeText(R[k]);e.target.textContent='Copié ✓'}catch(x){}})});

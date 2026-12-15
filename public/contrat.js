@@ -59,7 +59,7 @@ function html(c,d,sig){
   .annexe{break-before:page}.muted{color:#555;font-size:10pt}@media print{body{margin:0;max-width:none}}
   .entete{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #c99d45;padding-bottom:12px;margin-bottom:22px}.entete .id{text-align:right;font-size:9pt;line-height:1.45;color:#41506a}.entete .id strong{color:#14213d;font-size:10pt}
   </style></head><body>
-  <div class="entete"><div>${LOGO_CAB}</div><div class="id"><strong>${CAB.nom}</strong><br>${CAB.adresse}<br>${CAB.ville}<br>admin@boujradcpa.com · boujradcpa.com</div></div>
+  <div class="entete"><div>${LOGO_CAB}</div><div class="id"><strong>${CAB.nom}</strong><br>${CAB.adresse}<br>${CAB.ville}<br>admin@boujradcpa.com · www.boujradcpa.com</div></div>
   <h1>CONTRAT DE SERVICES PROFESSIONNELS</h1><p class="st">${c.numero?esc(c.numero)+' · ':''}Entrée en vigueur le ${dLong(d.date)}</p>
   <div class="parties"><p><strong>ENTRE :</strong> <strong>${CAB.nom}</strong>, société par actions dont le siège est situé au ${CAB.adresse}, ${CAB.ville}, représentée par ${CAB.rep}, dûment autorisé (le « <strong>Cabinet</strong> »);</p>
   <p><strong>ET :</strong> ${client} (le « <strong>Client</strong> »).</p></div>
