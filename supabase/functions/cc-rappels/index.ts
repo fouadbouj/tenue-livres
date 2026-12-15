@@ -369,6 +369,8 @@ Deno.serve(async (req) => {
     let crees = 0, envoyes = 0;
     const erreurs: string[] = [];
     for (const c of (clients || []) as Client[]) {
+      // pas inscrit à la TPS/TVQ ou dossier inactif : aucune demande de documents TPS/TVQ
+      if ((c as any).tps_tvq === false || ((c as any).statut || "actif") === "inactif") continue;
       const recentes = periodes(c, auj).filter((p) => (auj.getTime() - new Date(p.fin).getTime()) / 864e5 <= 120);
       for (const p of recentes) {
         const { error } = await admin.from("cc_demandes").insert({ client_id: c.id, ...p }).select().maybeSingle();
