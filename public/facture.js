@@ -12,7 +12,7 @@ function taxesL(lignes,taxable=true){const nt=r2((lignes||[]).filter(l=>l.nt).re
 const fraisNT=f=>r2((f.lignes||[]).filter(l=>l.nt).reduce((s,l)=>s+ +l.montant,0));
 
 /* ---------- facture ---------- */
-function factureHtml(f,c){const a=(window.emetteurActuel&&window.emetteurActuel())||{},e={...(f.emetteur||{})};if(!e.tps&&a.tps)e.tps=a.tps;if(!e.tvq&&a.tvq)e.tvq=a.tvq;
+function factureHtml(f,c){const a=(window.emetteurActuel&&window.emetteurActuel())||{},e={...(f.emetteur||{})};const vr=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>=9&&!/^0+$/.test(d)};if(!vr(e.tps))e.tps=vr(a.tps)?a.tps:'';if(!vr(e.tvq))e.tvq=vr(a.tvq)?a.tvq:'';
   return `<!DOCTYPE html><html lang="fr-CA"><head><meta charset="utf-8"><title>Facture ${esc(f.numero||'')}</title><style>
   @page{size:letter;margin:2cm}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111;max-width:760px;margin:24px auto;padding:0 18px}
   .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c99d45;padding-bottom:14px}.logo{font:800 26pt Georgia,serif;color:#0b1626}.logo i{color:#c99d45;font-style:normal}
@@ -24,7 +24,7 @@ function factureHtml(f,c){const a=(window.emetteurActuel&&window.emetteurActuel(
   <p style="margin-top:18px"><strong>Facturé à :</strong><br>${esc(c.nom)}${c.adresse?'<br>'+esc(c.adresse):''}${c.ville?'<br>'+esc(c.ville)+(c.code_postal?' '+esc(c.code_postal):''):''}</p>
   <table><thead><tr><th>Description</th><th class="r">Montant</th></tr></thead><tbody>${(f.lignes||[]).map(l=>`<tr><td>${esc(l.description)}${l.nt?' <span class="muted">(non taxable)</span>':''}</td><td class="r">${money(l.montant)}</td></tr>`).join('')}</tbody></table>
   <table class="tot" style="width:320px;margin-left:auto"><tr><td>${fraisNT(f)?'Honoraires':'Sous-total'}</td><td class="r">${money(f.sous_total)}</td></tr><tr><td>TPS (5 %)${e.tps?`<br><span class="muted">${esc(e.tps)}</span>`:''}</td><td class="r">${money(f.tps)}</td></tr><tr><td>TVQ (9,975 %)${e.tvq?`<br><span class="muted">${esc(e.tvq)}</span>`:''}</td><td class="r">${money(f.tvq)}</td></tr>${fraisNT(f)?`<tr><td>Frais gouvernementaux (non taxables)</td><td class="r">${money(fraisNT(f))}</td></tr>`:''}<tr class="g"><td>Total</td><td class="r">${money(f.total)}</td></tr></table>
-  <div class="box">${f.mode==='dpa'?`<strong>Paiement par débit préautorisé.</strong> Le montant de ${money(f.total)} ${f.statut==='payée'?`a été prélevé${f.paye_le?' le '+dLong(f.paye_le):''}`:'sera prélevé dans votre compte'} conformément à votre accord de débits préautorisés. Aucune action n’est requise de votre part.`:`<strong>Modalités de paiement :</strong> ${f.statut==='payée'?`payée${f.paye_le?' le '+dLong(f.paye_le):''}. Merci!`:`payable${f.echeance?' au plus tard le '+dLong(f.echeance):' sur réception'} par virement Interac ou bancaire, en indiquant le numéro de facture.`}`}</div>
+  <div class="box">${f.mode==='dpa'?`<strong>Paiement par débit préautorisé.</strong> Le montant de ${money(f.total)} ${f.statut==='payée'?`a été prélevé${f.paye_le?' le '+dLong(f.paye_le):''}`:'sera prélevé dans votre compte'} conformément à votre accord de débits préautorisés. Aucune action n’est requise de votre part.`:`<strong>Modalités de paiement :</strong> ${f.statut==='payée'?`payée${f.paye_le?' le '+dLong(f.paye_le):''}. Merci!`:`payable${f.echeance?' au plus tard le '+dLong(f.echeance):' sur réception'} par virement Interac (dépôt automatique, sans mot de passe) ou bancaire, en indiquant le numéro de facture dans le message du virement.`}`}</div>
   ${f.note?`<p class="muted">${esc(f.note)}</p>`:''}<p class="muted" style="margin-top:24px">Merci de votre confiance. Pour toute question, écrivez-nous dans la section « Messages » de votre portail client.</p></body></html>`}
 
 /* ---------- accord de DPA du payeur (annexe du contrat) ---------- */
@@ -65,7 +65,7 @@ function fichier005(p,numero,creation,echeance,tx){const org=N(p.organisme,10),f
 /* ---------- facture en PDF (jsPDF) et courriel de facture ---------- */
 const charger=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('chargement impossible'));document.head.appendChild(s)});
 async function libsPdf(){if(!window.jspdf)await charger('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await charger('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
-async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=doc.internal.pageSize.getWidth(),e=(()=>{const a=(window.emetteurActuel&&window.emetteurActuel())||{},x={...(f.emetteur||{})};if(!x.tps&&a.tps)x.tps=a.tps;if(!x.tvq&&a.tvq)x.tvq=a.tvq;return x})(),M=54,nav=[11,22,38],or=[201,157,69];
+async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=doc.internal.pageSize.getWidth(),e=(()=>{const a=(window.emetteurActuel&&window.emetteurActuel())||{},x={...(f.emetteur||{})};const vr=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>=9&&!/^0+$/.test(d)};if(!vr(x.tps))x.tps=vr(a.tps)?a.tps:'';if(!vr(x.tvq))x.tvq=vr(a.tvq)?a.tvq:'';return x})(),M=54,nav=[11,22,38],or=[201,157,69];
   const m$=v=>money(v).replace(/ | /g,' ');
   doc.setFont('helvetica','bold');doc.setFontSize(26);doc.setTextColor(...nav);doc.text('bCPA',M,70);doc.setTextColor(...or);doc.text('.',M+doc.getTextWidth('bCPA'),70);
   doc.setFontSize(10);doc.setTextColor(17,17,17);doc.text(e.nom||'Boujrad CPA Inc.',M,90);doc.setFont('helvetica','normal');doc.text([e.adresse||'220-672, boulevard des Laurentides',e.ville||'Laval (Québec) H7G 2V9',e.courriel||''].filter(Boolean),M,104);
@@ -78,7 +78,7 @@ async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,
   tot.forEach(([a,b])=>{y+=16;doc.text(a,W-M-120,y,{align:'right'});doc.text(b,W-M,y,{align:'right'})});y+=8;doc.setLineWidth(1);doc.setDrawColor(17,17,17);doc.line(W-M-260,y,W-M,y);y+=16;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Total',W-M-120,y,{align:'right'});doc.text(m$(f.total),W-M,y,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(10);y+=34;
   const lignesPay=f.mode==='dpa'?[`Paiement par débit préautorisé : ${m$(f.total)} ${f.statut==='payée'?'prélevé':'sera prélevé'} conformément à votre accord.`]:f.statut==='payée'?[`Facture payée${f.paye_le?' le '+dLong(f.paye_le):''}. Merci!`]:
-    ['Modes de paiement :',...(pay.interac?[`• Virement Interac à ${pay.interac} (indiquez le numéro ${f.numero} dans le message)${pay.interacNote?' — '+pay.interacNote:''}`]:[]),...(pay.lien&&pay.carte?[`• Carte de crédit, en ligne : ${pay.lien}`]:pay.lien?[`• Votre facture en ligne : ${pay.lien}`]:[])];
+    ['Modes de paiement :',...(pay.interac?[`• Virement Interac à ${pay.interac} (dépôt automatique, aucun mot de passe : indiquez le numéro ${f.numero} dans le message)${pay.interacNote?' — '+pay.interacNote:''}`]:[]),...(pay.lien&&pay.carte?[`• Carte de crédit, en ligne : ${pay.lien}`]:pay.lien?[`• Votre facture en ligne : ${pay.lien}`]:[])];
   doc.setFillColor(246,247,250);const hh=lignesPay.length*14+16;doc.roundedRect(M,y-14,W-2*M,hh,6,6,'F');doc.text(lignesPay.map(l=>doc.splitTextToSize(l,W-2*M-24)).flat(),M+12,y);y+=hh+10;
   if(f.note){doc.setTextColor(85,85,85);doc.text(doc.splitTextToSize(f.note,W-2*M),M,y);y+=20}
   doc.setTextColor(85,85,85);doc.setFontSize(9);doc.text('Merci de votre confiance.',M,y+10);
@@ -92,7 +92,7 @@ Montant total : ${money(f.total).replace(/ | /g,' ')} (taxes incluses)${f.ech
 Payable au plus tard le : ${dLong(f.echeance)}`):''}
 
 Modes de paiement :
-${[pay.lien&&pay.carte?`• Carte de crédit : payez en ligne en toute sécurité au ${pay.lien}`:'',pay.interac?`• Virement Interac : envoyez le montant à ${pay.interac} en indiquant le numéro de facture ${f.numero} dans le message${pay.interacNote?' ('+pay.interacNote+')':''}`:''].filter(Boolean).join('\n')||'• Communiquez avec nous pour le mode de paiement'}${pay.lien&&!pay.carte?`
+${[pay.lien&&pay.carte?`• Carte de crédit : payez en ligne en toute sécurité au ${pay.lien}`:'',pay.interac?`• Virement Interac : envoyez le montant à ${pay.interac} en indiquant le numéro de facture ${f.numero} dans le message (dépôt automatique : aucun mot de passe ni question de sécurité)${pay.interacNote?' ('+pay.interacNote+')':''}`:''].filter(Boolean).join('\n')||'• Communiquez avec nous pour le mode de paiement'}${pay.lien&&!pay.carte?`
 
 Votre facture en ligne : ${pay.lien}`:''}
 

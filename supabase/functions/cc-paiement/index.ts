@@ -135,10 +135,12 @@ Deno.serve(async (req) => {
     // numéros de TPS/TVQ du cabinet manquants sur une facture ancienne : on les reprend des paramètres
     const emetteurComplet = async (e: Record<string, string> | null) => {
       const x = { ...(e || {}) } as Record<string, string>;
+      const vr = (v: string) => { const d = String(v || "").replace(/\D/g, ""); return d.length >= 9 && !/^0+$/.test(d) ? v : ""; };
+      x.tps = vr(x.tps); x.tvq = vr(x.tvq);
       if (x.tps && x.tvq) return x;
       const { data: pp } = await admin().from("cc_parametres").select("cle,valeur").in("cle", ["cabinet", "facturation"]);
       const g = (k: string) => ((pp || []).find((p: { cle: string }) => p.cle === k)?.valeur || {}) as Record<string, string>;
-      x.tps = x.tps || g("cabinet").tps || g("facturation").tps || ""; x.tvq = x.tvq || g("cabinet").tvq || g("facturation").tvq || "";
+      x.tps = x.tps || vr(g("cabinet").tps) || vr(g("facturation").tps) || ""; x.tvq = x.tvq || vr(g("cabinet").tvq) || vr(g("facturation").tvq) || "";
       return x;
     };
     const { data: par } = await admin().from("cc_parametres").select("valeur").eq("cle", "facturation").maybeSingle();
