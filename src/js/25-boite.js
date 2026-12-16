@@ -130,7 +130,9 @@ async function boiteAnalyser(files){const box=$('bxOut');box.innerHTML='<p class
   if(etats.length&&!bon){etats[0].doute=true;etats[0].note+=` Aucune balance au ${cible} (veille de l’exercice) : vérifiez.`}
   const exProp=!x&&bon?.fin?{deb:addDays(bon.fin,1),fin:shiftY(bon.fin,-1)}:null;
   /* mois couverts par compte (périodes des relevés) */
-  BOITE={L,crees,exProp,bon};boiteAfficher()}
+  BOITE={L,crees,exProp,bon};boiteAfficher();
+  /* comme un teneur de livres : s'il y a des documents à décider, l'assistant pose ses questions (texte ou voix) */
+  {const q=L.filter(r=>!r.doublon&&(r.doute||r.perso||r.type==='document'||r.image));if(q.length&&window.ASSISTANT?.amorcer&&sampleFn)setTimeout(()=>window.ASSISTANT.amorcer(`[Boîte de dépôt] Je viens de déposer ${L.length} document(s). ${q.length} demandent une décision (voir BOÎTE DE DÉPÔT dans le contexte). Résume en une phrase ce que tu as reconnu, puis pose-moi ta première question.`),400)}}
 const TYPES_BX={vente:'Facture de vente',achat:'Facture d’achat',banque:'Relevé bancaire',carte:'Relevé de carte','banque-csv':'Export bancaire (CSV)','carte-csv':'Export de carte (CSV)',paypal:'Rapport PayPal (CSV)','paypal-pdf':'Rapport PayPal (PDF)',etats:'États financiers',commandes:'Commandes de la boutique',reglements:'Rapport de paiements',courriel:'Courriel',document:'Document',erreur:'Illisible',autre:'Autre'};
 function boiteAfficher(){if(!BOITE)return;const{L,crees,exProp}=BOITE;const box=$('bxOut');
   const opts=a=>`<option value="">— compte —</option>`+srcAccounts().filter(([n,t])=>!isHeader(n,t)).map(([n,t])=>`<option value="${esc(n)}"${n===a?' selected':''}>${esc(n+' '+t)}</option>`).join('')+crees.filter(c=>!c.ancien).map(c=>`<option value="${esc(c.acct)}"${c.acct===a?' selected':''}>${esc(c.acct+' '+c.nom)} (nouveau)</option>`).join('');

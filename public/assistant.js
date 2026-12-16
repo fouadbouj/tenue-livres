@@ -34,7 +34,7 @@ const $=id=>document.getElementById(id);
 
 function render(){const l=$('iaLog');if(!l)return;
   l.innerHTML=(LOG.length?'':`<div class="iam ai">${esc(A.accueil)}</div><div id="iaSug">${A.exemples.map(x=>`<button type="button" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>`)+
-   LOG.map((m,i)=>m.r==='me'?`<div class="iam me">${esc(m.t)}</div>`:m.r==='tool'?`<div class="iam sys">🔍 ${esc((m.t.match(/(\d+) résultat/)||[])[1]?m.t.match(/(\d+) résultat/)[1]+' résultat(s) trouvé(s)':'Recherche effectuée')}</div>`:m.r==='sys'?`<div class="iam sys">${esc(m.t)}</div>`:m.r==='act'?carte(m,i):`<div class="iam ai">${esc(m.t)}</div>`).join('')+
+   LOG.map((m,i)=>m.cache?'':m.r==='me'?`<div class="iam me">${esc(m.t)}</div>`:m.r==='tool'?`<div class="iam sys">🔍 ${esc((m.t.match(/(\d+) résultat/)||[])[1]?m.t.match(/(\d+) résultat/)[1]+' résultat(s) trouvé(s)':'Recherche effectuée')}</div>`:m.r==='sys'?`<div class="iam sys">${esc(m.t)}</div>`:m.r==='act'?carte(m,i):`<div class="iam ai">${esc(m.t)}</div>`).join('')+
    (BUSY?'<div class="iam ai"><span class="iadots"><i></i><i></i><i></i></span></div>':'');l.scrollTop=1e6}
 function carte(m,i){const d=A.actions[m.a.type];let prev='',err='';try{const v=d.verifier?d.verifier(m.a):null;if(v)err=v;prev=d.apercu(m.a)}catch(e){err=e.message}
   return `<div class="iact"><h4>${esc(d.titre(m.a))}</h4>${prev}${err?`<div class="err">${esc(err)}</div>`:''}<div class="row2">${m.s==='ok'?`<span class="st g">✓ ${esc(m.res||'Fait')}</span>`:m.s==='no'?'<span class="st r">Annulé</span>':m.s==='err'?`<span class="st r">${esc(m.res)}</span>`:m.s==='run'?'<span class="st">En cours…</span>':err?`<button type="button" data-no="${i}">Ignorer</button>`:`<button type="button" class="ok" data-ok="${i}">Confirmer</button><button type="button" data-no="${i}">Annuler</button>`}</div></div>`}
@@ -148,5 +148,7 @@ function init(cfg){A={exemples:[],outils:{},actions:{},accueil:'Bonjour! Que pui
       if(b.dataset.ok){const m=LOG[+b.dataset.ok];m.s='run';render();try{m.res=await A.actions[m.a.type].executer(m.a)||'Fait';m.s='ok';try{A.apres&&A.apres()}catch(e){}}catch(err){m.res='Impossible : '+(err.message||err);m.s='err'}save();render()}}}
   $('iaSub').textContent=A.nom;render();
   try{if(sessionStorage.getItem('ia-voix')==='1'&&SR){$('iaPan').hidden=false;$('iaPan').classList.add('mini');voix(true)}}catch(e){}}
-window.ASSISTANT={init,refresh:()=>render(),demander:t=>{const p=$('iaPan');if(!p)return;p.hidden=false;render();envoyer(t)}};
+window.ASSISTANT={init,refresh:()=>render(),demander:t=>{const p=$('iaPan');if(!p)return;p.hidden=false;render();envoyer(t)},
+  /* l'IA prend la parole la première (ex. questions de la boîte de dépôt) : la consigne n'est pas affichée */
+  amorcer:t=>{const p=$('iaPan');if(!p||BUSY)return;p.hidden=false;p.classList.remove('mini');LOG.push({r:'me',t:String(t),cache:1});save();render();tour()}};
 })();
