@@ -2,7 +2,7 @@
 // - { relances: true } (membre connecté) : relances du jour; la Gestion l'appelle une fois par jour.
 // - { sommaire: true } : envoie au cabinet (NOTIF_CABINET) la liste des échéances du mois (cron le 1er du mois).
 // - Appel automatique quotidien (pg_cron) avec l'en-tête x-cron-secret = CRON_SECRET :
-//   crée les demandes des périodes terminées et envoie le premier courriel, puis un rappel aux 7 jours (3 rappels au plus).
+//   crée les demandes des périodes terminées et envoie le premier courriel, puis un seul rappel le 10 du mois suivant la fin de période.
 // - Appel manuel depuis l'intranet (membre connecté) : { demande_id } envoie le courriel tout de suite.
 // Secrets requis : MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, COURRIEL_EXPEDITEUR (ou RESEND_API_KEY), CRON_SECRET. Facultatifs : COURRIEL_EXPEDITEUR, COURRIEL_REPONSE, SITE_URL.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -126,11 +126,11 @@ async function envoyer(admin: any, c: Client, d: { id: string; periode: string; 
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
   const code = o ? o.code : await codeInvitation(admin, c);
   const lien = `${site}/portail.html?depot=${d.id}${code ? `&invite=${code}` : ""}`;
-  const rappel = d.rappels >= 3 ? "Dernier rappel : " : d.rappels > 0 ? "Rappel : " : "";
+  const rappel = d.rappels > 0 ? "Rappel : " : "";
   const sujet = `${rappel}documents pour vos déclarations de TPS/TVQ — période du ${longue(d.debut)} au ${longue(d.fin)}`;
   const texte = `Bonjour${c.contact ? " " + c.contact : ""},
 
-${d.rappels >= 3 ? "Dernier rappel : nous n'avons toujours pas reçu vos documents et la date limite approche. " : d.rappels > 0 ? "Nous n'avons pas encore reçu vos documents. " : ""}Afin de préparer les déclarations de TPS et de TVQ de ${c.nom} pour la période du ${longue(d.debut)} au ${longue(d.fin)}${d.echeance ? ` (date limite de production : ${longue(d.echeance)})` : ""}, merci de nous transmettre${d.rappels >= 2 ? " dès que possible" : ` au plus tard le ${longue(iso(new Date(new Date(d.fin + "T12:00:00Z").getTime() + 10 * 864e5)))}`} :
+${d.rappels > 0 ? "Sauf erreur de notre part, nous n'avons pas encore reçu vos documents. Si vous nous les avez déjà remis (au bureau, par courriel ou dans le portail), veuillez ignorer ce rappel.\n\n" : ""}Afin de préparer les déclarations de TPS et de TVQ de ${c.nom} pour la période du ${longue(d.debut)} au ${longue(d.fin)}${d.echeance ? ` (date limite de production : ${longue(d.echeance)})` : ""}, merci de nous transmettre${d.rappels > 0 ? " dès que possible" : ` au plus tard le ${longue(iso(new Date(new Date(d.fin + "T12:00:00Z").getTime() + 10 * 864e5)))}`} :
 
 ${c.documents}
 
@@ -328,7 +328,7 @@ Deno.serve(async (req) => {
       if (!m) return json({ error: "non autorisé" }, 403);
     }
 
-    // Trousse de test : demandes de documents TPS/TVQ (première, rappel, dernier rappel) et relances (facture, MR-69, ARC)
+    // Trousse de test : demandes de documents TPS/TVQ (demande et rappel) et relances (facture, MR-69, ARC)
     if (body.test) {
       const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
       if (!user || !(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
@@ -337,7 +337,7 @@ Deno.serve(async (req) => {
       const c = { ...cli, documents: cli.documents || "• Relevés bancaires et de cartes de crédit de la période\n• Factures de ventes et d'achats\n• Reçus de dépenses" } as Client;
       const d = { id: "essai", periode: "T4-2026", debut: "2026-10-01", fin: "2026-12-31", echeance: "2027-01-31", rappels: 0 };
       let n = 0;
-      for (const r of [0, 1, 3]) { await envoyer(admin, c, { ...d, rappels: r }, { to, prefixe: "[TEST] ", code: r === 0 ? "ESSAI123" : null }); n++; }
+      for (const r of [0, 1]) { await envoyer(admin, c, { ...d, rappels: r }, { to, prefixe: "[TEST] ", code: r === 0 ? "ESSAI123" : null }); n++; }
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
       const M = { ...MODELES_DEF, ...(pr?.valeur || {}) }, site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
       const rep = (await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle()).data?.valeur || {};
@@ -381,15 +381,13 @@ Deno.serve(async (req) => {
       if (!c.courriel) continue;
       const { data: dem } = await admin.from("cc_demandes").select("*").eq("client_id", c.id).in("statut", ["à envoyer", "envoyée"]);
       for (const d of dem || []) {
-        // Calendrier : demande le 1er du mois suivant la fin de période (documents attendus le 10), rappel le 10,
-        // un autre vers le 17, puis un dernier 7 jours avant la date limite de production. 4 envois au plus.
-        if (d.rappels >= 4) continue;
+        // Calendrier : 2 envois seulement. La demande le lendemain de la fin de période (1er du mois suivant, documents
+        // attendus le 10), puis un seul rappel le 10 (« veuillez ignorer si déjà remis »). Ensuite, plus rien.
+        if (d.rappels >= 2) continue;
         const plus = (iso0: string, n: number) => { const x = new Date(iso0 + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x; };
-        const j1 = plus(d.fin, 1), j2 = plus(d.fin, 10), j4 = d.echeance ? plus(d.echeance, -7) : plus(d.fin, 24);
-        const j3 = new Date(Math.max(plus(d.fin, 17).getTime(), j2.getTime() + 3 * 864e5));
-        const prevu = [j1, j2, j4 < j3 ? new Date(j3.getTime() + 3 * 864e5) : j3, j4 < j3 ? new Date(j3.getTime() + 6 * 864e5) : j4][d.rappels];
+        const prevu = [plus(d.fin, 1), plus(d.fin, 10)][d.rappels];
         const jours = d.dernier_rappel ? (auj.getTime() - new Date(d.dernier_rappel).getTime()) / 864e5 : 999;
-        if (auj < prevu || jours < 2) continue;
+        if (auj < prevu || jours < 5) continue;   // demande envoyée en retard : le rappel attend au moins 5 jours
         try {
           await envoyer(admin, c, d);
           await admin.from("cc_demandes").update({ statut: "envoyée", rappels: d.rappels + 1, dernier_rappel: auj.toISOString() }).eq("id", d.id);
