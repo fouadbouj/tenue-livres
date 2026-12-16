@@ -157,7 +157,7 @@ function t2Lignes(wb){const ws=wb.Sheets[wb.SheetNames[0]],R=XLSX.utils.sheet_to
   return R.slice(1).map(r=>({nom:String(r[C.nom]||'').trim(),ne:String(r[C.ne]||'').replace(/\D/g,''),neq:String(r[C.neq]||'').replace(/\D/g,''),nid:String(r[C.nid]||'').replace(/\D/g,''),tps:String(r[C.tps]||'').trim(),tvq:String(r[C.tvq]||'').trim(),adresse:String(r[C.ad]||'').trim(),ville:String(r[C.vi]||'').trim(),province:String(r[C.pr]||'').trim(),code_postal:String(r[C.cp]||'').trim(),fe:String(r[C.fe]||'').trim()})).filter(x=>x.nom&&(x.ne||x.neq))}
 function t2Changements(c,x){const u={},vide=k=>!String(c[k]||'').trim();
   if(vide('neq')&&x.neq.length===10)u.neq=x.neq;if(vide('no_entreprise')&&x.ne.length===9)u.no_entreprise=x.ne;
-  if(vide('adresse')&&x.adresse)u.adresse=x.adresse;if(vide('ville')&&x.ville)u.ville=x.ville;if(vide('province')&&x.province)u.province=x.province;if(vide('code_postal')&&x.code_postal)u.code_postal=x.code_postal;
+  if((vide('adresse')||adrBloc(c))&&x.adresse)u.adresse=x.adresse;if(vide('ville')&&x.ville)u.ville=x.ville;if(vide('province')&&x.province)u.province=x.province;if(vide('code_postal')&&x.code_postal)u.code_postal=x.code_postal;
   if(/^\d\d-\d\d$/.test(x.fe)&&(vide('fin_exercice')||(c.fin_exercice==='12-31'&&x.fe!=='12-31')))u.fin_exercice=x.fe;
   if(c.tps_tvq){if(vide('no_tps')&&x.tps)u.no_tps=x.tps;if(vide('no_tvq')&&x.tvq)u.no_tvq=x.tvq}
   if(x.nid.length===10&&!c.registre?.nid)u.registre={...(c.registre||{}),nid:x.nid};
@@ -187,6 +187,16 @@ document.addEventListener('click',e=>{if(e.target.closest('#t2Imp'))t2Ouvrir()})
 /* Importation de l'échéancier du Registraire (Excel du cabinet) : relie chaque ligne à sa fiche par le NEQ (ou le nom),
    complète les champs vides, inscrit la date limite de la mise à jour annuelle, et range chaque mot de passe clicSÉQUR
    directement dans le coffre-fort chiffré (fonction tl-2fa) : les mots de passe ne sont jamais enregistrés ailleurs. */
+/* Adresse écrite d'un bloc (« 957 rue des Amarantes Laval (Québec) H7Y2G9 Canada ») → rue, ville, province, code postal,
+   pour que chaque morceau aille dans sa case de la fiche. */
+function adrDecouper(s0){let s=String(s0||'').replace(/\s+/g,' ').replace(/(^|[\s\d])Canada\.?(?=\s|$)/i,'$1').trim(),cp='',prov='';
+  const m=s.match(/([A-Za-z]\d[A-Za-z])\s?(\d[A-Za-z]\d)\s*$/)||s.match(/([A-Za-z]\d[A-Za-z])\s?(\d[A-Za-z]\d)/);if(m){cp=(m[1]+' '+m[2]).toUpperCase();s=(s.slice(0,m.index)+s.slice(m.index+m[0].length)).trim()}
+  s=s.replace(/[\s,]*\(?\b(Qu[ée]bec|QC|Qc|PQ)\b\)?[\s,.]*$/i,()=>{prov='QC';return''}).replace(/[\s,]*\(?\b(Ontario|ON)\b\)?[\s,.]*$/,()=>{prov=prov||'ON';return''}).trim().replace(/[,\s]+$/,'');
+  s=s.replace(/([a-zà-ÿ])([A-ZÀ-Ý][a-zà-ÿ])/g,'$1, $2');     // « LindosoBlainville » → « Lindoso, Blainville »
+  let rue=s,ville='';const i=s.lastIndexOf(',');
+  if(i>0){rue=s.slice(0,i).trim();ville=s.slice(i+1).trim()}else{const w=s.split(' ');if(w.length>2){ville=w.pop();rue=w.join(' ')}}
+  return{adresse:rue.replace(/[,\s]+$/,''),ville,province:prov||(cp?'QC':''),code_postal:cp}}
+const adrBloc=c=>!!c.adresse&&!c.ville&&(/[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d/.test(c.adresse)||/,|\(Qu[ée]bec\)/i.test(c.adresse));
 const MOIS_FR=['JANVIER','FEVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOUT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DECEMBRE'];
 function reqLignes(wb){const out=[];
   for(const nom of wb.SheetNames){const n=sansAcc(nom),cat=/^req/.test(n)?'actif':/confirm/.test(n)?'confirmer':/effectu/.test(n)?'client':/fermer/.test(n)?'fermer':/ancien/.test(n)?'ancien':null;if(!cat)continue;
@@ -223,9 +233,9 @@ async function reqOuvrir(){let d=$('reqDlg');if(!d){d=document.createElement('di
     $('reqGo').disabled=true;let n=0,cr=0,mp=0;const err=[];const sep=$('reqSep').checked;
     for(const x of sel){try{let c=x.c||(x.neq&&CLI.find(k=>String(k.neq||'').replace(/\D/g,'')===x.neq))||CLI.find(k=>cleNom(k)===cleNom({nom:x.nom}))||null;
         const reg={...(c?.registre||{})};if(sep&&(x.ech||x.mois))reg.mode='separee';if(x.ech&&!reg.ech)reg.ech=x.ech;if(x.mois&&!reg.mois)reg.mois=x.mois;if(x.cons&&!reg.constituee)reg.constituee=x.cons;if(x.cat==='client')reg.client=true;if(x.cat==='confirmer')reg.a_confirmer=true;
-        if(!c){const row={nom:x.nom,type:'entreprise',statut:'actif',...(/^22/.test(x.neq)?{forme:'Entreprise individuelle'}:/^33/.test(x.neq)?{forme:'Société de personnes'}:/^11/.test(x.neq)?{forme:'Société par actions'}:{}),contact:x.contact||null,neq:x.neq||null,adresse:x.adresse||null,telephone:x.tel||null,province:'QC',langue:'fr',registre:reg,notes:`Importé de l’échéancier du Registraire (${x.feuille})`};
+        const A=adrDecouper(x.adresse);if(!c){const row={nom:x.nom,type:'entreprise',statut:'actif',...(/^22/.test(x.neq)?{forme:'Entreprise individuelle'}:/^33/.test(x.neq)?{forme:'Société de personnes'}:/^11/.test(x.neq)?{forme:'Société par actions'}:{}),contact:x.contact||null,neq:x.neq||null,adresse:A.adresse||null,ville:A.ville||null,code_postal:A.code_postal||null,telephone:x.tel||null,province:A.province||'QC',langue:'fr',registre:reg,notes:`Importé de l’échéancier du Registraire (${x.feuille})`};
           const r=await sb.from('cc_clients').insert(row).select().single();if(r.error)throw r.error;c=r.data;CLI.push(c);x.c=c;cr++}
-        else{const u={registre:reg,updated_at:new Date().toISOString()};if(!c.neq&&x.neq)u.neq=x.neq;if(!c.contact&&x.contact)u.contact=x.contact;if(!c.adresse&&x.adresse)u.adresse=x.adresse;if(!c.telephone&&x.tel)u.telephone=x.tel;
+        else{const u={registre:reg,updated_at:new Date().toISOString()};if(!c.neq&&x.neq)u.neq=x.neq;if(!c.contact&&x.contact)u.contact=x.contact;if((!c.adresse||adrBloc(c))&&A.adresse){u.adresse=A.adresse;if(!c.ville&&A.ville)u.ville=A.ville;if(!c.code_postal&&A.code_postal)u.code_postal=A.code_postal;if(!c.province&&A.province)u.province=A.province}if(!c.telephone&&x.tel)u.telephone=x.tel;
           const r=await sb.from('cc_clients').update(u).eq('id',c.id);if(r.error)throw r.error}
         if(x.mdp){await window.deuxFacteursAppel(sb,{action:'secret_ecrire',client_id:c.id,valeur:x.mdp});mp++}
         n++;$('reqM').textContent=`${n} / ${sel.length} importées…`}
