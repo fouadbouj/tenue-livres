@@ -149,10 +149,12 @@ async function upload(files){const m=$('eM');m.className='msg';for(const f of fi
 /* --- échéancier --- */
 /* société seulement : un dossier de particulier n'a ni TPS/TVQ ni T2 (ses dates d'impôt personnel sont déjà dans l'accueil) */
 const estSoc=e=>e.type!=='particulier'&&!/individuelle|personnes|particulier/i.test(e.forme||'');
-function echeances(ent){if(!estSoc(ent))return[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12,M=+String(ent.tps_fin_exercice||'').slice(0,2)||(pas===1?12:0),auj=new Date(),L=[];if(!M||ent.tps_tvq===false)return L;
-  for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++)for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=finMois(y,m),ech=pas===12?finMois(y,m+3):finMois(y,m+1);if(ech<auj)continue;
+function echeances(ent){if(!estSoc(ent))return[];const pas=ent.frequence==='mensuelle'?1:ent.frequence==='trimestrielle'?3:12,M=+String(ent.tps_fin_exercice||'').slice(0,2)||(pas===1?12:0),auj=new Date(),L=[];
+  /* TPS/TVQ : seulement d'après la fin d'exercice TPS/TVQ; impôt : seulement d'après la fin d'exercice de l'impôt */
+  if(M&&ent.tps_tvq!==false)for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++)for(let m=1;m<=12;m++){if(pas>1&&((m-M)%pas+pas)%pas!==0)continue;const fin=finMois(y,m),ech=pas===12?finMois(y,m+3):finMois(y,m+1);if(ech<auj)continue;
     L.push({d:iso(ech),t:`Déclaration et paiement de TPS/TVQ`,s:`Période se terminant le ${dl(iso(fin))}`})}
-  for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++){const fe=finMois(y,M);const t2=finMois(y,M+6),sol=finMois(y,M+2),sol3=finMois(y,M+3);
+  const Mi=+String(ent.fin_exercice||'').slice(0,2);
+  if(Mi)for(let y=auj.getFullYear()-1;y<=auj.getFullYear()+1;y++){const fe=finMois(y,Mi);const t2=finMois(y,Mi+6),sol=finMois(y,Mi+2),sol3=finMois(y,Mi+3);
     if(sol>=auj)L.push({d:iso(sol),t:'Paiement du solde d’impôt de la société',s:`Exercice terminé le ${dl(iso(fe))} · 3 mois (${dl(iso(sol3))}) pour certaines SPCC admissibles`});
     if(t2>=auj)L.push({d:iso(t2),t:'Production des déclarations de revenus de la société (T2 et CO-17)',s:`Exercice terminé le ${dl(iso(fe))}`})}
   return L}

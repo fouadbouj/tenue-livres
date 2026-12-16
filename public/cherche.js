@@ -5,11 +5,12 @@
    Le vrai <select> reste dans la page (caché) : le reste du code lit sa valeur et reçoit son événement « change » comme avant. */
 (function(){
   const norm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const OUVERTS=new Set();addEventListener('scroll',()=>OUVERTS.forEach(f=>f()),true);addEventListener('resize',()=>OUVERTS.forEach(f=>f()));
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   if(!document.getElementById('cherche-css')){const st=document.createElement('style');st.id='cherche-css';st.textContent=`
     .cb-boite{position:relative;width:100%}
     .cb-champ{display:block;width:100%;box-sizing:border-box;padding-right:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2341506a' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
-    .cb-liste{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;max-height:300px;overflow:auto;background:#fff;border:1px solid #cfd6e0;border-radius:10px;box-shadow:0 10px 30px rgba(11,22,38,.16);padding:4px;margin:0;list-style:none}
+    .cb-liste{position:fixed;z-index:2147483000;max-height:300px;box-sizing:border-box;overflow:auto;background:#fff;border:1px solid #cfd6e0;border-radius:10px;box-shadow:0 10px 30px rgba(11,22,38,.16);padding:4px;margin:0;list-style:none}
     .cb-liste li{padding:9px 10px;border-radius:7px;cursor:pointer;font-size:15px;line-height:1.3;color:#0b1626}
     .cb-liste li.actif{background:#e8eef7}
     .cb-liste li.choisi{font-weight:700}
@@ -40,8 +41,13 @@
       liste.innerHTML=vus.map((o,i)=>`<li role="option" data-i="${i}" class="${o.d?'off':''}${i===act?' actif':''}${o.v===sel.value?' choisi':''}">${mots.length?surligne(o.t,[mots[0]]):esc(o.t)}</li>`).join('')
         +(!L.length?`<li class="off">Aucun résultat pour « ${esc(champ.value)} »</li>`:'')+(L.length>max?`<li class="off">${L.length-max} autres : précisez la recherche</li>`:'');
       liste.querySelector('.actif')?.scrollIntoView({block:'nearest'})}
-    function ouvrir(){if(sel.disabled)return;ouvert=true;liste.hidden=false;champ.setAttribute('aria-expanded','true');dessiner()}
-    function fermer(){ouvert=false;liste.hidden=true;champ.setAttribute('aria-expanded','false');tape=false;act=-1;montrerChoix()}
+    /* liste en position fixe, calée sur le champ : jamais coupée par un tableau qui défile ou une fenêtre; au-dessus du champ s'il manque de place en bas */
+    function placer(){if(!ouvert)return;const r=champ.getBoundingClientRect(),bas=innerHeight-r.bottom-8,haut=r.top-8,h=Math.min(300,Math.max(bas,haut));
+      liste.style.left=Math.max(4,r.left)+'px';liste.style.width=Math.max(r.width,240)+'px';liste.style.maxHeight=Math.max(120,h)+'px';
+      if(bas<200&&haut>bas){liste.style.top='';liste.style.bottom=(innerHeight-r.top+4)+'px'}else{liste.style.bottom='';liste.style.top=(r.bottom+4)+'px'}
+      if(r.bottom<0||r.top>innerHeight)fermer()}
+    function ouvrir(){if(sel.disabled)return;ouvert=true;liste.hidden=false;champ.setAttribute('aria-expanded','true');dessiner();OUVERTS.add(placer);placer()}
+    function fermer(){OUVERTS.delete(placer);ouvert=false;liste.hidden=true;champ.setAttribute('aria-expanded','false');tape=false;act=-1;montrerChoix()}
     function choisir(o){if(!o||o.d)return;const avant=sel.value;sel.value=o.v;fermer();if(sel.value!==avant)sel.dispatchEvent(new Event('change',{bubbles:true}))}
     champ.addEventListener('focus',()=>{champ.select();ouvrir()});
     champ.addEventListener('click',()=>{if(!ouvert)ouvrir()});
