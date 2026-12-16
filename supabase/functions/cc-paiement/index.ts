@@ -132,13 +132,22 @@ Deno.serve(async (req) => {
     const { action, jeton } = await req.json();
     const f = await facture(jeton);
     if (!f || f.statut === "annulée" || f.statut === "à approuver") return json({ error: "Facture introuvable." }, 404);
+    // numéros de TPS/TVQ du cabinet manquants sur une facture ancienne : on les reprend des paramètres
+    const emetteurComplet = async (e: Record<string, string> | null) => {
+      const x = { ...(e || {}) } as Record<string, string>;
+      if (x.tps && x.tvq) return x;
+      const { data: pp } = await admin().from("cc_parametres").select("cle,valeur").in("cle", ["cabinet", "facturation"]);
+      const g = (k: string) => ((pp || []).find((p: { cle: string }) => p.cle === k)?.valeur || {}) as Record<string, string>;
+      x.tps = x.tps || g("cabinet").tps || g("facturation").tps || ""; x.tvq = x.tvq || g("cabinet").tvq || g("facturation").tvq || "";
+      return x;
+    };
     const { data: par } = await admin().from("cc_parametres").select("valeur").eq("cle", "facturation").maybeSingle();
     const P = (par?.valeur || {}) as Record<string, string>;
     const carte = !!Deno.env.get("STRIPE_SECRET_KEY") && P.carte === "oui";
 
     if (action === "info") {
       return json({ numero: f.numero, date: f.date, echeance: f.echeance, lignes: f.lignes, sous_total: f.sous_total, tps: f.tps, tvq: f.tvq, total: f.total, statut: f.statut,
-        paye_le: f.paye_le, note: f.note, emetteur: f.emetteur, client: f.cc_clients, interac: P.interac || "", interacNote: P.interacNote || "", carte });
+        paye_le: f.paye_le, note: f.note, emetteur: await emetteurComplet(f.emetteur), client: f.cc_clients, interac: P.interac || "", interacNote: P.interacNote || "", carte });
     }
     if (action === "carte") {
       if (!carte) return json({ error: "Le paiement par carte n'est pas offert." }, 400);

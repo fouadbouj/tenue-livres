@@ -44,7 +44,7 @@ let LDP=null,LDA=false;
 function load(){if(LDP){LDA=true;return LDP}LDP=(async()=>{try{do{LDA=false;await load0()}while(LDA)}finally{LDP=null}})();return LDP}
 async function load0(){const T=(t,o,asc)=>tout(()=>{const q=sb.from(t).select('*');return o?q.order(o,{ascending:!!asc}):q});
   const[a,b,c,d,e,f,g,h,k,l,m1,m2,m3,m4,m5,m6,m7]=await Promise.all([T('cc_clients','nom',1),T('cc_demandes','fin'),T('pc_soumissions','updated_at'),T('cc_acces'),T('cc_publications','created_at'),T('cc_messages','created_at',1),T('cc_contrats'),T('cc_taches'),T('cc_notes','created_at'),T('cc_echeances'),T('cc_dpa_accords'),T('cc_factures'),T('cc_lots_dpa'),T('cc_parametres'),T('cc_services','created_at'),T('pc_messages','created_at'),T('cc_commandes','created_at')]);CMD=m7.error?[]:(m7.data||[]);CMDERR=m7.error?m7.error.message:'';PCM=(m6.data||[]).filter(x=>!x.traite_le);
-  ACC=d.data||[];PUB=e.data||[];MSG=f.data||[];CTR=g.data||[];TCH=h.data||[];NOT=k.data||[];ECH=l.data||[];ACCD=m1.data||[];FAC=m2.data||[];LOTS=m3.data||[];SVC=m5.data||[];MDLP=(m4.data||[]).find(x=>x.cle==='courriels')?.valeur||{};window.COURRIELS?.charger(MDLP);PAR=(m4.data||[]).find(x=>x.cle==='facturation')?.valeur||{};REPR=(m4.data||[]).find(x=>x.cle==='representant')?.valeur||{};CAB=(m4.data||[]).find(x=>x.cle==='cabinet')?.valeur||{};CONF=(m4.data||[]).find(x=>x.cle==='configuration')?.valeur||{};SAUVP=(m4.data||[]).find(x=>x.cle==='sauvegarde')?.valeur||null;
+  ACC=d.data||[];PUB=e.data||[];MSG=f.data||[];CTR=g.data||[];TCH=h.data||[];NOT=k.data||[];ECH=l.data||[];ACCD=m1.data||[];FAC=m2.data||[];LOTS=m3.data||[];SVC=m5.data||[];MDLP=(m4.data||[]).find(x=>x.cle==='courriels')?.valeur||{};window.COURRIELS?.charger(MDLP);PAR=(m4.data||[]).find(x=>x.cle==='facturation')?.valeur||{};REPR=(m4.data||[]).find(x=>x.cle==='representant')?.valeur||{};CAB=(m4.data||[]).find(x=>x.cle==='cabinet')?.valeur||{};CONF=(m4.data||[]).find(x=>x.cle==='configuration')?.valeur||{};SAUVP=(m4.data||[]).find(x=>x.cle==='sauvegarde')?.valeur||null;setTimeout(fixEmetteurs,0);
   if(a.error){$('tdem').innerHTML=`<div class="card"><p class="msg err">Lecture impossible : ${esc(a.error.message)}. Avez-vous exécuté le fichier supabase/portail_centre.sql?</p></div>`;return}
   CLI=a.data||[];DEM=b.data||[];PCS=c.data||[];render()}
 /* Rôles : un employé (« membre ») ne voit pas la facturation, les paiements, la sauvegarde ni la configuration */
@@ -1134,7 +1134,13 @@ const acOf=id=>ACCD.filter(a=>a.client_id===id).sort((a,b)=>b.created_at.localeC
 const acActif=id=>ACCD.find(a=>a.client_id===id&&a.statut==='actif');
 const STF={'à approuver':'g','à prélever':'g','transmise':'g','payée':'ok','rejetée':'r','à payer':'r','annulée':''};
 /* identité du cabinet : Intranet › Paramètres du cabinet (repli sur les anciennes valeurs) */
-const emetteur=()=>({nom:CAB.nom||'Boujrad CPA Inc.',adresse:CAB.adresse||'220-672, boulevard des Laurentides',ville:CAB.ville||'Laval (Québec) H7G 2V9',tps:CAB.tps||PAR.tps||'',tvq:CAB.tvq||PAR.tvq||'',courriel:CAB.courrielFact||CAB.courriel||PAR.courriel||'',telephone:CAB.telephone||''});
+/* numéros de taxes du cabinet : Paramètres du cabinet, sinon Facturation, sinon la fiche du cabinet lui-même dans la liste des clients */
+/* factures enregistrées sans les numéros de TPS/TVQ du cabinet (émises avant qu'ils soient inscrits) : on les complète une fois */
+let FIXE=false;async function fixEmetteurs(){if(FIXE||!ADMIN)return;const e=emetteur();if(!e.tps&&!e.tvq)return;FIXE=true;
+  const L=FAC.filter(f=>(e.tps&&!f.emetteur?.tps)||(e.tvq&&!f.emetteur?.tvq));for(const f of L){const em={...(f.emetteur||{}),tps:f.emetteur?.tps||e.tps,tvq:f.emetteur?.tvq||e.tvq};const r=await sb.from('cc_factures').update({emetteur:em}).eq('id',f.id);if(!r.error)f.emetteur=em}}
+window.emetteurActuel=()=>emetteur();
+const ficheCab=()=>CLI.find(c=>/boujrad\s*cpa/i.test(c.nom||'')&&(c.no_tps||c.no_tvq));
+const emetteur=()=>({nom:CAB.nom||'Boujrad CPA Inc.',adresse:CAB.adresse||'220-672, boulevard des Laurentides',ville:CAB.ville||'Laval (Québec) H7G 2V9',tps:CAB.tps||PAR.tps||ficheCab()?.no_tps||'',tvq:CAB.tvq||PAR.tvq||ficheCab()?.no_tvq||'',courriel:CAB.courrielFact||CAB.courriel||PAR.courriel||'',telephone:CAB.telephone||''});
 const nomC=id=>CLI.find(c=>c.id===id)?.nom||'?';
 function prochainJour(j){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),j);if(d<=n)d.setMonth(d.getMonth()+1);return d.toLocaleDateString('fr-CA')}
 function joursOuvrables(a,b){let n=0;const d=new Date(a+'T12:00');const e=new Date(b+'T12:00');while(d<e){d.setDate(d.getDate()+1);if(d.getDay()%6)n++}return n}

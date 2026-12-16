@@ -12,7 +12,7 @@ function taxesL(lignes,taxable=true){const nt=r2((lignes||[]).filter(l=>l.nt).re
 const fraisNT=f=>r2((f.lignes||[]).filter(l=>l.nt).reduce((s,l)=>s+ +l.montant,0));
 
 /* ---------- facture ---------- */
-function factureHtml(f,c){const e=f.emetteur||{};
+function factureHtml(f,c){const a=(window.emetteurActuel&&window.emetteurActuel())||{},e={...(f.emetteur||{})};if(!e.tps&&a.tps)e.tps=a.tps;if(!e.tvq&&a.tvq)e.tvq=a.tvq;
   return `<!DOCTYPE html><html lang="fr-CA"><head><meta charset="utf-8"><title>Facture ${esc(f.numero||'')}</title><style>
   @page{size:letter;margin:2cm}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111;max-width:760px;margin:24px auto;padding:0 18px}
   .hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c99d45;padding-bottom:14px}.logo{font:800 26pt Georgia,serif;color:#0b1626}.logo i{color:#c99d45;font-style:normal}
@@ -65,7 +65,7 @@ function fichier005(p,numero,creation,echeance,tx){const org=N(p.organisme,10),f
 /* ---------- facture en PDF (jsPDF) et courriel de facture ---------- */
 const charger=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('chargement impossible'));document.head.appendChild(s)});
 async function libsPdf(){if(!window.jspdf)await charger('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await charger('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
-async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=doc.internal.pageSize.getWidth(),e=f.emetteur||{},M=54,nav=[11,22,38],or=[201,157,69];
+async function facturePdf(f,c,pay={}){await libsPdf();const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=doc.internal.pageSize.getWidth(),e=(()=>{const a=(window.emetteurActuel&&window.emetteurActuel())||{},x={...(f.emetteur||{})};if(!x.tps&&a.tps)x.tps=a.tps;if(!x.tvq&&a.tvq)x.tvq=a.tvq;return x})(),M=54,nav=[11,22,38],or=[201,157,69];
   const m$=v=>money(v).replace(/ | /g,' ');
   doc.setFont('helvetica','bold');doc.setFontSize(26);doc.setTextColor(...nav);doc.text('bCPA',M,70);doc.setTextColor(...or);doc.text('.',M+doc.getTextWidth('bCPA'),70);
   doc.setFontSize(10);doc.setTextColor(17,17,17);doc.text(e.nom||'Boujrad CPA Inc.',M,90);doc.setFont('helvetica','normal');doc.text([e.adresse||'220-672, boulevard des Laurentides',e.ville||'Laval (Québec) H7G 2V9',e.courriel||''].filter(Boolean),M,104);
