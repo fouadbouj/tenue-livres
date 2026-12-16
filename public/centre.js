@@ -95,6 +95,8 @@ function repTexte(c){const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REP
   const rq=c.checklist?.procRQ?'Revenu Québec : nous détenons déjà votre procuration. Vous n’avez aucune démarche à faire.':'Revenu Québec : si le cabinet ne détient pas encore de procuration à votre nom, nous vous en ferons parvenir une à signer en ligne dans votre portail client. Aucune démarche n’est requise de votre part d’ici là.';
   return`Bonjour${ct?' '+ct:''},
 
+J’espère que vous allez bien!
+
 Afin de pouvoir communiquer avec l’Agence du revenu du Canada (ARC) en votre nom (obtenir vos feuillets et avis, répondre à la correspondance et corriger votre dossier au besoin), nous vous demandons de nous autoriser comme représentant dans votre compte de l’ARC${ent?' pour '+ent:''}.
 
 Selon votre situation :
@@ -128,7 +130,9 @@ Guide détaillé de l’autorisation : https://www.boujradcpa.com/guides/autoris
 
 ${rq}
 
-Vous pouvez retirer cette autorisation en tout temps dans votre compte de l’ARC. Nous vous saurions gré de nous confirmer par retour de courriel lorsque l’autorisation sera faite. Pour toute question, n’hésitez pas à communiquer avec nous.
+Vous pouvez retirer cette autorisation en tout temps dans votre compte de l’ARC. Merci de nous confirmer par retour de courriel lorsque l’autorisation sera faite. Pour toute question, n’hésitez pas à communiquer avec nous.
+
+Merci beaucoup!
 
 Cordialement,`}
 function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d.id='repDlg';d.style.cssText='max-width:640px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
@@ -231,7 +235,9 @@ function trTexte(c,o,nouveau=false){const ct=(c.contact||'').split(' ')[0],soc=s
 3. Si on vous le demande, entrez votre code d’invitation : ${o.code}`:`Votre accès est déjà actif : ${SITE}/portail.html`;
   return`Bonjour${ct?' '+ct:''},
 
-${nouveau?`Nous vous remercions de la confiance que vous accordez à Boujrad CPA Inc.
+J’espère que vous allez bien!
+
+${nouveau?`Bienvenue chez Boujrad CPA Inc., et merci de votre confiance!
 
 Votre dossier${nom?' de '+nom:''} sera géré au moyen de notre portail client sécurisé.`:`Dans le cadre de la réorganisation de nos services, Boujrad CPA Inc. a mis en place un portail client sécurisé. Ce portail sera désormais notre principal outil d’échange${nom?' pour le dossier de '+nom:''}.`}
 
@@ -249,6 +255,8 @@ Vous recevrez également, dans des courriels distincts :
 • les instructions pour les autorisations dont nous avons besoin afin d’agir en votre nom auprès de l’ARC et de Revenu Québec.
 
 Pour toute question, vous pouvez répondre à ce courriel ou nous écrire dans la section « Messages » du portail.
+
+Au plaisir de poursuivre notre collaboration!
 
 Cordialement,`}
 function fTrousse(){const c=EDIT,soc=societe(c),E=trEtat(c),G=k=>E.filter(e=>k.includes(e.k)),dejà=NOT.some(n=>n.client_id===c.id&&/Trousse d’accueil envoyée/.test(n.texte||'')),
@@ -277,6 +285,8 @@ async function trPreparer(c,ks){const E=trEtat(c),todo=k=>ks.includes(k)&&E.some
 function mrTexte(c,o){const ct=(c.contact||'').split(' ')[0];
   return`Bonjour${ct?' '+ct:''},
 
+J’espère que vous allez bien!
+
 Afin de pouvoir agir en votre nom auprès de Revenu Québec${societe(c)?' pour '+c.nom.replace(/\.$/,''):''} (obtenir vos relevés et avis, répondre à la correspondance et corriger votre dossier au besoin), nous avons besoin de votre procuration (formulaire MR-69). Le formulaire est prêt : il ne reste qu’à le signer en ligne.
 
 ${o.invite?`1. Activez d’abord votre accès au portail client : sélectionnez « Créer un compte » avec la présente adresse courriel, puis entrez votre code.
@@ -289,7 +299,7 @@ ${o.invite?`1. Activez d’abord votre accès au portail client : sélectionnez 
 
 Nous la transmettrons ensuite à Revenu Québec. Vous pouvez révoquer cette procuration en tout temps.
 
-Pour toute question, n’hésitez pas à communiquer avec nous.
+Pour toute question, n’hésitez pas à communiquer avec nous. Merci!
 
 Cordialement,`}
 const TR_SUJ={trousse:'Boujrad CPA Inc. — votre nouveau portail client',trousseN:'Bienvenue chez Boujrad CPA Inc. — votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Vos autorisations ARC et Revenu Québec — Boujrad CPA Inc.';
