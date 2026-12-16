@@ -116,7 +116,7 @@ async function trousseTest(A: any) {
 }
 // deno-lint-ignore no-explicit-any
 async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
-const ACCUSE_DEF = { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous avons bien reçu {quoi}. Merci!\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nBonne journée," };
+const ACCUSE_DEF = { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous accusons réception de {quoi} et vous en remercions.\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nCordialement," };
 // deno-lint-ignore no-explicit-any
 function texteDPA(cli: any, k: any, acc2: any) {
   const ttc = Math.round(acc2.montant * 1.14975 * 100) / 100;
@@ -152,7 +152,7 @@ Pour le lire et le signer électroniquement (environ deux minutes) :
 
 Si vous avez des questions avant de signer, écrivez-nous dans la section « Messages » du portail.
 
-Merci!
+Cordialement,
 
 Boujrad CPA Inc.`,
   };
@@ -240,7 +240,7 @@ ${site}/portail.html
 
 Pour toute question, écrivez-nous dans la section « Messages » du portail.
 
-Merci!
+Cordialement,
 
 Boujrad CPA Inc.`;
   return { sujet, texte };

@@ -91,24 +91,46 @@ function rCli(){if(EDIT)return rFiche();
 /* -- courriel : demande d'autorisation comme représentant (ARC) -- */
 function repTexte(c){const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
   const lab={ne:'notre numéro d’entreprise (NE)',idgroupe:'notre ID Groupe',idrep:'notre ID Rep'}[k]||'notre identifiant';const val=k?REPR[k]:'[identifiant du cabinet]';
-  const ct=(c.contact||'').split(' ')[0],ou=soc?'Mon dossier d’entreprise':'Mon dossier';
+  const ct=(c.contact||'').split(' ')[0],ent=soc?c.nom.replace(/\.$/,''):'',ne=String(c.no_entreprise||c.no_tps||'').replace(/\D/g,'').slice(0,9);
+  const rq=c.checklist?.procRQ?'Revenu Québec : nous détenons déjà votre procuration. Vous n’avez aucune démarche à faire.':'Revenu Québec : si le cabinet ne détient pas encore de procuration à votre nom, nous vous en ferons parvenir une à signer en ligne dans votre portail client. Aucune démarche n’est requise de votre part d’ici là.';
   return`Bonjour${ct?' '+ct:''},
 
-Pour que nous puissions communiquer avec l’Agence du revenu du Canada (ARC) en votre nom — récupérer vos feuillets, répondre à leurs lettres et corriger votre dossier au besoin — il faut nous ajouter comme représentant dans votre compte de l’ARC${soc?' pour '+c.nom.replace(/\.$/,''):''}. Ça prend quelques minutes :
+Afin de pouvoir communiquer avec l’Agence du revenu du Canada (ARC) en votre nom (obtenir vos feuillets et avis, répondre à la correspondance et corriger votre dossier au besoin), nous vous demandons de nous autoriser comme représentant dans votre compte de l’ARC${ent?' pour '+ent:''}.
 
-1. Connectez-vous à votre compte de l’ARC, dans ${ou}.
-2. Allez dans ${soc?'« Autoriser ou gérer les représentants »':'Profil › « Représentants »'}, puis « Autoriser un représentant ».
+Selon votre situation :
+
+${soc?`A) Vous avez déjà accès à Mon dossier d’entreprise pour ${ent}
+1. Connectez-vous à Mon dossier d’entreprise de l’ARC.
+2. Sélectionnez « Autoriser ou gérer les représentants », puis « Autoriser un représentant ».
 3. Entrez ${lab} : ${val}. Vérifiez que le nom affiché est « Boujrad CPA Inc. ».
-4. Choisissez le NIVEAU 2, AUCUNE date de fin (sans limite) et l’accès EN LIGNE${soc?', pour le numéro d’entreprise au complet':''}, puis confirmez.
+4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne pour l’ensemble du numéro d’entreprise, puis confirmez.
 
-Vous n’avez pas encore de compte de l’ARC? Voici comment le créer : https://www.boujradcpa.com/guides/compte-arc.html
-Le guide complet : https://www.boujradcpa.com/guides/autoriser-representant.html
+B) Vous avez un compte de l’ARC personnel, mais l’entreprise n’y est pas ajoutée
+1. Connectez-vous à l’ARC avec vos identifiants habituels et choisissez Mon dossier d’entreprise.
+2. Sélectionnez l’option pour ajouter une entreprise (entreprise existante).
+3. Entrez le numéro d’entreprise (NE) à 9 chiffres${ne?` : ${ne}`:''}.
+4. Dans la plupart des cas, l’accès est immédiat. L’ARC peut toutefois vous demander des renseignements supplémentaires (par exemple une ligne de la dernière déclaration T2 ou la date de fin d’exercice). Dans ce cas, communiquez avec nous et nous vous les fournirons.
+5. Une fois l’entreprise ajoutée, suivez les étapes du point A.
 
-Pour Revenu Québec, vous n’avez rien à faire pour l’instant : vous recevrez un autre courriel pour l’autorisation.
+C) Vous n’avez pas de compte de l’ARC
+Le compte se crée en ligne avec vos renseignements personnels ou par l’intermédiaire de votre institution financière (partenaire de connexion). L’ARC peut vous envoyer un code de sécurité par la poste avant d’activer l’accès complet. Les étapes sont décrites ici : https://www.boujradcpa.com/guides/compte-arc.html
+Une fois le compte créé, ajoutez l’entreprise (point B), puis autorisez le cabinet (point A).`:`A) Vous avez déjà un compte de l’ARC (Mon dossier)
+1. Connectez-vous à Mon dossier.
+2. Allez dans Profil, puis « Représentants », et sélectionnez « Autoriser un représentant ».
+3. Entrez ${lab} : ${val}. Vérifiez que le nom affiché est « Boujrad CPA Inc. ».
+4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne, puis confirmez.
 
-Vous pouvez retirer cet accès en tout temps dans votre compte de l’ARC. Répondez simplement à ce courriel une fois que c’est fait, ou si vous avez la moindre question.
+B) Vous n’avez pas de compte de l’ARC
+Le compte se crée en ligne avec vos renseignements personnels ou par l’intermédiaire de votre institution financière (partenaire de connexion). L’ARC peut vous envoyer un code de sécurité par la poste avant d’activer l’accès complet. Les étapes sont décrites ici : https://www.boujradcpa.com/guides/compte-arc.html
+Une fois le compte créé, suivez les étapes du point A.`}
 
-Merci!`}
+Guide détaillé de l’autorisation : https://www.boujradcpa.com/guides/autoriser-representant.html
+
+${rq}
+
+Vous pouvez retirer cette autorisation en tout temps dans votre compte de l’ARC. Nous vous saurions gré de nous confirmer par retour de courriel lorsque l’autorisation sera faite. Pour toute question, n’hésitez pas à communiquer avec nous.
+
+Cordialement,`}
 function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d.id='repDlg';d.style.cssText='max-width:640px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
   const k=['ne','idgroupe','idrep'].some(x=>REPR[x]);
   d.innerHTML=`<h2 style="margin:0 0 6px">Demande de représentant — ${esc(c.nom)}</h2>${k?'':'<div class="alert" style="margin:8px 0">Le numéro d’entreprise du cabinet n’est pas encore inscrit : ajoutez-le dans Facturation › Paramètres › Représentant auprès des gouvernements, sinon le courriel contiendra « [identifiant du cabinet] ».</div>'}
@@ -203,32 +225,32 @@ function trEtat(c){const soc=societe(c),acc=ACC.filter(a=>a.client_id===c.id),sv
    {k:'mr69',t:'Procuration Revenu Québec (MR-69) à signer',ok:!!mr?.signe_le||!!c.checklist?.procRQ,etat:mr?.signe_le?'Signée le '+dl(mr.signe_le):mr?'Envoyée, en attente de signature':TRMR?`Prête à envoyer : ${TRMR.name}`:'Produisez-la dans Mon dossier pour les représentants professionnels, puis joignez le PDF ici',file:!mr},
    {k:'identite',t:'Identité vérifiée et conflits d’intérêts',ok:!!(c.checklist?.identite&&c.checklist?.conflits),etat:c.checklist?.identite&&c.checklist?.conflits?'Faits':'À cocher dans la fiche après vérification',lien:'fiche'}]}
 function trTexte(c,o,nouveau=false){const ct=(c.contact||'').split(' ')[0],soc=societe(c),nom=soc&&c.nom?c.nom.replace(/\.$/,''):'';
-  const acces=o.invite?`Pour activer votre accès (2 minutes) :
+  const acces=o.invite?`Pour activer votre accès :
 1. Ouvrez ce lien : ${o.invite}
-2. Choisissez « Créer un compte » avec cette adresse courriel (ou connectez-vous si vous avez déjà un compte).
+2. Sélectionnez « Créer un compte » avec la présente adresse courriel (ou connectez-vous si vous avez déjà un compte).
 3. Si on vous le demande, entrez votre code d’invitation : ${o.code}`:`Votre accès est déjà actif : ${SITE}/portail.html`;
   return`Bonjour${ct?' '+ct:''},
 
-${nouveau?`Bienvenue chez Boujrad CPA Inc.! Merci de votre confiance.
+${nouveau?`Nous vous remercions de la confiance que vous accordez à Boujrad CPA Inc.
 
-Votre dossier${nom?' de '+nom:''} sera géré à partir de notre portail client sécurisé.`:`Le cabinet Boujrad CPA Inc. se réorganise pour mieux vous servir, et nous avons mis en place un nouveau portail client sécurisé. À partir de maintenant, c’est là que se fera l’essentiel de notre travail ensemble${nom?' pour '+nom:''}.`}
+Votre dossier${nom?' de '+nom:''} sera géré au moyen de notre portail client sécurisé.`:`Dans le cadre de la réorganisation de nos services, Boujrad CPA Inc. a mis en place un portail client sécurisé. Ce portail sera désormais notre principal outil d’échange${nom?' pour le dossier de '+nom:''}.`}
 
-Dans le portail, vous trouverez :
-• Vos dépôts de documents : relevés, factures et pièces, déposés en quelques clics au lieu d’être envoyés par courriel.
-• Les documents du cabinet : vos déclarations produites, vos états financiers, et les documents à signer ou à remplir, que vous signez en ligne.
-• Vos paiements aux gouvernements : les montants à payer à l’ARC et à Revenu Québec, avec la date limite, le code de paiement et les étapes pour votre banque. Vous recevez un rappel avant chaque date limite.
-• Vos messages avec nous : plus sécuritaire que le courriel pour vos renseignements confidentiels.
-• Votre contrat de services et vos factures.
+Le portail vous permet notamment de :
+• déposer vos documents (relevés, factures et pièces justificatives) de façon sécurisée, plutôt que par courriel;
+• consulter les documents préparés par le cabinet (déclarations produites, états financiers) et signer en ligne les documents qui le requièrent;
+• voir les montants à payer à l’ARC et à Revenu Québec, avec la date limite, le code de paiement et la marche à suivre selon votre institution financière; un rappel vous est envoyé avant chaque date limite;
+• communiquer avec nous par messagerie sécurisée, ce qui est préférable au courriel pour vos renseignements confidentiels;
+• consulter votre contrat de services et vos factures.
 
 ${acces}
 
-Dans les prochains jours, vous recevrez aussi, dans des courriels séparés :
-• votre contrat de services, à signer dans le portail avant la fin de décembre, avec l’accord de débits préautorisés pour vos services récurrents, prélevés au début de chaque mois à compter de janvier;
-• les autorisations dont nous avons besoin pour agir en votre nom auprès de l’ARC et de Revenu Québec.
+Vous recevrez également, dans des courriels distincts :
+• votre contrat de services, à signer dans le portail avant la fin de décembre, accompagné de l’accord de débits préautorisés pour les services récurrents, prélevés au début de chaque mois à compter de janvier;
+• les instructions pour les autorisations dont nous avons besoin afin d’agir en votre nom auprès de l’ARC et de Revenu Québec.
 
-Vous avez une question? Répondez simplement à ce courriel ou écrivez-nous dans la section « Messages » du portail.
+Pour toute question, vous pouvez répondre à ce courriel ou nous écrire dans la section « Messages » du portail.
 
-Au plaisir de continuer à travailler avec vous,`}
+Cordialement,`}
 function fTrousse(){const c=EDIT,soc=societe(c),E=trEtat(c),G=k=>E.filter(e=>k.includes(e.k)),dejà=NOT.some(n=>n.client_id===c.id&&/Trousse d’accueil envoyée/.test(n.texte||'')),
     mr=PUB.find(p=>p.client_id===c.id&&p.signature_requise&&!p.signe_le&&/MR-69|procuration/i.test(p.titre+' '+p.type)),mrEnv=NOT.some(n=>n.client_id===c.id&&/MR-69\) à signer envoyée/.test(n.texte||''));
   const carte=e=>`<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;${e.ok?'background:#f1faf4':''}"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>${e.ok?'✓ ':''}${esc(e.t)}</strong><span class="pill ${e.ok?'ok':'g'}">${e.ok?'Fait':'À faire'}</span></div>
@@ -255,9 +277,9 @@ async function trPreparer(c,ks){const E=trEtat(c),todo=k=>ks.includes(k)&&E.some
 function mrTexte(c,o){const ct=(c.contact||'').split(' ')[0];
   return`Bonjour${ct?' '+ct:''},
 
-Pour que nous puissions agir pour vous auprès de Revenu Québec${societe(c)?' pour '+c.nom.replace(/\.$/,''):''} — obtenir vos relevés, répondre à leurs lettres et corriger votre dossier au besoin — il nous faut votre procuration (formulaire MR-69). Elle est prête : il vous reste seulement à la signer en ligne, en deux minutes.
+Afin de pouvoir agir en votre nom auprès de Revenu Québec${societe(c)?' pour '+c.nom.replace(/\.$/,''):''} (obtenir vos relevés et avis, répondre à la correspondance et corriger votre dossier au besoin), nous avons besoin de votre procuration (formulaire MR-69). Le formulaire est prêt : il ne reste qu’à le signer en ligne.
 
-${o.invite?`1. Créez d’abord votre accès au portail client (choisissez « Créer un compte » avec cette adresse courriel, puis entrez votre code).
+${o.invite?`1. Activez d’abord votre accès au portail client : sélectionnez « Créer un compte » avec la présente adresse courriel, puis entrez votre code.
    Code d’invitation : ${o.code}
    ${o.invite}
 
@@ -265,11 +287,11 @@ ${o.invite?`1. Créez d’abord votre accès au portail client (choisissez « Cr
 
 2. Ouvrez la procuration et cliquez sur « Lire et signer ».`}
 
-Nous la transmettons ensuite à Revenu Québec. Vous pouvez retirer cette procuration en tout temps.
+Nous la transmettrons ensuite à Revenu Québec. Vous pouvez révoquer cette procuration en tout temps.
 
-Vous avez une question? Répondez simplement à ce courriel.
+Pour toute question, n’hésitez pas à communiquer avec nous.
 
-Merci!`}
+Cordialement,`}
 const TR_SUJ={trousse:'Boujrad CPA Inc. — votre nouveau portail client',trousseN:'Bienvenue chez Boujrad CPA Inc. — votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Vos autorisations ARC et Revenu Québec — Boujrad CPA Inc.';
 function trDialogue(c,mode,o,b){const T={trousse:['Trousse d’accueil',TR_SUJ.trousse,trTexte(c,o)],relance:['Relance',TR_SUJ.relance,trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)',TR_SUJ.mr69,mrTexte(c,o)]}[mode];
   let d=$('trDlg');if(!d){d=document.createElement('dialog');d.id='trDlg';d.style.cssText='max-width:680px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
