@@ -333,6 +333,17 @@ Boujrad CPA Inc.`);
       } else if (type === "questionnaire") quoi = "votre questionnaire et vos documents";
       const { data: deja } = await admin.from("cc_accuses").select("envoye_le").eq("user_id", user.id).eq("cle", cle).gte("envoye_le", new Date(Date.now() - 2 * 3600e3).toISOString()).maybeSingle();
       if (deja) return json({ ok: true, deja: true });
+      // Documents TPS/TVQ déposés pour une demande : avis au cabinet (NOTIF_CABINET), le seul suivi voulu
+      if (type === "depot" && /^[0-9a-f-]{36}$/i.test(ref)) {
+        const notif = Deno.env.get("NOTIF_CABINET");
+        const { data: d } = await admin.from("cc_demandes").select("client_id,debut,fin,echeance,statut,fichiers,cc_clients(nom)").eq("id", ref).maybeSingle();
+        if (notif && d && d.statut === "reçue" && (!body.client_id || d.client_id === body.client_id)) {
+          const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com", n = Array.isArray(d.fichiers) ? d.fichiers.length : 0;
+          const qui = (d as any).cc_clients?.nom || user.email;
+          await courriel([notif], `Documents TPS/TVQ reçus : ${qui} — période au ${d.fin}`,
+            `${qui} a déposé ses documents de TPS/TVQ dans le portail client.\n\nPériode : du ${d.debut} au ${d.fin}${d.echeance ? `\nDate limite de production : ${d.echeance}` : ""}\nDocuments : ${n}\nCompte du portail : ${user.email}\n\nÀ traiter : ${site}/centre.html#dem`).catch(() => {});
+        }
+      }
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
       const m = pr?.valeur?.accuse_reception || ACCUSE_DEF;
       const v: Record<string, string> = { prenom, quoi, lien: `${Deno.env.get("SITE_URL") || "https://app.boujradcpa.com"}/portail.html` };
