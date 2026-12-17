@@ -140,7 +140,7 @@ $('invList').addEventListener('click',async e=>{const b=e.target.closest('button
       if(t){await majTx(t.mois,t.src,t.i,x=>{Object.assign(x,{acct:C.tr,st:'transit',unk:true,why:`Détachée de la facture ${i.no||''} ${i.tiers} : à reclasser`.replace(/\s+/g,' ')});delete x.inv});audit('Facture détachée du relevé',`${i.tiers} ${i.no||''} ↔ ${t.date} ${t.desc}`)}}catch(err){console.warn(err)}}
     delete i.pay;saveInv(i);LED=null;renderInv()}return}
   if(b.dataset.ipay){const i=INV.find(x=>x.id===b.dataset.ipay);if(i)invPayer(i,b.closest('tr'));return}
-  if(b.dataset.del?.startsWith('inv-'))confirm2(b,'',async()=>{const id=b.dataset.del.slice(4);{const iv=INV.find(x=>x.id===id);if(iv)audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`)}try{if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete()}catch(err){}INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){matchInvoices(P.tx);render();savePer()}LED=null;renderInv()})});
+  if(b.dataset.del?.startsWith('inv-'))confirm2(b,'',async()=>{await invSupprimer(b.dataset.del.slice(4)).catch(()=>{});renderInv()})});
 async function readInvoice(f,type){let text='',imgs=null;
   if(/\.pdf$/i.test(f.name)){const pg=await pdfPages(f);text=pg.join('\n\n').slice(0,12000);
     /* PDF sans texte (page Web enregistrée en PDF, numérisation) : l'IA lit l'image des pages */
@@ -185,3 +185,9 @@ function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains
     try{let id;if(local){id='j'+Date.now();LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+id]=doc}else{const r=(await jeCol()).doc();id=r.id;await r.set(doc)}
       i.pay={date:d,desc:`Payée par ${a} ${accName(a)}`,je:id,acct:a};await saveInv(i);C.invPayAcc=a;saveClient();audit('Facture payée (écriture)',`${i.tiers} ${i.no||''} ${fmt(m)} par ${a}`);LED=null;renderInv()}
     catch(err){M.textContent='Enregistrement impossible : '+(err.message||err)}}}
+/* supprimer une facture au complet, avec l'écriture de son paiement (si elle a été payée hors relevé) */
+async function invSupprimer(id){await loadInv();const iv=INV.find(x=>x.id===id);if(!iv)throw new Error('Facture introuvable.');if(lk(iv.date))throw new Error('Cet exercice est fermé : rouvrez-le pour supprimer la facture.');
+  audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`);
+  if(iv.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+iv.pay.je];else await(await jeCol()).doc(iv.pay.je).delete()}catch(e){}}
+  if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete();
+  INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){P.tx.forEach(t=>{if(t.inv===id)delete t.inv});matchInvoices(P.tx);render();savePer()}LED=null}

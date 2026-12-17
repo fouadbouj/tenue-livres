@@ -209,6 +209,10 @@ async function pairManuelUI(el,mois,src,i,x){const srcs=new Set(srcAccounts().ma
       LED=null;if(P?.multi)await openRange();else if(P)render();drwClose();msg(`✓ Virement apparié : compté une seule fois${diff?`, ${fmtN(Math.abs(diff))} $ de frais`:''}.`)}catch(err){$('pmMsg').textContent=err.message;b.disabled=false}}}
 const drwClose=()=>{$('txDrw').hidden=true;$('txDrw').innerHTML='';DRW=null};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&DRW)drwClose()});
+/* supprimer pour de bon une écriture de journal (manuelle, de l'assistant ou du système), au lieu de la contrepasser */
+async function jeSupprimer(id){const j=(JE.length?JE:await loadJe()).find(x=>x.id===id)||(await loadJe()).find(x=>x.id===id);if(!j)throw new Error('Écriture introuvable.');if(lk(j.date))throw new Error('Cet exercice est fermé : rouvrez-le pour supprimer l’écriture.');
+  audit('Écriture supprimée',`${j.date} ${j.ref||''} ${j.desc||''} : ${(j.lines||[]).map(x=>`${x.a} ${x.d?'Dt '+fmt(x.d):'Ct '+fmt(x.c)}`).join(', ')}`);
+  if(local)delete LOCAL.je[C.id+'/'+id];else await(await jeCol()).doc(id).delete();JE=JE.filter(x=>x.id!==id);LED=null}
 async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidden=false;el.innerHTML='<p class="note">Chargement…</p>';DRW={t,a,b};
   const head=(titre,meta,amt)=>`<button class="sm x" id="drwX" aria-label="Fermer">✕</button><h3>${esc(titre)}</h3><div class="meta">${meta}</div>${amt!=null?`<div class="amt">${fmt(amt)}</div>`:''}`;
   const sel=v=>`<select id="drwAcc">${OPTS}</select>`;
@@ -223,7 +227,7 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
        <label class="f">${x.amt<0?'Fournisseur':'Client'}<input id="drwTiers" list="drwTiersDL" autocomplete="off" value="${esc(x.tiers||tiersNomTx(x.desc,x.amt))}"><datalist id="drwTiersDL">${(C.tiers||[]).map(y=>`<option value="${esc(y.nom)}">`).join('')}</datalist></label>
        <label class="f">Note (facultatif, affichée sous la transaction)<input id="drwWhy"></label>
        ${p?`<label class="row" style="gap:8px;align-items:flex-start;margin:4px 0 12px"><input type="checkbox" id="drwRule"> <span>Créer une règle : les prochaines transactions « ${esc(p)} » iront aussi dans ce compte.<br><small class="note">Laissez décoché pour une correction ponctuelle : seule cette transaction change.</small></span></label>`:''}
-       <div class="row" style="gap:8px"><button class="pri" id="drwOk">Enregistrer</button><button id="drwGo">Voir dans le mois →</button></div><p class="msg" id="drwMsg"></p>`)+
+       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="pri" id="drwOk">Enregistrer</button><button id="drwGo">Voir dans le mois →</button><button class="danger" id="drwDel" title="Pour une ligne lue en double ou en trop : la transaction disparaît des livres (le relevé ne concilie plus si elle est réelle)">Retirer la transaction</button></div><p class="msg" id="drwMsg"></p>`)+
       `<h3 style="font-size:14px;margin:16px 0 2px">Pièces jointes</h3><div id="drwPj">${pjListe(x.pj,!ferme)}</div>${ferme?'':`<label class="sm" style="display:inline-block;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:6px 12px">Joindre une facture ou un reçu<input type="file" id="drwPjF" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.xlsx,.xls,.csv,.doc,.docx" hidden></label>`}<p class="note" id="drwPjM"></p>`;
     $('drwX').onclick=drwClose;if(ferme)return;$('drwAcc').value=x.acct;
     if(!x.pair&&!x.mirror)pairManuelUI(el,mois,src,i,x);
@@ -231,6 +235,8 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
     $('drwPjF').onchange=async e=>{const F=[...e.target.files];e.target.value='';try{const L=await pjEnvoyer(F,t=>$('drwPjM').textContent=t);await pjMaj(p0=>[...p0,...L]);audit('Pièce jointe ajoutée',`${txTxt(x)} : ${L.map(p=>p.n).join(', ')}`);$('drwPjM').textContent=`✓ ${L.length} pièce(s) jointe(s).`}catch(err){$('drwPjM').textContent='Envoi impossible : '+err.message}};
     $('drwPj').onclick=async e=>{const b=e.target.closest('[data-pjx]');if(!b)return;const k=+b.dataset.pjx,pj=(DRW.x.pj||[])[k];if(!pj||!confirm(`Retirer ${pj.n}?`))return;try{await pjMaj(p0=>p0.filter((_,j)=>j!==k));window.tlFichiers.retirer(pj.c).catch(()=>{});audit('Pièce jointe retirée',`${txTxt(x)} : ${pj.n}`)}catch(err){$('drwPjM').textContent=err.message}};
     $('drwGo').onclick=()=>{drwClose();goMois(mois,src,x.desc)};
+    $('drwDel').onclick=async()=>{if(!confirm(`Retirer « ${x.desc} » (${fmtN(Math.abs(x.amt))} $, ${x.date}) du relevé ${src}?\n\nÀ faire seulement pour une ligne en double ou lue en trop : si la transaction est réelle, le relevé ne conciliera plus. Pour la classer ailleurs, changez plutôt le compte.`))return;
+      try{await supTx(mois,src,i);audit('Transaction retirée (depuis le rapport)',`${x.date} ${x.desc} ${fmtN(Math.abs(x.amt))} ${x.amt<0?'sortie':'entrée'} (${src})`);LED=null;await runRep();drwClose()}catch(e){$('drwMsg').className='msg err';$('drwMsg').textContent='Impossible : '+(e.message||e)}};
     $('drwOk').onclick=async()=>{const acc=$('drwAcc').value,tax=$('drwTax').checked;if(DRW.rev&&!confirm(`${moisLbl(mois)} : ${revTxt(DRW.rev)}.\n\nModifier quand même? Le mois devra être révisé de nouveau.`))return;$('drwOk').disabled=true;
       try{await iaReclasser({refs:[`R:${mois}_${src}:${i}`],compte:acc,taxable:tax,raison:$('drwWhy').value.trim()||'correction depuis le rapport'});
         {const nt=$('drwTiers').value.trim();if(nt!==(x.tiers||tiersNomTx(x.desc,x.amt))){await majTx(mois,src,i,t=>{if(nt)t.tiers=nt;else delete t.tiers});tiersAssurer(nt,x.amt<0?'achat':'vente',acc,tax)}}
@@ -241,16 +247,18 @@ async function drwOpen(k){const[t,a,b]=k.split('|');const el=$('txDrw');el.hidde
     const ferme=lk(j.date);
     el.innerHTML=head(j.desc||j.ref||'Écriture de journal',`${esc(j.date)} · Écriture de journal ${esc(j.ref||'')}${j.type==='aje'?' · AJE':''}`,null)+
       `<table>${(j.lines||[]).map((l,k)=>`<tr><td>${ferme?esc(l.a+' '+accName(l.a)):`<select data-jl="${k}">${OPTS}</select>`}</td><td class="num" style="text-align:right;white-space:nowrap">${l.d?fmtN(l.d)+' Dt':fmtN(l.c)+' Ct'}</td></tr>`).join('')}</table>
-      ${ferme?'<p class="msg err">Exercice fermé.</p>':'<div class="row" style="gap:8px"><button class="pri" id="drwOk">Enregistrer</button><button id="drwGo">Ouvrir l’écriture complète →</button></div><p class="msg" id="drwMsg"></p>'}`;
+      ${ferme?'<p class="msg err">Exercice fermé.</p>':'<div class="row" style="gap:8px;flex-wrap:wrap"><button class="pri" id="drwOk">Enregistrer</button><button id="drwGo">Ouvrir l’écriture complète →</button><button class="danger" id="drwDel" title="Supprime l’écriture au complet (toutes ses lignes), sans écriture de contrepassation">Supprimer l’écriture</button></div><p class="msg" id="drwMsg"></p>'}`;
     $('drwX').onclick=drwClose;if(ferme)return;el.querySelectorAll('[data-jl]').forEach(s2=>s2.value=j.lines[+s2.dataset.jl].a);
     $('drwGo').onclick=()=>{drwClose();setTab('je');navPush();setTimeout(()=>jeOpen(JE.find(x=>x.id===a)||j),300)};
+    $('drwDel').onclick=async()=>{if(!confirm(`Supprimer l’écriture ${j.ref||''} du ${j.date} au complet (${(j.lines||[]).length} ligne(s))?\n\nElle disparaît des livres, sans contrepassation. L’action est notée au journal des modifications.`))return;try{await jeSupprimer(a);await runRep();drwClose()}catch(e){$('drwMsg').className='msg err';$('drwMsg').textContent=e.message||String(e)}};
     $('drwOk').onclick=async()=>{const ch=[...el.querySelectorAll('[data-jl]')].filter(s2=>s2.value!==j.lines[+s2.dataset.jl].a);if(!ch.length){drwClose();return}
       try{for(const s2 of ch)await iaReclasser({refs:[`J:${a}:${s2.dataset.jl}`],compte:s2.value,raison:'correction depuis le rapport'});LED=null;await runRep();$('drwMsg').textContent='✓ Enregistré. Le rapport est à jour.';setTimeout(drwClose,1400)}
       catch(e){$('drwMsg').className='msg err';$('drwMsg').textContent='Enregistrement impossible : '+(e.message||e)}}}
   else if(t==='I'){await loadInv();const iv=INV.find(x=>x.id===a);if(!iv){el.innerHTML=head('Facture introuvable','');$('drwX').onclick=drwClose;return}
     el.innerHTML=head(`${iv.type==='achat'?'Facture d’achat':'Facture de vente'} ${iv.no||''} — ${iv.tiers}`,`${esc(iv.date)}${iv.desc?' · '+esc(iv.desc):''}`,iv.total)+
-      `<p class="note">Une facture se corrige dans sa fiche (compte, taxes, montant).</p><div class="row"><button class="pri" id="drwGo">Ouvrir la facture →</button></div>`;
-    $('drwX').onclick=drwClose;$('drwGo').onclick=()=>{drwClose();setTab('inv');navPush();setTimeout(()=>invOpen(iv),300)}}
+      `<p class="note">Une facture se corrige dans sa fiche (compte, taxes, montant).</p><div class="row" style="gap:8px"><button class="pri" id="drwGo">Ouvrir la facture →</button>${lk(iv.date)?'':'<button class="danger" id="drwDel">Supprimer la facture</button>'}</div><p class="msg" id="drwMsg"></p>`;
+    $('drwX').onclick=drwClose;$('drwGo').onclick=()=>{drwClose();setTab('inv');navPush();setTimeout(()=>invOpen(iv),300)};
+    if($('drwDel'))$('drwDel').onclick=async()=>{if(!confirm(`Supprimer la facture ${iv.no||''} (${iv.tiers}) au complet, avec son écriture de paiement s’il y en a une?`))return;try{await invSupprimer(iv.id);LED=null;await runRep();drwClose()}catch(e){$('drwMsg').className='msg err';$('drwMsg').textContent=e.message||String(e)}}}
   else{el.innerHTML=head('Écriture d’ouverture','Les soldes d’ouverture se modifient dans Réglages › Soldes d’ouverture.',null);$('drwX').onclick=drwClose}}
 function goMois(m,src,desc){desc=String(desc||'').replace(/ \[[^\]]*US\$[^\]]*\]$/,'');setTab('rev');if(mode!=='m'){mode='m';document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode==='m'));$('lMois').hidden=false;$('lFrom').hidden=$('lTo').hidden=true}
   $('pMois').value=m;if(![...$('pSrc').options].some(x=>x.value===src))$('pSrc').insertAdjacentHTML('beforeend',`<option value="${esc(src)}">${esc(src)}</option>`);$('pSrc').value=src;
