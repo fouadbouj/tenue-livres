@@ -201,7 +201,7 @@ function adrDecouper(s0){let s=String(s0||'').replace(/\s+/g,' ').replace(/(^|[\
   s=s.replace(/[\s,]*\(?\b(Qu[ée]bec|QC|Qc|PQ)\b\)?[\s,.]*$/i,()=>{prov='QC';return''}).replace(/[\s,]*\(?\b(Ontario|ON)\b\)?[\s,.]*$/,()=>{prov=prov||'ON';return''}).trim().replace(/[,\s]+$/,'');
   s=s.replace(/([a-zà-ÿ])([A-ZÀ-Ý][a-zà-ÿ])/g,'$1, $2');     // « LindosoBlainville » → « Lindoso, Blainville »
   let rue=s,ville='';const i=s.lastIndexOf(',');
-  if(i>0){rue=s.slice(0,i).trim();ville=s.slice(i+1).trim()}else{const w=s.split(' ');if(w.length>2){ville=w.pop();rue=w.join(' ')}}
+  if(i>0){rue=s.slice(0,i).trim();ville=s.slice(i+1).trim()}else if(cp||prov){const w=s.split(' ');if(w.length>2){ville=w.pop();rue=w.join(' ')}}   /* sans virgule ni code postal : on ne devine pas la ville */
   return{adresse:rue.replace(/[,\s]+$/,''),ville,province:prov||(cp?'QC':''),code_postal:cp}}
 const adrBloc=c=>!!c.adresse&&!c.ville&&(/[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d/.test(c.adresse)||/,|\(Qu[ée]bec\)/i.test(c.adresse));
 const MOIS_FR=['JANVIER','FEVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOUT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DECEMBRE'];
