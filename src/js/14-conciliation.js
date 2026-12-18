@@ -64,7 +64,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
     return L.find(s=>t.date>=s.du&&t.date<=s.au)||(L.length===1?L[0]:null)};tx.forEach(t=>t.st_=relS(t));
   /* relevé à cheval sur la fin (ou le début) de l'exercice : on concilie la partie dans l'exercice, avec un solde de fin calculé
      d'après les opérations du relevé lui-même (celles d'après la fin d'exercice sont mises de côté pour l'exercice suivant) */
-  {const b=exBornes();if(b){const[xd,xf]=b,att=(C.attente||[]).filter(x=>x.src===src&&x.rel);const S2=[];
+  {const b=exBornesImp();if(b){const[xd,xf]=b,att=(C.attente||[]).filter(x=>x.src===src&&x.rel);const S2=[];
     for(const s of S){if(!(s.du<xd&&s.au>=xd)&&!(s.du<=xf&&s.au>xf)){S2.push(s);continue}
       /* solde à la borne : on part du solde imprimé le plus proche et on retire seulement les opérations SÛREMENT de ce relevé
          (rattachées par leur relevé d'origine, ou datées hors du jour partagé avec un relevé voisin) */

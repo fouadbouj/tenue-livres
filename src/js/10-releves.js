@@ -66,7 +66,10 @@ async function readPeriod(m,src){if(local)return LOCAL.periodes[C.id+'/'+m+'_'+s
 /* Relevés qui chevauchent la fin (ou le début) de l'exercice : les transactions hors de l'exercice en cours sont mises de côté
    et ajoutées automatiquement quand on travaille dans l'exercice où elles tombent (ex. relevé du 8 sept. au 8 oct., fin d'exercice le 30 sept.). */
 const exBornes=()=>{const x=curEx();if(x)return[x.deb,x.fin];const r=exRange();return r[0]&&r[1]?r:null};
-function relAttente(src,mois){const b=exBornes();if(!b||!C)return[];const[xd,xf]=b;const dans=x=>x.date>=xd&&x.date<=xf;
+/* bornes pour verser des relevés : l'exercice affiché, plus les exercices précédents encore ouverts qui le touchent (T2 pas produite) :
+   un relevé de novembre versé pendant qu'on travaille dans l'exercice suivant entre tout de suite dans l'exercice précédent ouvert */
+const exBornesImp=()=>{const b=exBornes();if(!b)return null;let d=b[0];const L=C?.ex||[];for(;;){const y=L.find(x=>x.fin===addDays(d,-1)&&x.statut!=='ferme'&&!lk(x.fin));if(!y)break;d=y.deb}return[d,b[1]]};
+function relAttente(src,mois){const b=exBornesImp();if(!b||!C)return[];const[xd,xf]=b;const dans=x=>x.date>=xd&&x.date<=xf;
   const pris=(C.attente||[]).filter(x=>(!src||x.src===src)&&(!mois||x.date.slice(0,7)===mois)&&dans(x)&&!lk(x.date));
   const st=(C.attenteSt||[]).filter(x=>x.du>=xd&&x.au<=xf);
   if(pris.length)C.attente=C.attente.filter(x=>!pris.includes(x));
@@ -74,7 +77,7 @@ function relAttente(src,mois){const b=exBornes();if(!b||!C)return[];const[xd,xf]
   if(pris.length||st.length)saveClient();return pris.map(({date,desc,amt,rel})=>({date,desc,amt,...(rel?{rel}:{})}))}
 /* certains PDF (Desjardins) livrent les lettres accentuées en minuscules dans un libellé en majuscules : « DéPÔT », « CRéDIT » */
 const majAcc=d=>String(d||'').replace(/[A-Za-zÀ-ÿ]+/g,w=>/[A-Z].*[A-Z]/.test(w)&&!/[a-z]/.test(w)&&/[à-ÿ]/.test(w)?w.toUpperCase():w);
-async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.desc)});const b=exBornes();let hors=[];if(MSTAT)MSTAT.lu+=list.length;
+async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.desc)});const b=exBornesImp();let hors=[];if(MSTAT)MSTAT.lu+=list.length;
   if(b){const[xd,xf]=b;hors=list.filter(x=>x.date<xd||x.date>xf);
     if(hors.length){list=list.filter(x=>x.date>=xd&&x.date<=xf);
       /* déjà dans les livres de l'autre exercice (ex. relevé reversé l'année suivante) : doublons, pas « mis de côté » */
@@ -90,7 +93,7 @@ async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.des
   if(hors.length){const[xd,xf]=b,ap=hors.filter(x=>x.date>xf).length,av=hors.length-ap;
     msg(`${$('msg').textContent} ${ap?`${ap} transaction(s) après la fin d’exercice (${xf})`:''}${ap&&av?' et ':''}${av?`${av} transaction(s) avant le début de l’exercice (${xd})`:''} mise(s) de côté : elles ne touchent pas cet exercice et seront ajoutées automatiquement quand vous travaillerez dans l’exercice où elles tombent.`.trim())}}
 /* Partage un relevé qui chevauche les bornes de l'exercice : la partie dans l'exercice sert à la conciliation, le reste attend son exercice. */
-function stmtExercice(st,list){const b=exBornes();if(!st||!b)return st;const[xd,xf]=b;if(st.du>=xd&&st.au<=xf)return st;
+function stmtExercice(st,list){const b=exBornesImp();if(!st||!b)return st;const[xd,xf]=b;if(st.du>=xd&&st.au<=xf)return st;
   const deja=q=>[...(C.stmts||[]),...(C.attenteSt||[])].some(x=>x.src===q.src&&x.du===q.du&&x.au===q.au);
   if(st.au<xd||st.du>xf){if(!deja(st))C.attenteSt=[...(C.attenteSt||[]),st];return null}
   const sum=f=>list.filter(f).reduce((a,x)=>a+x.amt,0);let{du,au,sd,sf}=st;const parts=[];
@@ -284,7 +287,7 @@ async function readStatementPdf(f){
   const tot=out.reduce((a,x)=>a+x.amt,0),ok=out._st&&tot===out._st.sf-out._st.sd;
   if(out.length)await importAny(out);else msg(`${f.name} : aucune opération ce mois-ci.`);msg($('msg').textContent+(out._direct?' Relevé lu directement, soldes concordants au cent près.':ok?' Lu par l’IA : le total concorde avec les soldes du relevé.':out._st?` Lu par l’IA : ATTENTION, écart de ${fmt(out._st.sf-out._st.sd-tot)} avec les soldes du relevé — une transaction manque ou est mal lue.`:' Lu par l’IA dans le PDF : comparez le total avec le relevé.')+(out._err?.length?` Attention, pages non lues : ${out._err.join(' · ')}.`:'')+(out._notes?.length?` ${out._notes.join(' · ')}.`:''));
   if(out._st)REPORT.push({nom:f.name,du:out._st.du,au:out._st.au,n:out.length,ok:out._direct||ok,via:out._direct?'lecture directe':'IA'});else REPORT.push({nom:f.name,n:out.length,ok:false,via:'IA'});
-  if(out._st){const o=out._st,b=exBornes(),dehors=b&&(o.au<b[0]||o.du>b[1]);if(!(dehors&&(C.stmts||[]).some(x=>x.src===o.src&&x.du===o.du&&x.au===o.au)))C.stmts=(C.stmts||[]).filter(x=>!(x.src===o.src&&x.du===o.du&&x.au===o.au));{const sx=stmtExercice(o,out);if(sx)addStmt(sx)}saveClient();msg($('msg').textContent+' Soldes du relevé repris pour la conciliation.')}
+  if(out._st){const o=out._st,b=exBornesImp(),dehors=b&&(o.au<b[0]||o.du>b[1]);if(!(dehors&&(C.stmts||[]).some(x=>x.src===o.src&&x.du===o.du&&x.au===o.au)))C.stmts=(C.stmts||[]).filter(x=>!(x.src===o.src&&x.du===o.du&&x.au===o.au));{const sx=stmtExercice(o,out);if(sx)addStmt(sx)}saveClient();msg($('msg').textContent+' Soldes du relevé repris pour la conciliation.')}
   if(usdNote)msg($('msg').textContent+usdNote);
 }
 /* Relevé de carte de crédit (mise en page RBC et semblables : « DATE DE L'OPÉRATION / DATE D'INSCRIPTION », montants entre parenthèses = crédits),
