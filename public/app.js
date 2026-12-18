@@ -1083,7 +1083,7 @@ async function handle(files){
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
       if(r)lignes.push(`${f.name}${r.du?` (du ${r.du} au ${r.au})`:''} : ${r.n} lues${r.ok?' ✓ soldes concordants':' ⚠ soldes non vérifiés'} · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}${m.verr?` · ${m.verr} refusée(s) : dates protégées`:''}`)}
-    catch(e){console.error(e);err=true;lignes.push(`${f.name} : lecture impossible (${lectureErr(e)}). Réessayez, ou exportez le relevé en CSV.`)}
+    catch(e){console.error(e);err=true;if(e?.code==='credits'||/Crédits de l’IA épuisés/.test(e?.message||'')){const rest=pdfs.slice(pdfs.indexOf(f));lignes.push(`${e.message} Relevé(s) non lu(s) : ${rest.map(x=>x.name).join(', ')}.`);MSTAT=null;break}lignes.push(`${f.name} : lecture impossible (${lectureErr(e)}). Réessayez, ou exportez le relevé en CSV.`)}
     MSTAT=null}
   if(pdfs.length>1||lignes.length&&pdfs.length){$('msg').style.whiteSpace='pre-line';msg((pdfs.length>1?'Relevés versés :\n':'')+lignes.join('\n')+(pdfs.length===1&&!err?'\n'+$('msg').textContent:''),err)}
   queue=[];
@@ -1258,8 +1258,8 @@ async function pdfTx(f,say){
     try{if(pages[i].replace(/\s/g,'').length<80){await parImage(n);continue}
       say(`L'IA lit la page ${n} sur ${pages.length}…`);pgCur=n;
       try{add(await sampleFn.json(`Voici le texte d'un relevé bancaire ou de carte de crédit canadien.${n>1?` Début de la page 1, SEULEMENT pour connaître la période et l'année (n'extrais AUCUNE transaction de ce passage) :\n${pages[0].slice(0,1500)}\n`:''}\n--- PAGE À EXTRAIRE (extrais uniquement ces lignes-ci) ---\n${pages[i]}\n\n${INSTR}`,{modelTier:'default'}))}
-      catch(e){await parImage(n)}}
-    catch(e){console.error(e);errs.push(`page ${n} : ${e.message||e}`)}}
+      catch(e){if(e?.code==='credits'||/Crédits de l’IA épuisés/.test(e?.message||''))throw e;await parImage(n)}}
+    catch(e){console.error(e);if(e?.code==='credits'||/Crédits de l’IA épuisés/.test(e?.message||''))throw e;errs.push(`page ${n} : ${e.message||e}`)}}
   if(!out.length&&!errs.length&&pages.some(p=>p.trim())){for(let n=1;n<=pages.length;n++){try{await parImage(n)}catch(e){errs.push(`page ${n} : ${e.message||e}`)}}}
   if(!out.length&&errs.length)throw new Error(errs.join(' · '));
   out._err=errs;

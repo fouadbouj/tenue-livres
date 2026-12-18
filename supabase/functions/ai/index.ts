@@ -54,7 +54,13 @@ Deno.serve(async (req) => {
       }),
     });
     if (r.status === 429) return json({ error: "limite atteinte" }, 429);
-    if (!r.ok) return json({ error: "API Anthropic : " + (await r.text()).slice(0, 300) }, 502);
+    if (!r.ok) {
+      const t = await r.text();
+      // crédits épuisés : message clair pour l'équipe (et code 402 pour arrêter tout de suite la lecture des autres pages)
+      if (/credit balance is too low/i.test(t)) return json({ error: "Crédits de l’IA épuisés : le compte Anthropic du cabinet n’a plus de crédits. Ajoutez des crédits dans console.anthropic.com › Plans & Billing (idéalement avec la recharge automatique), puis réessayez.", code: "credits" }, 402);
+      if (r.status === 401) return json({ error: "Clé de l’IA refusée par Anthropic : vérifiez le secret ANTHROPIC_API_KEY de la fonction.", code: "cle" }, 502);
+      return json({ error: "API Anthropic : " + t.slice(0, 300) }, 502);
+    }
     const out = await r.json();
     const text = (out.content || []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
     return json({ text, truncated: out.stop_reason === "max_tokens" });

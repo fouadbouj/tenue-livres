@@ -35,7 +35,7 @@ async function ask(input,opts={}){const prompt=typeof input==='string'?input:inp
   /* jeton de connexion expiré (page ouverte longtemps, ordinateur en veille) : on le renouvelle et on réessaie une fois */
   if(error&&error.context?.status===401){const r=await sb.auth.refreshSession().catch(()=>({error:1}));if(!r?.error&&r?.data?.session)({data,error}=await sb.functions.invoke(cfg.FONCTION_IA||'tl-ai',{body}));
     else throw err('not_granted','session expirée : reconnectez-vous (rechargez la page)')}
-  if(error){const s=error.context?.status;let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}throw err(s===429?'rate_limited':s===401||s===403?'not_granted':'unavailable',m)}
+  if(error){const s=error.context?.status;let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}throw err(s===402?'credits':s===429?'rate_limited':s===401||s===403?'not_granted':'unavailable',m)}
   const text=data?.text||'';opts.onText&&opts.onText({text,delta:text});return{text,truncated:!!data?.truncated}}
 const sample=(input,opts)=>ask(input,opts);
 /* envoi de courriel par la fonction serveur « tl-email » (Resend) */
