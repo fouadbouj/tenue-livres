@@ -83,7 +83,7 @@ $('pdAi').onclick=pdAi;$('pdGo').onclick=()=>pdCreer(false);$('pdSage').onclick=
 /* ---------- ouverture d'un dossier ---------- */
 async function openClient(id,isNew){
   const c=CLIENTS.find(x=>x.id===id)||(local&&LOCAL.clients[id]&&{id,...LOCAL.clients[id]});if(!c)return;
-  C=JSON.parse(JSON.stringify(c));C.id=id;setPlan();migrateEx();fillExSel();useEx(C.exCur,true);MIS=null;
+  C=JSON.parse(JSON.stringify(c));C.id=id;if(typeof PSIM!=='undefined'){PSIM=null;const ps=document.getElementById('pySim');if(ps){const o=document.getElementById('psOut');if(o)o.innerHTML='';if(ps.open)setTimeout(()=>{try{psUI()}catch(_){}},0)}}setPlan();migrateEx();fillExSel();useEx(C.exCur,true);MIS=null;
   $('vList').hidden=true;$('vClient').hidden=false;window.scrollTo(0,0);
   $('cName').textContent=C.nom;$('cSub').textContent=`${PLAN.length} comptes au plan · ${(C.rules||[]).length} règles apprises · transitoire ${C.tr||'non défini'}`;
   FICHE=null;AUDSNAP=null;audClient();if(C.sage50===undefined)C.sage50=false;sageUI();chargerFiche();fillSelects();renderRules();renderSettings();renderChat();$('planTxt').value=C.plan;await loadInv();$('planMsg').textContent='';

@@ -2,7 +2,10 @@
 /* chaque personne a sa rémunération, sa fréquence, sa première paie et son exemption d'AE; le brut peut être calculé à partir du net voulu */
 let PSIM=null;
 const PSF={52:'Hebdomadaire',26:'Aux deux semaines',24:'Bimensuelle',12:'Mensuelle'};
-const psLire=()=>{try{return JSON.parse(localStorage.getItem('paieSim')||'null')}catch(_){return null}},psEcrire=v=>{try{localStorage.setItem('paieSim',JSON.stringify(v))}catch(_){}};
+/* une simulation par dossier : changer de client repart de la sienne (ou d'une simulation vide) */
+const psCle=()=>'paieSim:'+(C?.id||'aucun');
+const psLire=()=>{try{return JSON.parse(localStorage.getItem(psCle())||'null')}catch(_){return null}},psEcrire=v=>{try{localStorage.setItem(psCle(),JSON.stringify(v))}catch(_){}};
+try{localStorage.removeItem('paieSim')}catch(_){}
 function psPremier(y,f){if(f===12)return`${y}-01-31`;if(f===24)return`${y}-01-15`;const j=PSIM?.j;if(j&&j.slice(0,4)===String(y))return j;const d=new Date(Date.UTC(y,0,1));while(d.getUTCDay()!==5)d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)} /* premier vendredi de janvier */
 const psLigne=(y,f=26)=>({nom:'',mode:'annuel',m:'',h:'40',f,mois:1,act:false});
 const MOISL=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -10,7 +13,7 @@ function psDef(){const y=new Date().getFullYear(),ys=Object.keys(PR).map(Number)
   return{y:an,fss:String(S.fss??1.65).replace('.',','),cn:S.cnesst?String(S.cnesst).replace('.',','):'',L:[psLigne(an)]}}
 /* anciennes simulations (fréquence et première paie communes) : reprises pour chaque personne */
 function psMigrer(P){P.L=(P.L||[]).map(x=>{const d=x.d||P.d;const o={...psLigne(P.y,+P.f||26),...x,f:+(x.f||P.f||26)};if(!x.mois)o.mois=d?+d.slice(5,7):1;delete o.d;return o});delete P.f;delete P.d;return P}
-function psUI(){if(!PSIM)PSIM=psMigrer(psLire()||psDef());const P=PSIM;
+function psUI(){if(PSIM&&PSIM._c!==(C?.id||''))PSIM=null;if(!PSIM){PSIM=psMigrer(psLire()||psDef());PSIM._c=C?.id||''}const P=PSIM;
   $('psY').innerHTML=Object.keys(PR).sort().map(y=>`<option${+y===+P.y?' selected':''}>${y}</option>`).join('');$('psFss').value=P.fss;$('psJ').value=P.j||psPremier(P.y,26);$('psCn').value=P.cn;
   const ph={annuel:'$ par année',horaire:'$ / heure',paie:'brut par paie',net:'net par paie'};
   $('psL').innerHTML=P.L.map((x,i)=>`<tr><td><input data-ps="${i}" data-k="nom" value="${esc(x.nom)}" placeholder="Nom" style="min-width:130px"></td>
