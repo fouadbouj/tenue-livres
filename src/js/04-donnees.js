@@ -46,3 +46,10 @@ async function majTx(mois,src,i,fn){if(P&&!P.multi&&P.mois===mois&&P.src===src){
   let doc;if(local)doc=LOCAL.periodes[C.id+'/'+mois+'_'+src];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(mois+'_'+src).get();doc=q.exists?q.data():null}
   if(!doc||!doc.tx[i])throw new Error('transaction introuvable');fn(doc.tx[i]);doc.updated=new Date().toISOString();
   if(local)LOCAL.periodes[C.id+'/'+mois+'_'+src]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(mois+'_'+src).set(doc)}
+/* retirer toutes les transactions d'un relevé (marquées rel = du_au) dans un compte, mois par mois */
+async function supTxRel(src,rel,du,au){let n=0;const mois=[];for(let m=du.slice(0,7);m<=addDays(au,31).slice(0,7);m=addDays(m+'-28',5).slice(0,7))mois.push(m);
+  for(const m of mois){if(P&&!P.multi&&P.mois===m&&P.src===src){const k=P.tx.length;P.tx=P.tx.filter(t=>t.rel!==rel);n+=k-P.tx.length;if(k!==P.tx.length){savePer();render()}continue}
+    let doc;if(local)doc=LOCAL.periodes[C.id+'/'+m+'_'+src];else{const q=await db.collection('clients').doc(C.id).collection('periodes').doc(m+'_'+src).get();doc=q.exists?q.data():null}
+    if(!doc?.tx)continue;const k=doc.tx.length;doc.tx=doc.tx.filter(t=>t.rel!==rel);if(doc.tx.length===k)continue;n+=k-doc.tx.length;doc.updated=new Date().toISOString();
+    if(local)LOCAL.periodes[C.id+'/'+m+'_'+src]=doc;else await db.collection('clients').doc(C.id).collection('periodes').doc(m+'_'+src).set(doc)}
+  LED=null;return n}

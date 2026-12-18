@@ -113,7 +113,12 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
   $('recSum').innerHTML=banner+ouvChk+ext+(S.length?`<p><strong>${ok} relevé(s) sur ${S.length} concilié(s).</strong> ${book}${out?` <span class="note">${out} transaction(s) hors des périodes de relevés.</span>`:''}</p>`:'');
   $('recList').querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{FX={st:S[+b.dataset.fx],src};$('fxFile').click()});
   $('recList').querySelectorAll('[data-recd]').forEach(b=>b.onclick=()=>recDetail(+b.dataset.recd,b.closest('tr')));
-  $('recList').querySelectorAll('[data-del^="st-"]').forEach(b=>b.onclick=()=>confirm2(b,'',()=>{const s=S[+b.dataset.del.slice(3)];C.stmts=C.stmts.filter(x=>x!==s);saveClient();runRec()}))}
+  $('recList').querySelectorAll('[data-del^="st-"]').forEach(b=>b.onclick=()=>confirm2(b,'',async()=>{const s=S[+b.dataset.del.slice(3)];const rel=s.du+'_'+s.au;
+    /* relevé versé dans le mauvais compte (ex. un relevé Visa dans le compte de banque) : on peut retirer aussi ses transactions */
+    let n=0;try{if(!LED)LED=await loadLedger();n=LED.filter(e=>e.kind==='rel'&&e.src===s.src&&e.rel===rel).length}catch(e){}
+    let avec=false;if(n)avec=confirm(`Retirer aussi les ${n} transaction(s) lues dans ce relevé (${s.nom||rel}) du compte ${s.src} ${accName(s.src)}?\n\nOK = retirer le relevé ET ses transactions (ex. relevé versé dans le mauvais compte : reversez-le ensuite dans le bon).\nAnnuler = retirer seulement les soldes du relevé (les transactions restent).`);
+    if(avec){const k=await supTxRel(s.src,rel,s.du,s.au);audit('Relevé retiré avec ses transactions',`${s.src} ${s.nom||''} ${rel} : ${k} transaction(s)`);msg(`${k} transaction(s) du relevé ${s.nom||rel} retirée(s) du compte ${s.src}.`)}
+    C.stmts=C.stmts.filter(x=>x!==s);saveClient();runRec()}))}
 function stmtAuto(g,nom,src){if(g.bal==null||g.bal<0)return null;const inv=/^2/.test(src);const R=[];
   for(const r of g.body){const date=toISO(r[g.date]||'',g.order);if(!date)continue;let c;if(g.amt>=0)c=toCents(r[g.amt]);else{const o=toCents(r[g.out]),i=toCents(r[g.inn]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
     let b=toCents(r[g.bal]);if(c==null||b==null)continue;if(inv){c=-c;b=-b}R.push({date,c,b})}
