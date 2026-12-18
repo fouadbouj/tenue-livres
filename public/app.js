@@ -1742,6 +1742,8 @@ function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains
 async function invSupprimer(id){await loadInv();const iv=INV.find(x=>x.id===id);if(!iv)throw new Error('Facture introuvable.');if(lk(iv.date))throw new Error('Cet exercice est fermé : rouvrez-le pour supprimer la facture.');
   audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`);
   if(iv.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+iv.pay.je];else await(await jeCol()).doc(iv.pay.je).delete()}catch(e){}}
+  else if(iv.pay){/* payée par une transaction de relevé (peut-être dans un autre mois) : elle revient au transitoire, à reclasser */try{if(!LED)LED=await loadLedger();const t=LED.find(e=>e.kind==='rel'&&e.st==='facture'&&(e.inv===id||(e.date===iv.pay.date&&e.desc===iv.pay.desc&&Math.abs(e.amt)===iv.total)));
+    if(t){await majTx(t.mois,t.src,t.i,x=>{Object.assign(x,{acct:C.tr,st:'transit',unk:true,why:`Facture ${iv.no||''} ${iv.tiers} supprimée : à reclasser`.replace(/\s+/g,' ')});delete x.inv})}}catch(e){console.warn(e)}}
   if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete();
   INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){P.tx.forEach(t=>{if(t.inv===id)delete t.inv});matchInvoices(P.tx);render();savePer()}LED=null}
 /* compte à ouvrir dans la Conciliation quand on y arrive depuis l'Accueil */
@@ -1918,7 +1920,7 @@ async function loadLedger(){
   const U=new Set(L.map(p=>p.src).filter(s=>devOf(s)==='USD'));
   if(U.size){const ds=L.filter(p=>U.has(p.src)).flatMap(p=>(p.tx||[]).map(t=>t.date)).sort();if(ds.length)await tauxAssurer(ds[0],ds[ds.length-1])}
   L.forEach(p=>(p.tx||[]).forEach((x,i)=>{const t={...x};classify(t,p.src);const us=U.has(p.src),r=us&&t.cad==null?tauxDe(t.date):null,cad=!us?t.amt:t.cad!=null?t.cad:r?Math.round(t.amt*r):null;
-    E.push({date:t.date,ref:('REL'+t.date.slice(5).replace('-','')),desc:us?`${t.desc} [${fmtN(t.amt)} US$ ${t.cad!=null?'au montant réel du virement':'× '+(r||'taux manquant')}]`:t.desc,lines:t.mirror||cad==null?[]:lines({...t,amt:cad},p.src).filter(l=>l[1]),kind:'rel',mois:p.mois,src:p.src,i,rel:t.rel||'',amt:t.amt,cad,pair:t.pair||'',aConf:!!t.aConf,dev:us?'USD':'',sansTaux:cad==null,mirror:!!t.mirror,acct:t.acct,tax:!!t.tax,st:t.st,tiers:t.tiers||'',frais:t.frais||0,fraisA:t.fraisA||'',todo:isTr(t)&&!t.mirror})}));
+    E.push({date:t.date,ref:('REL'+t.date.slice(5).replace('-','')),desc:us?`${t.desc} [${fmtN(t.amt)} US$ ${t.cad!=null?'au montant réel du virement':'× '+(r||'taux manquant')}]`:t.desc,lines:t.mirror||cad==null?[]:lines({...t,amt:cad},p.src).filter(l=>l[1]),kind:'rel',mois:p.mois,src:p.src,i,rel:t.rel||'',amt:t.amt,cad,pair:t.pair||'',aConf:!!t.aConf,dev:us?'USD':'',sansTaux:cad==null,mirror:!!t.mirror,acct:t.acct,tax:!!t.tax,st:t.st,inv:t.inv||'',tiers:t.tiers||'',frais:t.frais||0,fraisA:t.fraisA||'',todo:isTr(t)&&!t.mirror})}));
   await loadInv();INV.forEach(i=>E.push({date:i.date,ref:(i.type==='achat'?'ACH ':'VTE ')+(i.no||''),desc:i.tiers+(i.desc?' — '+i.desc:''),lines:invLines(i),kind:'inv',id:i.id}));
   (await loadJe()).forEach(j=>E.push({date:j.date,ref:j.ref||'JG',desc:j.desc||'',lines:(j.lines||[]).map(l=>[l.a,(l.d||0)-(l.c||0)]).filter(l=>l[1]),kind:'je',id:j.id,aje:j.type==='aje',todo:!!C.tr&&(j.lines||[]).some(l=>l.a===C.tr)}));
   virDates(E);E.sort((a,b)=>a.date.localeCompare(b.date));

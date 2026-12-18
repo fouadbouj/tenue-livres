@@ -189,5 +189,7 @@ function invPayer(i,tr){const nx=tr.nextElementSibling;if(nx?.classList.contains
 async function invSupprimer(id){await loadInv();const iv=INV.find(x=>x.id===id);if(!iv)throw new Error('Facture introuvable.');if(lk(iv.date))throw new Error('Cet exercice est fermé : rouvrez-le pour supprimer la facture.');
   audit('Facture supprimée',`${iv.type==='achat'?'Achat':'Vente'} ${iv.no||''} ${iv.tiers} ${iv.date} ${fmt(iv.total||0)}`);
   if(iv.pay?.je){try{if(local)delete LOCAL.je?.[C.id+'/'+iv.pay.je];else await(await jeCol()).doc(iv.pay.je).delete()}catch(e){}}
+  else if(iv.pay){/* payée par une transaction de relevé (peut-être dans un autre mois) : elle revient au transitoire, à reclasser */try{if(!LED)LED=await loadLedger();const t=LED.find(e=>e.kind==='rel'&&e.st==='facture'&&(e.inv===id||(e.date===iv.pay.date&&e.desc===iv.pay.desc&&Math.abs(e.amt)===iv.total)));
+    if(t){await majTx(t.mois,t.src,t.i,x=>{Object.assign(x,{acct:C.tr,st:'transit',unk:true,why:`Facture ${iv.no||''} ${iv.tiers} supprimée : à reclasser`.replace(/\s+/g,' ')});delete x.inv})}}catch(e){console.warn(e)}}
   if(local)delete LOCAL.inv[C.id+'/'+id];else await(await invCol()).doc(id).delete();
   INV=INV.filter(i=>i.id!==id);if(P&&P.tx.some(t=>t.inv===id)){P.tx.forEach(t=>{if(t.inv===id)delete t.inv});matchInvoices(P.tx);render();savePer()}LED=null}
