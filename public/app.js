@@ -1014,6 +1014,8 @@ async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.des
     if(hors.length){const k=x=>x.src+'|'+x.date+'|'+x.amt;const have=new Map();(C.attente||[]).forEach(x=>have.set(k(x),(have.get(k(x))||0)+1));const seen=new Map();
       const avant=(C.attente||[]).length;
       C.attente=[...(C.attente||[]),...hors.map(x=>({date:x.date,desc:x.desc,amt:x.amt,src:P.src,...(x.rel?{rel:x.rel}:{})})).filter(x=>{const n=(seen.get(k(x))||0)+1;seen.set(k(x),n);return n>(have.get(k(x))||0)})];const nv=C.attente.length-avant;if(MSTAT){MSTAT.cote+=nv;MSTAT.dup+=hors.length-nv};saveClient()}}
+  /* le relevé versé contient déjà ses propres lignes mises de côté la dernière fois : on ne les reprend pas en double */
+  {const rels=new Set(list.map(x=>x.rel).filter(Boolean));if(rels.size&&(C.attente||[]).some(x=>x.src===P.src&&rels.has(x.rel))){C.attente=C.attente.filter(x=>!(x.src===P.src&&rels.has(x.rel)));saveClient()}}
   list=list.concat(relAttente(P.src));
   if(list.length)await importAny0(list);else msg('');LED=null;pairPlus();
   if(hors.length){const[xd,xf]=b,ap=hors.filter(x=>x.date>xf).length,av=hors.length-ap;
@@ -1080,6 +1082,9 @@ async function handle(files){
   if(!P||(!P.multi&&P.src!==$('pSrc').value)){if(!$('pSrc').value){msg('Choisissez d’abord le compte du relevé (banque ou carte).',true);return}if(!$('pMois').value)$('pMois').value=new Date().toISOString().slice(0,7);await openPeriod();if(!P){msg('Impossible d’ouvrir la période.',true);return}}
   const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a._au&&b._au?a._au.localeCompare(b._au)||a.name.localeCompare(b.name):a.name.localeCompare(b.name));const lignes=[];let err=false;
   for(const f of pdfs){REPORT=[];MSTAT={lu:0,added:0,dup:0,cote:0};
+    /* garde-fou : un relevé AMEX dans un compte Visa (ou l'inverse) n'est pas versé */
+    {let t1='';try{t1=norm(((await pdfPages(f))[0]||'').slice(0,3000))}catch(e){}const nf=norm(f.name),an=norm(accName(P.src)),res=x=>/AMERICAN EXPRESS|\bAMEX\b/.test(x)?'AMEX':/\bVISA\b/.test(x)?'VISA':/MASTERCARD|MASTER CARD/.test(x)?'MASTERCARD':'';
+      const rf=res(nf)||(/AMERICAN EXPRESS/.test(t1)?'AMEX':''),ra=res(an);if(rf&&ra&&rf!==ra){err=true;lignes.push(`${f.name} : pas versé — c’est un relevé ${rf}, mais le compte choisi est ${P.src} ${accName(P.src)}. Choisissez le compte de la carte ${rf}.`);MSTAT=null;continue}}
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
       if(r)lignes.push(`${f.name}${r.du?` (du ${r.du} au ${r.au})`:''} : ${r.n} lues${r.ok?' ✓ soldes concordants':' ⚠ soldes non vérifiés'} · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}${m.verr?` · ${m.verr} refusée(s) : dates protégées`:''}`)}
@@ -1766,7 +1771,11 @@ function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD
     let b=toCents(r[cB]);if(c==null||b==null)continue;if(inv){c=-c;b=-b}R.push({date,c,b})}
   if(R.length<1)return null;const asc=R[0].date<=R[R.length-1].date;const F=asc?R[0]:R[R.length-1],L=asc?R[R.length-1]:R[0];
   return{src:P.src,du:F.date,au:L.date,sd:F.b-F.c,sf:L.b,nom,via:'CSV'}}
-function addStmt(st){if(!st)return;C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
+function addStmt(st){if(!st)return;
+  /* le même relevé reversé au complet remplace ses anciens morceaux (« avant l'exercice », « partie dans l'exercice »…) */
+  const base=String(st.nom||'').replace(/ \((avant l’exercice|partie dans l’exercice|après la fin d’exercice)\)$/,'');const morceau=x=>x.src===st.src&&base&&String(x.nom||'').startsWith(base)&&x.nom!==st.nom&&x.du>=st.du&&x.au<=st.au;
+  C.stmts=(C.stmts||[]).filter(x=>!morceau(x));C.attenteSt=(C.attenteSt||[]).filter(x=>!morceau(x));
+  C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
 /* virement apparié : confirmer (touche humaine) ou défaire (les deux côtés redeviennent à classer) */
 async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();for(const p of L){const T=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P.tx:p.tx;let ch=false;
     (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;delete t.frais;delete t.fraisA;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
@@ -1813,7 +1822,10 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
   /* les livres du compte = tout ce qui le touche au grand livre : ses propres transactions (sauf le côté « déjà compté » d'un virement apparié),
      plus les transactions d'autres comptes, écritures et factures portées à ce compte. En US$ : les transactions du compte (le grand livre est en $ CA). */
   const usd=devOf(src)==='USD',prov=e=>e.kind==='rel'?`${e.src} ${accName(e.src)}`:e.kind==='je'?`Écriture ${e.ref||''}`:'Facture';
-  const ouvD=C.ouv?.date||'',redr=LED.filter(e=>e.kind==='je'&&ouvD&&e.date===ouvD&&e.lines.some(l=>l[0]===src));const adjOuv=redr.reduce((a,e)=>a+e.lines.filter(l=>l[0]===src).reduce((x,l)=>x+l[1],0),0);
+  const ouvD=C.ouv?.date||'',ouvDs=new Set([ouvD,...(C.ex||[]).map(x=>x.ouv?.date)].filter(Boolean));
+  /* écriture de redressement du solde d'ouverture (datée du jour d'ouverture d'un exercice) : elle corrige le solde de départ, ce n'est pas une opération du relevé,
+     quel que soit l'exercice affiché */
+  const redr=LED.filter(e=>e.kind==='je'&&ouvDs.has(e.date)&&e.lines.some(l=>l[0]===src));const adjOuv=redr.filter(e=>e.date===ouvD).reduce((a,e)=>a+e.lines.filter(l=>l[0]===src).reduce((x,l)=>x+l[1],0),0);
   const occ={};const tx=LED.filter(e=>!redr.includes(e)&&((e.kind==='rel'&&e.src===src&&(usd||!e.mirror||e.vdate))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src)))).map(e=>{const own=e.kind==='rel'&&e.src===src;
     const amt=own?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0);const b=`${e.date}|${amt}|${norm(e.desc).slice(0,24)}`;occ[b]=(occ[b]||0)+1;
     return{date:e.date,amt,desc:own?e.desc:`[${prov(e)}] ${e.desc}`,k:src+'|'+(own?'':'x|')+b+'|'+occ[b],mois:e.mois,i:e.i,acct:own?e.acct:prov(e),st:e.st,ext:!own,rel:own?e.rel||'':''}}).filter(t=>t.amt);
@@ -1878,7 +1890,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
     let n=0;try{if(!LED)LED=await loadLedger();n=LED.filter(e=>e.kind==='rel'&&e.src===s.src&&e.rel===rel).length}catch(e){}
     let avec=false;if(n)avec=confirm(`Retirer aussi les ${n} transaction(s) lues dans ce relevé (${s.nom||rel}) du compte ${s.src} ${accName(s.src)}?\n\nOK = retirer le relevé ET ses transactions (ex. relevé versé dans le mauvais compte : reversez-le ensuite dans le bon).\nAnnuler = retirer seulement les soldes du relevé (les transactions restent).`);
     if(avec){const k=await supTxRel(s.src,rel,s.du,s.au);audit('Relevé retiré avec ses transactions',`${s.src} ${s.nom||''} ${rel} : ${k} transaction(s)`);msg(`${k} transaction(s) du relevé ${s.nom||rel} retirée(s) du compte ${s.src}.`)}
-    C.stmts=C.stmts.filter(x=>x!==s);saveClient();runRec()}))}
+    C.stmts=C.stmts.filter(x=>x!==s);saveClient();if(avec)try{await pairInterne()}catch(e){}runRec(true)}))}
 function stmtAuto(g,nom,src){if(g.bal==null||g.bal<0)return null;const inv=/^2/.test(src);const R=[];
   for(const r of g.body){const date=toISO(r[g.date]||'',g.order);if(!date)continue;let c;if(g.amt>=0)c=toCents(r[g.amt]);else{const o=toCents(r[g.out]),i=toCents(r[g.inn]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
     let b=toCents(r[g.bal]);if(c==null||b==null)continue;if(inv){c=-c;b=-b}R.push({date,c,b})}
@@ -4180,7 +4192,7 @@ async function boiteAppliquer(){const{L,crees,exProp}=BOITE;PAIR_OFF=true;clearT
     {const k=[...parC.keys()].filter(a=>!srcAccounts().some(p=>p[0]===a));if(k.length){C.conc={...(C.conc||{})};k.forEach(a=>C.conc[a]=true);saveClient();fillSelects()}}
     setTab('rev');
     for(const[acct,R]of parC){/* garde-fou : un relevé dont le numéro (4 derniers chiffres) ne correspond pas au numéro écrit dans le nom du compte n'est pas versé */
-      {const nums=(accName(acct).match(/\b\d{4}\b/g)||[]);const faux=R.filter(r=>r.der&&nums.length&&!nums.some(x=>String(r.der).includes(x)||x.includes(String(r.der).slice(-4))));if(faux.length){res.push(`Pas versé dans ${acct} ${accName(acct)} : ${faux.map(r=>`${r.nom} (compte ${r.der})`).join(', ')} — le numéro ne correspond pas au compte. Choisissez le bon compte et appliquez de nouveau.`);R.splice(0,R.length,...R.filter(r=>!faux.includes(r)));if(!R.length)continue}}
+      {const nums=(accName(acct).match(/\b\d{4}\b/g)||[]);const res=x=>/AMERICAN EXPRESS|\bAMEX\b/.test(x)?'AMEX':/\bVISA\b/.test(x)?'VISA':/MASTERCARD/.test(x)?'MASTERCARD':'',ra=res(norm(accName(acct)));const faux=R.filter(r=>(r.der&&nums.length&&!nums.some(x=>String(r.der).includes(x)||x.includes(String(r.der).slice(-4))))||(ra&&(()=>{const rf=r.reseau==='AMERICAN EXPRESS'?'AMEX':r.reseau||res(norm(r.nom));return rf&&rf!==ra})()));if(faux.length){res.push(`Pas versé dans ${acct} ${accName(acct)} : ${faux.map(r=>`${r.nom} (compte ${r.der})`).join(', ')} — le numéro ne correspond pas au compte. Choisissez le bon compte et appliquez de nouveau.`);R.splice(0,R.length,...R.filter(r=>!faux.includes(r)));if(!R.length)continue}}
       say(`Versement dans ${acct} ${accName(acct)}…`);$('pSrc').value=acct;if(!$('pMois').value)$('pMois').value=(curEx()?.deb||new Date().toISOString()).slice(0,7);if(P&&pTimer)savePerNow();await pWriting;P=null;await openPeriod();
       const pdf=R.filter(r=>/\.pdf$/i.test(r.nom)).sort((a,b)=>(a.au||'9999').localeCompare(b.au||'9999')||a.nom.localeCompare(b.nom)).map(r=>{if(r.au)r.f._au=r.au;return r.f});const pp=R.filter(r=>r.type==='paypal').map(r=>r.f);
       if(pdf.length||pp.length)await handle([...pdf,...pp]);res.push(`${acct} ${accName(acct)} : ${$('msg').innerText.split('\n').filter(Boolean).length>1?$('msg').innerText.replace(/\n/g,' · ').slice(0,400):$('msg').textContent.slice(0,300)}`);

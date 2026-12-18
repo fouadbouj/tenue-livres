@@ -6,7 +6,11 @@ function stmtOfCsv(g,nom){const cB=+$('mBal').value;if(cB<0)return null;const[cD
     let b=toCents(r[cB]);if(c==null||b==null)continue;if(inv){c=-c;b=-b}R.push({date,c,b})}
   if(R.length<1)return null;const asc=R[0].date<=R[R.length-1].date;const F=asc?R[0]:R[R.length-1],L=asc?R[R.length-1]:R[0];
   return{src:P.src,du:F.date,au:L.date,sd:F.b-F.c,sf:L.b,nom,via:'CSV'}}
-function addStmt(st){if(!st)return;C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
+function addStmt(st){if(!st)return;
+  /* le même relevé reversé au complet remplace ses anciens morceaux (« avant l'exercice », « partie dans l'exercice »…) */
+  const base=String(st.nom||'').replace(/ \((avant l’exercice|partie dans l’exercice|après la fin d’exercice)\)$/,'');const morceau=x=>x.src===st.src&&base&&String(x.nom||'').startsWith(base)&&x.nom!==st.nom&&x.du>=st.du&&x.au<=st.au;
+  C.stmts=(C.stmts||[]).filter(x=>!morceau(x));C.attenteSt=(C.attenteSt||[]).filter(x=>!morceau(x));
+  C.stmts=(C.stmts||[]).filter(x=>!(x.src===st.src&&x.du===st.du&&x.au===st.au));C.stmts.push(st);C.stmts.sort((a,b)=>a.src.localeCompare(b.src)||a.du.localeCompare(b.du))}
 /* virement apparié : confirmer (touche humaine) ou défaire (les deux côtés redeviennent à classer) */
 async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;const L=await iaPeriodes();for(const p of L){const T=(P&&!P.multi&&P.mois===p.mois&&P.src===p.src)?P.tx:p.tx;let ch=false;
     (T||[]).forEach(t=>{if(t.pair!==id)return;ch=true;if(defaire){delete t.pair;delete t.mirror;delete t.aConf;delete t.frais;delete t.fraisA;Object.assign(t,{st:'transit',acct:C.tr,why:'Appariement défait : à classer',nopair:1})}else delete t.aConf});
@@ -53,7 +57,10 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
   /* les livres du compte = tout ce qui le touche au grand livre : ses propres transactions (sauf le côté « déjà compté » d'un virement apparié),
      plus les transactions d'autres comptes, écritures et factures portées à ce compte. En US$ : les transactions du compte (le grand livre est en $ CA). */
   const usd=devOf(src)==='USD',prov=e=>e.kind==='rel'?`${e.src} ${accName(e.src)}`:e.kind==='je'?`Écriture ${e.ref||''}`:'Facture';
-  const ouvD=C.ouv?.date||'',redr=LED.filter(e=>e.kind==='je'&&ouvD&&e.date===ouvD&&e.lines.some(l=>l[0]===src));const adjOuv=redr.reduce((a,e)=>a+e.lines.filter(l=>l[0]===src).reduce((x,l)=>x+l[1],0),0);
+  const ouvD=C.ouv?.date||'',ouvDs=new Set([ouvD,...(C.ex||[]).map(x=>x.ouv?.date)].filter(Boolean));
+  /* écriture de redressement du solde d'ouverture (datée du jour d'ouverture d'un exercice) : elle corrige le solde de départ, ce n'est pas une opération du relevé,
+     quel que soit l'exercice affiché */
+  const redr=LED.filter(e=>e.kind==='je'&&ouvDs.has(e.date)&&e.lines.some(l=>l[0]===src));const adjOuv=redr.filter(e=>e.date===ouvD).reduce((a,e)=>a+e.lines.filter(l=>l[0]===src).reduce((x,l)=>x+l[1],0),0);
   const occ={};const tx=LED.filter(e=>!redr.includes(e)&&((e.kind==='rel'&&e.src===src&&(usd||!e.mirror||e.vdate))||(!usd&&!(e.kind==='rel'&&e.src===src)&&e.lines.some(l=>l[0]===src)))).map(e=>{const own=e.kind==='rel'&&e.src===src;
     const amt=own?e.amt:e.lines.filter(l=>l[0]===src).reduce((a,l)=>a+l[1],0);const b=`${e.date}|${amt}|${norm(e.desc).slice(0,24)}`;occ[b]=(occ[b]||0)+1;
     return{date:e.date,amt,desc:own?e.desc:`[${prov(e)}] ${e.desc}`,k:src+'|'+(own?'':'x|')+b+'|'+occ[b],mois:e.mois,i:e.i,acct:own?e.acct:prov(e),st:e.st,ext:!own,rel:own?e.rel||'':''}}).filter(t=>t.amt);
@@ -118,7 +125,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
     let n=0;try{if(!LED)LED=await loadLedger();n=LED.filter(e=>e.kind==='rel'&&e.src===s.src&&e.rel===rel).length}catch(e){}
     let avec=false;if(n)avec=confirm(`Retirer aussi les ${n} transaction(s) lues dans ce relevé (${s.nom||rel}) du compte ${s.src} ${accName(s.src)}?\n\nOK = retirer le relevé ET ses transactions (ex. relevé versé dans le mauvais compte : reversez-le ensuite dans le bon).\nAnnuler = retirer seulement les soldes du relevé (les transactions restent).`);
     if(avec){const k=await supTxRel(s.src,rel,s.du,s.au);audit('Relevé retiré avec ses transactions',`${s.src} ${s.nom||''} ${rel} : ${k} transaction(s)`);msg(`${k} transaction(s) du relevé ${s.nom||rel} retirée(s) du compte ${s.src}.`)}
-    C.stmts=C.stmts.filter(x=>x!==s);saveClient();runRec()}))}
+    C.stmts=C.stmts.filter(x=>x!==s);saveClient();if(avec)try{await pairInterne()}catch(e){}runRec(true)}))}
 function stmtAuto(g,nom,src){if(g.bal==null||g.bal<0)return null;const inv=/^2/.test(src);const R=[];
   for(const r of g.body){const date=toISO(r[g.date]||'',g.order);if(!date)continue;let c;if(g.amt>=0)c=toCents(r[g.amt]);else{const o=toCents(r[g.out]),i=toCents(r[g.inn]);if(o===null&&i===null)continue;c=(i?Math.abs(i):0)-(o?Math.abs(o):0)}
     let b=toCents(r[g.bal]);if(c==null||b==null)continue;if(inv){c=-c;b=-b}R.push({date,c,b})}

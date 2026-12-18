@@ -88,6 +88,8 @@ async function importAny(list){list.forEach(x=>{if(x&&x.desc)x.desc=majAcc(x.des
     if(hors.length){const k=x=>x.src+'|'+x.date+'|'+x.amt;const have=new Map();(C.attente||[]).forEach(x=>have.set(k(x),(have.get(k(x))||0)+1));const seen=new Map();
       const avant=(C.attente||[]).length;
       C.attente=[...(C.attente||[]),...hors.map(x=>({date:x.date,desc:x.desc,amt:x.amt,src:P.src,...(x.rel?{rel:x.rel}:{})})).filter(x=>{const n=(seen.get(k(x))||0)+1;seen.set(k(x),n);return n>(have.get(k(x))||0)})];const nv=C.attente.length-avant;if(MSTAT){MSTAT.cote+=nv;MSTAT.dup+=hors.length-nv};saveClient()}}
+  /* le relevé versé contient déjà ses propres lignes mises de côté la dernière fois : on ne les reprend pas en double */
+  {const rels=new Set(list.map(x=>x.rel).filter(Boolean));if(rels.size&&(C.attente||[]).some(x=>x.src===P.src&&rels.has(x.rel))){C.attente=C.attente.filter(x=>!(x.src===P.src&&rels.has(x.rel)));saveClient()}}
   list=list.concat(relAttente(P.src));
   if(list.length)await importAny0(list);else msg('');LED=null;pairPlus();
   if(hors.length){const[xd,xf]=b,ap=hors.filter(x=>x.date>xf).length,av=hors.length-ap;
@@ -154,6 +156,9 @@ async function handle(files){
   if(!P||(!P.multi&&P.src!==$('pSrc').value)){if(!$('pSrc').value){msg('Choisissez d’abord le compte du relevé (banque ou carte).',true);return}if(!$('pMois').value)$('pMois').value=new Date().toISOString().slice(0,7);await openPeriod();if(!P){msg('Impossible d’ouvrir la période.',true);return}}
   const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>a._au&&b._au?a._au.localeCompare(b._au)||a.name.localeCompare(b.name):a.name.localeCompare(b.name));const lignes=[];let err=false;
   for(const f of pdfs){REPORT=[];MSTAT={lu:0,added:0,dup:0,cote:0};
+    /* garde-fou : un relevé AMEX dans un compte Visa (ou l'inverse) n'est pas versé */
+    {let t1='';try{t1=norm(((await pdfPages(f))[0]||'').slice(0,3000))}catch(e){}const nf=norm(f.name),an=norm(accName(P.src)),res=x=>/AMERICAN EXPRESS|\bAMEX\b/.test(x)?'AMEX':/\bVISA\b/.test(x)?'VISA':/MASTERCARD|MASTER CARD/.test(x)?'MASTERCARD':'';
+      const rf=res(nf)||(/AMERICAN EXPRESS/.test(t1)?'AMEX':''),ra=res(an);if(rf&&ra&&rf!==ra){err=true;lignes.push(`${f.name} : pas versé — c’est un relevé ${rf}, mais le compte choisi est ${P.src} ${accName(P.src)}. Choisissez le compte de la carte ${rf}.`);MSTAT=null;continue}}
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
       if(r)lignes.push(`${f.name}${r.du?` (du ${r.du} au ${r.au})`:''} : ${r.n} lues${r.ok?' ✓ soldes concordants':' ⚠ soldes non vérifiés'} · ${m.added} ajoutée(s) · ${m.dup} doublon(s) ignoré(s)${m.cote?` · ${m.cote} mise(s) de côté (hors exercice)`:''}${m.verr?` · ${m.verr} refusée(s) : dates protégées`:''}`)}
