@@ -158,6 +158,8 @@ async function handle(files){
   for(const f of pdfs){REPORT=[];MSTAT={lu:0,added:0,dup:0,cote:0};
     /* garde-fou : un relevé AMEX dans un compte Visa (ou l'inverse) n'est pas versé */
     {let t1='';try{t1=norm(((await pdfPages(f))[0]||'').slice(0,3000))}catch(e){}const nf=norm(f.name),an=norm(accName(P.src)),res=x=>/AMERICAN EXPRESS|\bAMEX\b/.test(x)?'AMEX':/\bVISA\b/.test(x)?'VISA':/MASTERCARD|MASTER CARD/.test(x)?'MASTERCARD':'';
+      const yr=x=>/^(19|20)\d\d$/.test(x);const tok=x=>(x.match(/\b\d{4}\b/g)||[]).filter(n=>!yr(n));const na=tok(an);let nfx=tok(nf.replace(/\d{4}-\d{2}-\d{2}/g,''));if(!nfx.length){const m=t1.match(/[*X#]{4} ?(\d{4})\b/);if(m)nfx=[m[1]]}
+      if(na.length&&nfx.length&&!nfx.some(n=>na.includes(n))){err=true;lignes.push(`${f.name} : pas versé — ce relevé est celui de la carte ${nfx.join('/')}, mais le compte choisi est ${P.src} ${accName(P.src)}. Choisissez le compte de la carte ${nfx.join('/')}.`);MSTAT=null;continue}
       const rf=res(nf)||(/AMERICAN EXPRESS/.test(t1)?'AMEX':''),ra=res(an);if(rf&&ra&&rf!==ra){err=true;lignes.push(`${f.name} : pas versé — c’est un relevé ${rf}, mais le compte choisi est ${P.src} ${accName(P.src)}. Choisissez le compte de la carte ${rf}.`);MSTAT=null;continue}}
     try{await readStatementPdf(f);const r=REPORT[0];const m=MSTAT;
       if(r)audit('Relevé versé',`${f.name}${r.du?` (${r.du} au ${r.au})`:''} : ${MSTAT.added} ajoutée(s), ${MSTAT.dup} doublon(s), ${MSTAT.cote} mise(s) de côté`);
