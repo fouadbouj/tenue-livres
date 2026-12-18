@@ -35,7 +35,10 @@ function virDates(E){const X=C.tr;if(!X)return;const M=new Map();E.forEach(e=>{i
     k.lines=k.lines.map(l=>l[0]===m.src?[X,l[1]]:l);m.lines=[[m.src,v],[X,-v]];m.vdate=1;k.vtr=m.vtr={a:k.date,b:m.date}})}
 function balances(E,from,to,ouvTo=to){/* soldes au "to" ; pour revenus/charges : depuis le début d'exercice ou "from" */
   const[exD]=exRange();const m=new Map();const add=(a,c)=>m.set(a,(m.get(a)||0)+c);
-  const ouv=C.ouv&&(!ouvTo||C.ouv.date<=ouvTo)?C.ouv:null;const re=bnrAcc()||'3560';
+  /* exercice sans soldes d'ouverture (le précédent est encore ouvert, T2 pas produite) : on part des derniers soldes d'ouverture connus,
+     et tout ce qui a été inscrit depuis dans l'exercice précédent s'additionne; une correction en 2025 se reflète donc tout de suite en 2026 */
+  const ouvH=C.ouv||[...(C.ex||[])].filter(x=>x.ouv&&x.ouv.date&&(!exD||x.ouv.date<=exD)).sort((x,y)=>y.ouv.date.localeCompare(x.ouv.date))[0]?.ouv||null;
+  const ouv=ouvH&&(!ouvTo||ouvH.date<=ouvTo)?ouvH:null;const re=bnrAcc()||'3560';
   if(ouv)Object.entries(ouv.s||{}).forEach(([a,c])=>{if(+String(a)[0]>=4)add(re,c);else add(a,c)});
   const isStart=from||exD||'';
   E.forEach(e=>{if(to&&e.date>to)return;if(ouv&&e.date<ouv.date)return;e.lines.forEach(([a,c])=>{if(+String(a)[0]>=4&&isStart&&e.date<isStart)add(re,c);else add(a,c)})});

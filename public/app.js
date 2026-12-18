@@ -1937,7 +1937,10 @@ function virDates(E){const X=C.tr;if(!X)return;const M=new Map();E.forEach(e=>{i
     k.lines=k.lines.map(l=>l[0]===m.src?[X,l[1]]:l);m.lines=[[m.src,v],[X,-v]];m.vdate=1;k.vtr=m.vtr={a:k.date,b:m.date}})}
 function balances(E,from,to,ouvTo=to){/* soldes au "to" ; pour revenus/charges : depuis le début d'exercice ou "from" */
   const[exD]=exRange();const m=new Map();const add=(a,c)=>m.set(a,(m.get(a)||0)+c);
-  const ouv=C.ouv&&(!ouvTo||C.ouv.date<=ouvTo)?C.ouv:null;const re=bnrAcc()||'3560';
+  /* exercice sans soldes d'ouverture (le précédent est encore ouvert, T2 pas produite) : on part des derniers soldes d'ouverture connus,
+     et tout ce qui a été inscrit depuis dans l'exercice précédent s'additionne; une correction en 2025 se reflète donc tout de suite en 2026 */
+  const ouvH=C.ouv||[...(C.ex||[])].filter(x=>x.ouv&&x.ouv.date&&(!exD||x.ouv.date<=exD)).sort((x,y)=>y.ouv.date.localeCompare(x.ouv.date))[0]?.ouv||null;
+  const ouv=ouvH&&(!ouvTo||ouvH.date<=ouvTo)?ouvH:null;const re=bnrAcc()||'3560';
   if(ouv)Object.entries(ouv.s||{}).forEach(([a,c])=>{if(+String(a)[0]>=4)add(re,c);else add(a,c)});
   const isStart=from||exD||'';
   E.forEach(e=>{if(to&&e.date>to)return;if(ouv&&e.date<ouv.date)return;e.lines.forEach(([a,c])=>{if(+String(a)[0]>=4&&isStart&&e.date<isStart)add(re,c);else add(a,c)})});
@@ -2865,6 +2868,8 @@ $('exReopen').onclick=e=>confirm2(e.currentTarget,'',()=>{const x=curEx();if(!x)
   $('yeMsg').textContent=`Exercice ${exLbl(x)} rouvert. Après vos corrections, refermez-le pour mettre à jour les soldes d’ouverture de l’exercice suivant.`;$('exReopen').textContent='Rouvrir l’exercice affiché'});
 $('exNew').onclick=async()=>{const L=C.ex||[],last=L[L.length-1];if(!last){$('yeMsg').textContent='Indiquez d’abord le début et la fin du premier exercice ci-dessus.';return}
   const vieux=L.slice(0,-1).filter(x=>x.statut!=='ferme');
+  /* au plus deux exercices ouverts en même temps : pour en ouvrir un troisième, le plus ancien doit être fermé (T2 produite) */
+  {const ouverts=L.filter(x=>x.statut!=='ferme');if(ouverts.length>=2){$('yeMsg').textContent=`Deux exercices sont déjà ouverts (${ouverts.map(exLbl).join(' et ')}). Fermez d’abord le plus ancien, ${exLbl(ouverts[0])}, une fois sa T2 produite, avant d’ouvrir un nouvel exercice.`;return}}
   if(last.statut!=='ferme'&&confirm(`Avant d’ouvrir le nouvel exercice : la T2 de l’exercice ${exLbl(last)} est-elle produite?${vieux.length?`\n\nÀ noter : ${vieux.map(exLbl).join(', ')} ${vieux.length>1?'sont':'est'} aussi encore ouvert${vieux.length>1?'s':''}. Si leur T2 est produite, fermez-les dans l’ordre (le plus ancien d’abord).`:''}\n\nOK = fermer cet exercice maintenant (ses soldes de clôture deviennent les soldes d’ouverture du nouvel exercice).\nAnnuler = le laisser ouvert pour l’instant.`)){await fermerEx(last);return}
   const d=addDays(last.fin,1);const n={id:d,deb:d,fin:finOf(d),statut:'ouvert',ouv:null};C.ex.push(n);saveClient();useEx(n.id);$('yeMsg').textContent=`Exercice ${exLbl(n)} ajouté. Fermez le précédent pour reporter ses soldes.`};
 function snapLock(){if(P)P._lk=P.tx.filter(t=>lk(t.date)).map(t=>({...t}))}
