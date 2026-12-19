@@ -201,6 +201,7 @@ async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl
 const MODELES_DEF: Record<string, { objet: string; texte: string }> = {
   relance_facture: { objet: "Rappel : facture {numero}", texte: "Bonjour {prenom},\n\nSauf erreur de notre part, la facture {numero} de {montant} n’a pas encore été payée.\n\nVous pouvez la payer en ligne, par carte de crédit ou par virement Interac, au {lien}\n\nSi le paiement a déjà été fait, merci de ne pas tenir compte de ce message.\n\nMerci et bonne journée," },
   relance_facture_finale: { objet: "Dernier rappel : facture {numero}", texte: "Bonjour {prenom},\n\nMalgré nos rappels, la facture {numero} de {montant} est toujours impayée.\n\nMerci de la régler dès que possible au {lien}. Si vous éprouvez une difficulté, répondez simplement à ce courriel : nous trouverons une solution ensemble.\n\nMerci de votre collaboration," },
+  relance_contrat: {"objet": "Rappel : votre contrat de services à signer", "texte": "Bonjour {prenom},\n\nVotre contrat de services avec Boujrad CPA Inc. n’est pas encore signé{echeance}.\n\nIl se lit et se signe en quelques minutes dans votre portail client : {lien}\n(section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)\n\nVous recevrez ce rappel chaque jour jusqu’à la signature. Une question? Répondez simplement à ce courriel.\n\nMerci et bonne journée,"},
   relance_mr69: { objet: "Rappel : procuration Revenu Québec à signer", texte: "Bonjour {prenom},\n\nLa procuration pour Revenu Québec (MR-69) qui nous permet de vous représenter n’est pas encore signée.\n\nElle se signe en quelques secondes dans votre portail client : {lien}\n\nMerci et bonne journée," },
   relance_arc: { objet: "Rappel : nous ajouter comme représentant dans votre compte de l’ARC", texte: "Bonjour {prenom},\n\nNous vous rappelons que, pour que nous puissions vous représenter auprès de l’Agence du revenu du Canada, il reste à nous ajouter comme représentant dans votre compte de l’ARC.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier pour un particulier).\n2. Allez dans « Autoriser ou gérer les représentants » (Mon dossier : Profil › Représentants), puis « Autoriser un représentant ».\n3. Entrez notre numéro d’entreprise : {ne}, et vérifiez que le nom affiché est Boujrad CPA Inc.\n4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne (pour une entreprise : le numéro d’entreprise au complet), puis confirmez.\n\nMerci de nous confirmer par retour de courriel lorsque ce sera fait! Si l’entreprise n’apparaît pas dans votre compte ou si l’ARC vous demande des renseignements supplémentaires, communiquez avec nous.\n\nCordialement," },
 };
@@ -215,14 +216,14 @@ export async function relances(admin: any) {
   const { data: pr } = await admin.from("cc_parametres").select("cle,valeur").in("cle", ["facturation", "courriels"]);
   const P = (pr || []).find((x: any) => x.cle === "facturation")?.valeur || {}, M = { ...MODELES_DEF, ...((pr || []).find((x: any) => x.cle === "courriels")?.valeur || {}) };
   const R = P.relances || {};
-  const out = { factures: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
+  const out = { factures: 0, contrats: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
   // numéro d'entreprise du cabinet (⚙ › Représentant auprès des gouvernements), à donner au client pour qu'il nous ajoute
   let NE: string | null = null;
   const neCabinet = async () => { if (NE === null) { const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle(); NE = String(data?.valeur?.ne || data?.valeur?.idgroupe || data?.valeur?.idrep || "(voir votre courriel d’accueil)"); } return NE; };
   const envoi = async (c: any, cle: string, v: Record<string, string>, note: string) => {
     const en = c.langue === "en";
     const m = en ? (M[cle + "@en"] || MODELES_EN[cle] || M[cle] || MODELES_DEF[cle]) : (M[cle] || MODELES_DEF[cle]); const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
-    await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars), text: remplir(m.texte, vars), replyTo: Deno.env.get("COURRIEL_REPONSE") });
+    await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars).replace(/\{echeance\}/g, ""), text: remplir(m.texte, vars).replace(/\{echeance\}/g, ""), replyTo: Deno.env.get("COURRIEL_REPONSE") });
     await admin.from("cc_notes").insert({ client_id: c.id, type: "courriel", texte: note, auteur: "Relance automatique" });
   };
   // 1. Factures envoyées et impayées : relances aux jours choisis après l'envoi (par défaut 7, 14 et 30)
@@ -237,6 +238,27 @@ export async function relances(admin: any) {
           `${n >= 2 ? "Dernier rappel" : "Relance " + (n + 1)} de la facture ${f.numero} (${argent(+f.total)}) envoyé(e) à ${c.courriel}`);
         await admin.from("cc_factures").update({ relances: n + 1, derniere_relance: auj.toISOString() }).eq("id", f.id); out.factures++;
       } catch (e) { out.erreurs.push(`${f.numero} : ${String(e)}`); }
+    }
+  }
+  // 1b. Contrats de services envoyés et pas encore signés : rappel CHAQUE JOUR jusqu'à la signature (ou l'annulation du contrat).
+  //     Après 14 rappels, une tâche « appeler le client » est créée une seule fois; les rappels continuent.
+  if (R.contrats !== "non") {
+    const { data: ps } = await admin.from("cc_publications").select("*, cc_clients(*)").not("contrat_id", "is", null).is("signe_le", null);
+    const ids = [...new Set((ps || []).map((p: any) => p.contrat_id))];
+    const { data: ks } = ids.length ? await admin.from("cc_contrats").select("id,statut,numero,donnees").in("id", ids) : { data: [] };
+    for (const p of ps || []) {
+      const c = p.cc_clients, k = (ks || []).find((x: any) => x.id === p.contrat_id);
+      if (!c?.courriel || (c.statut || "actif") === "inactif" || !k || k.statut !== "envoyé") continue;
+      if (jours(p.created_at, auj) < 0.5 || (p.derniere_relance && jours(p.derniere_relance, auj) < 0.5)) continue;
+      const en = c.langue === "en", debut = String(k.donnees?.dpaDebut || "");
+      const veille = k.donnees?.dpa && /^\d{4}-\d\d-\d\d$/.test(debut) ? new Date(Date.parse(debut + "T12:00:00Z") - 864e5).toISOString().slice(0, 10) : "";
+      const ech = veille && veille >= iso(auj) ? (en ? ` (it must be signed by ${longueEn(veille)}, before the first pre-authorized debit)` : ` (il doit être signé au plus tard le ${longue(veille)}, avant le premier prélèvement)`) : "";
+      try {
+        await envoi(c, "relance_contrat", { lien: `${site}/portail.html`, echeance: ech }, `Rappel : contrat de services ${k.numero || ""} à signer, envoyé à ${c.courriel}`);
+        const n = (p.relances || 0) + 1;
+        await admin.from("cc_publications").update({ relances: n, derniere_relance: auj.toISOString() }).eq("id", p.id); out.contrats++;
+        if (n === 14) await admin.from("cc_taches").insert({ client_id: c.id, titre: `Contrat ${k.numero || ""} non signé après 14 rappels : appeler ${c.nom}`.slice(0, 200), echeance: iso(auj), priorite: "haute" });
+      } catch (e) { out.erreurs.push(`Contrat ${c.nom} : ${String(e)}`); }
     }
   }
   // 2. Procurations MR-69 publiées et pas encore signées : rappel aux 7 jours, 4 fois au plus
@@ -374,9 +396,9 @@ Deno.serve(async (req) => {
       const M = { ...MODELES_DEF, ...(pr?.valeur || {}) }, site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
       const rep = (await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle()).data?.valeur || {};
       const v = { ne: String(rep.ne || rep.idgroupe || rep.idrep || ""), prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
-      for (const k of ["relance_facture", "relance_facture_finale", "relance_mr69", "relance_arc"]) {
-        const m = M[k] || MODELES_DEF[k], vv = k === "relance_mr69" ? { ...v, lien: `${site}/portail.html` } : v;
-        await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet, vv), text: remplir(m.texte, vv), replyTo: Deno.env.get("COURRIEL_REPONSE") }); n++;
+      for (const k of ["relance_facture", "relance_facture_finale", "relance_contrat", "relance_mr69", "relance_arc"]) {
+        const m = M[k] || MODELES_DEF[k], vv = k === "relance_mr69" || k === "relance_contrat" ? { ...v, lien: `${site}/portail.html`, echeance: "" } : v;
+        await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet, vv), text: remplir(m.texte, vv).replace(/\{echeance\}/g, ""), replyTo: Deno.env.get("COURRIEL_REPONSE") }); n++;
       }
       return json({ ok: true, envoyes: n, a: to });
     }

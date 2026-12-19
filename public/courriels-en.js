@@ -16,6 +16,7 @@ window.COURRIELS_EN={
   "objet": "Final reminder: invoice {numero}",
   "texte": "Hello {prenom},\n\nDespite our reminders, invoice {numero} for {montant} is still unpaid.\n\nPlease pay it as soon as possible at {lien}. If you are having difficulty, simply reply to this email and we will find a solution together.\n\nThank you for your cooperation,"
  },
+ "relance_contrat": {"objet": "Reminder: your service agreement to sign", "texte": "Hello {prenom},\n\nYour service agreement with Boujrad CPA Inc. has not been signed yet{echeance}.\n\nIt takes only a few minutes to read and sign in your client portal: {lien}\n(section « À payer et documents du cabinet », button « Lire et signer le contrat » — Read and sign the agreement)\n\nYou will receive this reminder every day until it is signed. Any questions? Simply reply to this email.\n\nThank you and have a great day,"},
  "relance_mr69": {
   "objet": "Reminder: Revenu Québec authorization to sign",
   "texte": "Hello {prenom},\n\nThe Revenu Québec authorization (MR-69) that allows us to represent you has not been signed yet.\n\nIt takes a few seconds to sign in your client portal: {lien}\n\nThank you and have a great day,"
