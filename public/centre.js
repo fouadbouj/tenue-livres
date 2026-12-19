@@ -568,12 +568,14 @@ Réponds uniquement en JSON : {"trouve":true,"neq":"1234567890","nom":"nom léga
 const CHAMPS={cTxX:'Fin d’exercice TPS/TVQ',cN:'Nom',cC:'Personne-ressource',cE:'Courriel',cTel:'Téléphone',cFo:'Forme juridique',cNeq:'NEQ',cBn:'Numéro d’entreprise (ARC)',cX:'Fin d’exercice',cAd:'Adresse',cVi:'Ville',cCp:'Code postal',cTps:'Numéro de TPS',cTvq:'Numéro de TVQ'};
 /* astérisque rouge sur les champs obligatoires de la fiche, selon le type, la forme, le statut et l'inscription aux taxes */
 function marqueReq(){if(!$('cN'))return;const r={type:$('cTy')?.value,forme:$('cFo')?.value,statut:$('cSt')?.value},ids=new Set(manquants(r).m);
-  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&r.statut!=='prospect')ids.add('cFo');
+  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&!['prospect','inactif'].includes(r.statut))ids.add('cFo');
   Object.keys(CHAMPS).forEach(id=>{const b=$(id)?.closest('label')?.querySelector('b');if(b)b.classList.toggle('req',ids.has(id))})}
 document.addEventListener('change',e=>{if(['cTy','cFo','cSt','cTx','cF'].includes(e.target.id))marqueReq()});
 function manquants(r){const m=[],fmt=[],v=x=>String(x||'').trim(),soc=r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||''),pros=r.statut==='prospect';
   if(!v(r.nom))m.push('cN');
-  if(pros){if(!v(r.courriel)&&!v(r.telephone))m.push('cE')}
+  /* client inactif : seul le nom est obligatoire */
+  if(r.statut==='inactif'){}
+  else if(pros){if(!v(r.courriel)&&!v(r.telephone))m.push('cE')}
   else{if(!v(r.contact))m.push('cC');if(!v(r.courriel))m.push('cE');
     if(soc){if(!v(r.forme))m.push('cFo');if(!/^\d\d-\d\d$/.test(v(r.fin_exercice)))m.push('cX');if(!v(r.adresse))m.push('cAd');if(!v(r.ville))m.push('cVi');if(!v(r.code_postal))m.push('cCp')}
     /* NEQ, NE, numéros de TPS et de TVQ, fin d'exercice TPS/TVQ : facultatifs (souvent obtenus après le contrat) */}
@@ -583,7 +585,7 @@ function manquants(r){const m=[],fmt=[],v=x=>String(x||'').trim(),soc=r.type!=='
   if(v(r.no_tps)&&!/^\d{9}\s*RT\s*\d{4}$/i.test(v(r.no_tps)))fmt.push(['cTps','ex. 123456789 RT0001']);
   if(v(r.no_tvq)&&!/^\d{10}\s*TQ\s*\d{4}$/i.test(v(r.no_tvq)))fmt.push(['cTvq','ex. 1234567890 TQ0001']);
   if(v(r.code_postal)&&!/^[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d$/.test(v(r.code_postal)))fmt.push(['cCp','ex. H7G 2V9']);
-  return{m,fmt}}
+  return{m,fmt:r.statut==='inactif'?[]:fmt}}
 async function saveFiche(){const c=EDIT,g=id=>$(id)?.value.trim()||null,tx=$('cTx')?.checked!==false&&$('cTy').value!=='particulier',st=$('cSt').value;
   const chk={...(c.checklist||{})};document.querySelectorAll('[data-chk]:not([disabled])').forEach(x=>{if(x.checked)chk[x.dataset.chk]=chk[x.dataset.chk]||new Date().toLocaleDateString('fr-CA');else delete chk[x.dataset.chk]});if($('cSol')){if($('cSol').checked)delete chk.sansSolde;else chk.sansSolde=true}
   const row={type:$('cTy').value,nom:g('cN'),forme:$('cFo').value,statut:st,groupe:g('cGr'),responsable:g('cRe'),ouverture:g('cOu'),langue:$('cLa').value,contact:g('cC'),courriel:g('cE'),telephone:g('cTel'),adresse:g('cAd'),ville:g('cVi'),province:g('cPr'),code_postal:g('cCp'),
