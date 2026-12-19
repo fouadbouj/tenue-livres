@@ -38,14 +38,15 @@ const DEF=[
  {g:'Commandes en ligne (automatiques)',cle:'commande_livree',nom:'Commande en ligne terminée et débitée (automatique)',objet:'Votre commande {numero} est terminée',texte:'Bonjour {prenom},\n\nLe travail de votre commande {numero} ({service}) est terminé.\n\nNous avons débité {montant} sur votre carte {carte}. Votre facture {facture} est dans votre portail client{livres} : {lien}\n\nMerci de votre confiance,'},
 ];
 /* dates d'échéance calculées (jamais la date du jour) : REER = 60e jour après la fin de l'année; acomptes des particuliers = 15 mars, juin, septembre, décembre */
-const longue=d=>d.toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
+let LG='fr';const longue=d=>LG==='en'?d.toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}):d.toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
 function calcules(auj=new Date()){const y=auj.getFullYear(),j=new Date(y,auj.getMonth(),auj.getDate()),lim=new Date(y,0,60),an=j<=lim?y-1:y,reer=new Date(an+1,0,60);
   const ac=[2,5,8,11].map(m=>new Date(y,m,15)).concat([new Date(y+1,2,15)]).find(d=>d>=j);
   return{date_reer:longue(reer),annee_reer:String(an),date_acompte:longue(ac)}}
-const remplir=(t,v={})=>{const V={...calcules(),...v};return String(t||'').replace(/\{(\w+)\}/g,(m,k)=>V[k]!=null&&V[k]!==''?String(V[k]):m)};
+const remplir=(t,v={},lang)=>{LG=lang==='en'?'en':'fr';const V={...calcules(),...v};LG='fr';return String(t||'').replace(/\{(\w+)\}/g,(m,k)=>V[k]!=null&&V[k]!==''?String(V[k]):m)};
 let PERSO={};
 window.COURRIELS={DEF,remplir,
   charger:p=>{PERSO=p||{}},
-  liste:()=>DEF.map(d=>({...d,...(PERSO[d.cle]||{}),cle:d.cle,nom:d.nom,perso:!!PERSO[d.cle]})).concat(Object.entries(PERSO).filter(([k])=>!DEF.some(d=>d.cle===k)).map(([k,v])=>({cle:k,nom:v.nom||k,objet:v.objet,texte:v.texte,perso:true,ajoute:true}))),
-  get:cle=>window.COURRIELS.liste().find(x=>x.cle===cle)};
+  liste:()=>DEF.map(d=>({...d,...(PERSO[d.cle]||{}),cle:d.cle,nom:d.nom,perso:!!PERSO[d.cle]})).concat(Object.entries(PERSO).filter(([k])=>!DEF.some(d=>d.cle===k)&&!k.endsWith('@en')).map(([k,v])=>({cle:k,nom:v.nom||k,objet:v.objet,texte:v.texte,perso:true,ajoute:true}))),
+  /* langue du client : « en » → version anglaise du modèle (modifiable sous la clé « cle@en »), sinon le modèle français */
+  get:(cle,lang)=>{const m=window.COURRIELS.liste().find(x=>x.cle===cle);if(lang==='en'&&m){const e=PERSO[cle+'@en']||window.COURRIELS_EN?.[cle];if(e)return{...m,objet:e.objet,texte:e.texte,en:true}}return m}};
 })();

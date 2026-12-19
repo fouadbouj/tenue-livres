@@ -1,3 +1,4 @@
+import { MODELES_EN } from "../_shared/courriels_en.ts";
 // Fonction serveur « cc-rappels » : rappels automatiques du Centre clients (TPS/TVQ) et relances (factures impayées, MR-69, ARC).
 // - { relances: true } (membre connecté) : relances du jour; la Gestion l'appelle une fois par jour.
 // - { sommaire: true } : envoie au cabinet (NOTIF_CABINET) la liste des échéances du mois (cron le 1er du mois).
@@ -126,6 +127,33 @@ async function envoyer(admin: any, c: Client, d: { id: string; periode: string; 
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
   const code = o ? o.code : await codeInvitation(admin, c);
   const lien = `${site}/portail.html?depot=${d.id}${code ? `&invite=${code}` : ""}`;
+  if ((c as any).langue === "en") {
+    const sujetEn = `${d.rappels > 0 ? "Reminder: " : ""}documents for your GST/QST returns — period from ${longueEn(d.debut)} to ${longueEn(d.fin)}`;
+    const texteEn = `Hello${c.contact ? " " + c.contact : ""},
+
+${d.rappels > 0 ? "Unless we are mistaken, we have not yet received your documents. If you have already sent them (at the office, by email or in the portal), please disregard this reminder.\n\n" : ""}To prepare the GST and QST returns of ${c.nom} for the period from ${longueEn(d.debut)} to ${longueEn(d.fin)}${d.echeance ? ` (filing deadline: ${longueEn(d.echeance)})` : ""}, please send us${d.rappels > 0 ? " as soon as possible" : ` no later than ${longueEn(iso(new Date(new Date(d.fin + "T12:00:00Z").getTime() + 10 * 864e5)))}`}:
+
+${c.documents}
+
+Upload them securely to your client portal (the right period opens directly):
+${lien}
+${code ? `
+First visit? Create your account with this email address, then enter your invitation code: ${code}
+(The code is already filled in if you use the link above.)
+` : `
+Sign in with your usual account.
+`}
+
+You can also drop them off at our office: 220-672, boulevard des Laurentides, Laval (Québec) H7G 2V9.
+
+Thank you very much!
+
+Best regards,
+
+Boujrad CPA Inc.`;
+    await envoyerCourriel({ to: o ? o.to : [c.courriel!], subject: (o ? o.prefixe : "") + sujetEn, text: texteEn, replyTo: Deno.env.get("COURRIEL_REPONSE") });
+    return;
+  }
   const rappel = d.rappels > 0 ? "Rappel : " : "";
   const sujet = `${rappel}documents pour vos déclarations de TPS/TVQ — période du ${longue(d.debut)} au ${longue(d.fin)}`;
   const texte = `Bonjour${c.contact ? " " + c.contact : ""},
@@ -177,6 +205,7 @@ const MODELES_DEF: Record<string, { objet: string; texte: string }> = {
   relance_arc: { objet: "Rappel : nous ajouter comme représentant dans votre compte de l’ARC", texte: "Bonjour {prenom},\n\nNous vous rappelons que, pour que nous puissions vous représenter auprès de l’Agence du revenu du Canada, il reste à nous ajouter comme représentant dans votre compte de l’ARC.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier pour un particulier).\n2. Allez dans « Autoriser ou gérer les représentants » (Mon dossier : Profil › Représentants), puis « Autoriser un représentant ».\n3. Entrez notre numéro d’entreprise : {ne}, et vérifiez que le nom affiché est Boujrad CPA Inc.\n4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne (pour une entreprise : le numéro d’entreprise au complet), puis confirmez.\n\nMerci de nous confirmer par retour de courriel lorsque ce sera fait! Si l’entreprise n’apparaît pas dans votre compte ou si l’ARC vous demande des renseignements supplémentaires, communiquez avec nous.\n\nCordialement," },
 };
 const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
+const longueEn = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const argent = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(v).replace(/[  ]/g, " ");
 const prenomDe = (c: any) => { const ct = String(c?.contact || "").trim(); if (ct) return ct.split(/\s+/)[0]; return c?.type === "particulier" ? String(c?.nom || "").trim().split(/\s+/)[0] : ""; };
 const jours = (d: string | null | undefined, auj: Date) => (d ? (auj.getTime() - new Date(d).getTime()) / 864e5 : 9999);
@@ -191,7 +220,8 @@ export async function relances(admin: any) {
   let NE: string | null = null;
   const neCabinet = async () => { if (NE === null) { const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle(); NE = String(data?.valeur?.ne || data?.valeur?.idgroupe || data?.valeur?.idrep || "(voir votre courriel d’accueil)"); } return NE; };
   const envoi = async (c: any, cle: string, v: Record<string, string>, note: string) => {
-    const m = M[cle] || MODELES_DEF[cle]; const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
+    const en = c.langue === "en";
+    const m = en ? (M[cle + "@en"] || MODELES_EN[cle] || M[cle] || MODELES_DEF[cle]) : (M[cle] || MODELES_DEF[cle]); const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
     await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars), text: remplir(m.texte, vars), replyTo: Deno.env.get("COURRIEL_REPONSE") });
     await admin.from("cc_notes").insert({ client_id: c.id, type: "courriel", texte: note, auteur: "Relance automatique" });
   };
@@ -203,7 +233,7 @@ export async function relances(admin: any) {
       const c = f.cc_clients; const n = f.relances || 0;
       if (!c?.courriel || (c.statut || "actif") === "inactif" || jours(f.envoye_le, auj) < J[n] || jours(f.derniere_relance, auj) < 3) continue;
       try {
-        await envoi(c, n >= 2 ? "relance_facture_finale" : "relance_facture", { numero: f.numero, montant: argent(+f.total), lien: `${site}/payer.html?f=${f.jeton}`, echeance: f.echeance ? longue(f.echeance) : "" },
+        await envoi(c, n >= 2 ? "relance_facture_finale" : "relance_facture", { numero: f.numero, montant: argent(+f.total), lien: `${site}/payer.html?f=${f.jeton}`, echeance: f.echeance ? (c.langue === "en" ? longueEn(f.echeance) : longue(f.echeance)) : "", ...(c.langue === "en" ? { montant: new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(+f.total) } : {}) },
           `${n >= 2 ? "Dernier rappel" : "Relance " + (n + 1)} de la facture ${f.numero} (${argent(+f.total)}) envoyé(e) à ${c.courriel}`);
         await admin.from("cc_factures").update({ relances: n + 1, derniere_relance: auj.toISOString() }).eq("id", f.id); out.factures++;
       } catch (e) { out.erreurs.push(`${f.numero} : ${String(e)}`); }

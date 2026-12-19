@@ -1,3 +1,4 @@
+import { MODELES_EN } from "../_shared/courriels_en.ts";
 // Fonction serveur « cc-avis » : avis par courriel liés aux documents publiés dans le portail client (espace Entreprise).
 // - { action: "apercu_contrat", client_id, contrat_id } (membre du cabinet) : sujet et texte du courriel du contrat, sans rien envoyer.
 // - { action: "publication", publication_id, maj? } (membre du cabinet; maj = avis corrigé) : avise le client qu'un document ou un paiement l'attend.
@@ -19,6 +20,11 @@ const CORS = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const longue = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("fr-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(/^1 /, "1er ");
 const money = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(v);
+// clients dont la langue de correspondance est l'anglais
+const longueEn = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const moneyEn = (v: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
+// deno-lint-ignore no-explicit-any
+const estEn = (cli: any) => cli?.langue === "en";
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 // ---- Envoi de courriel : Microsoft 365 (boîte Outlook du cabinet) ou, à défaut, Resend ----
@@ -120,6 +126,20 @@ const ACCUSE_DEF = { objet: "Nous avons bien reçu vos documents", texte: "Bonjo
 // deno-lint-ignore no-explicit-any
 function texteDPA(cli: any, k: any, acc2: any) {
   const ttc = Math.round(acc2.montant * 1.14975 * 100) / 100;
+  if (estEn(cli)) return `Hello${cli.contact ? " " + cli.contact : ""},
+
+We confirm your service agreement ${k?.numero || ""} and your pre-authorized debit agreement (${acc2.categorie === "personnel" ? "personal" : "business"} PAD):
+
+- Account holder: ${acc2.titulaire}
+- Institution ${acc2.institution}, transit ${acc2.transit}, account ending in ${String(acc2.compte).slice(-3)}
+- Amount: ${moneyEn(ttc)} per month (${moneyEn(+acc2.montant)} plus GST and QST), on day ${acc2.jour} of each month (or the next business day)
+- First debit: ${longueEn(acc2.debut)}${acc2.renonce_preavis ? "\n- You waived the 10-day period before the first debit." : ""}
+
+An invoice is placed in your client portal before each debit. You may change or cancel this agreement at any time with 10 days’ written notice. You have certain recourse rights if a debit does not comply with the agreement, for example the right to be reimbursed. For more information on your rights, contact your financial institution or visit www.payments.ca.
+
+A copy of the agreement is available at any time in your client portal.
+
+Boujrad CPA Inc.`;
   return `Bonjour${cli.contact ? " " + cli.contact : ""},
 
 Nous confirmons votre contrat de services ${k?.numero || ""} et votre accord de débits préautorisés (DPA ${acc2.categorie === "personnel" ? "personnel" : "d'entreprise"}) :
@@ -137,8 +157,119 @@ Boujrad CPA Inc.`;
 }
 
 // deno-lint-ignore no-explicit-any
+function messageEn(p: any, cli: any, rappel: boolean, jours: number | null, site: string) {
+  const bonjour = `Hello${cli.contact ? " " + String(cli.contact).split(" ")[0] : ""},`;
+  const portail = "(The portal is displayed in French: the section is « À payer et documents du cabinet », the button « Lire et signer » means Read and sign.)";
+  if (p.signature_requise && !p.contrat_id) return {
+    sujet: `Document to sign: ${p.titre} — Boujrad CPA Inc.`,
+    texte: `${bonjour}
+
+We have placed a document to sign in your client portal: “${p.titre}”.${/MR-69|procuration/i.test(p.titre + " " + (p.type || "")) ? "\n\nThis is the authorization that allows us to act for you with Revenu Québec (answer requests, correct your file). You can revoke it at any time." : ""}
+
+To read and sign it electronically (about two minutes):
+1. Sign in to your client portal: ${site}/portail.html
+2. Business tab, section « À payer et documents du cabinet »
+3. Button « Lire et signer » (Read and sign)
+
+If you have any questions before signing, write to us in the “Messages” section of the portal.
+
+Best regards,
+
+Boujrad CPA Inc.`,
+  };
+  if (p.contrat_id) {
+    const d = (p.contrat_donnees || {}) as Record<string, string | boolean>;
+    const mt = parseFloat(String(d.dpaMontant || "").replace(",", "."));
+    const debut = String(d.dpaDebut || "");
+    const veille = /^\d{4}-\d\d-\d\d$/.test(debut) ? new Date(Date.parse(debut + "T12:00:00Z") - 864e5).toISOString().slice(0, 10) : "";
+    const jour = String(d.dpaJour || "1");
+    const dpa = !!d.dpa && mt > 0;
+    const an = debut ? parseInt(debut.slice(0, 4)) - 1 : 0;
+    return {
+      sujet: dpa ? `Your service agreement and pre-authorized debits to sign${veille ? " by " + longueEn(veille) : ""} — Boujrad CPA Inc.` : `Your service agreement with Boujrad CPA Inc. is ready to sign`,
+      texte: dpa ? `${bonjour}
+
+As part of the reorganization of our firm, every client now has a formal service agreement. Yours is ready to sign in your client portal.
+
+What changes as of ${longueEn(debut)}:
+
+• Pre-authorized debits for recurring services. The services included in your agreement (for example bookkeeping, sales tax returns, financial statements and the corporate income tax return) are paid only by pre-authorized debit. Their annual cost is spread over 12 equal payments: ${moneyEn(mt)} plus taxes, debited at the beginning of each month (on day ${jour} of the month), starting ${longueEn(debut)}. This is now the only payment method for these services.
+
+• The debits cover services from ${longueEn(debut)}. Services for the previous period are not included: invoices already issued, and work relating to ${an ? "the year " + an : "the previous period"} (for example the financial statements and income tax return for a year ended in ${an || "the year"}), are invoiced separately, as before, and payable upon receipt.
+
+• An invoice before each debit, placed in your portal with the details.
+
+• Other services are invoiced separately. Any service not included in the agreement (one-time work, a special request, catch-up work, etc.) is invoiced separately in your portal and payable upon receipt. These invoices are not debited automatically.
+
+• If the agreement ends, we make an adjustment based on the services actually rendered: amounts debited for services not rendered are refunded to you, and services rendered but not yet covered by the debits are invoiced.
+
+What we ask of you${veille ? ", no later than " + longueEn(veille) : ""}:
+1. Sign in to your client portal: ${site}/portail.html
+2. Section « À payer et documents du cabinet », button « Lire et signer le contrat » (Read and sign the agreement).
+3. Read the agreement, sign it, then complete the pre-authorized debit agreement: name of your financial institution and the transit, institution and account numbers. A void cheque or your bank statement helps you find them.
+
+You will receive an email confirmation once the agreement is recorded.
+
+Any questions before signing? Reply to this email or write to us in the “Messages” section of the portal.
+
+Thank you for your trust!
+
+Boujrad CPA Inc.` : `${bonjour}
+
+Your professional services agreement with Boujrad CPA Inc. is ready.
+
+To read and sign it electronically, sign in to your client portal:
+${site}/portail.html
+(section « À payer et documents du cabinet », button « Lire et signer le contrat » — Read and sign the agreement)
+
+If you have any questions before signing, write to us in the “Messages” section of the portal.
+
+Thank you for your trust!
+
+Boujrad CPA Inc.`,
+    };
+  }
+  const paie = !!p.organisme && p.organisme !== "Aucun paiement" && !p.signature_requise && (p.montant > 0 || p.montant == null);
+  const quoi = p.titre + (p.periode ? ` (${p.periode})` : "");
+  const sujet = paie
+    ? (jours !== null && jours < 0 ? `Overdue: ${p.titre} — payment was due on ${longueEn(p.echeance)}`
+      : jours === 0 ? `Last day: ${p.titre} — payment due today`
+      : jours === 1 ? `Reminder: ${p.titre} — payment due tomorrow`
+      : `${rappel ? "Reminder: " : ""}${p.titre} — payment to make${p.echeance ? " by " + longueEn(p.echeance) : ""}${rappel && jours ? ` (in ${jours} days)` : ""}`)
+    : `New document in your client portal: ${p.titre}`;
+  const texte = `${bonjour}
+
+${paie
+  ? `${jours !== null && jours < 0 ? `The deadline for this payment passed ${-jours} day${jours < -1 ? "s" : ""} ago and we have not received your confirmation. Interest and penalties may apply: please make the payment as soon as possible. If you have already paid, simply click « J'ai fait le paiement » (I made the payment) in the portal. ` : jours === 0 ? "Today is the deadline and we have not yet received your payment confirmation. " : rappel ? "A quick reminder: we have not yet received your payment confirmation. " : ""}You have a payment to make for ${cli.nom}: ${quoi}${p.echeance ? `, due no later than ${longueEn(p.echeance)}` : ""}.
+
+Sign in to your client portal to get the amount and the payment code:
+${site}/portail.html
+(section « À payer et documents du cabinet »)
+
+Once the payment is made, click « J'ai fait le paiement » (I made the payment) in the portal to let us know.${p.instructions ? `
+
+${p.instructions}` : ""}
+
+The payment is made directly to the government (${p.organisme}), not to Boujrad CPA Inc.`
+  : `A new document is available for ${cli.nom}: ${quoi}.
+
+View it in your client portal:
+${site}/portail.html
+(Business tab)`}
+
+If you have any questions, write to us in the “Messages” section of the portal.
+
+${portail}
+
+Best regards,
+
+Boujrad CPA Inc.`;
+  return { sujet, texte };
+}
+// deno-lint-ignore no-explicit-any
 function message(p: any, cli: any, rappel: boolean, jours: number | null = null) {
   const site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
+  if (estEn(cli)) return messageEn(p, cli, rappel, jours, site);
   if (p.signature_requise && !p.contrat_id) return {
     sujet: `Document à signer : ${p.titre} — Boujrad CPA Inc.`,
     texte: `Bonjour${cli.contact ? " " + cli.contact : ""},
@@ -322,15 +453,16 @@ Boujrad CPA Inc.`);
     if (body.action === "accuse") {
       const to = String(user.email || "").toLowerCase(); if (!to) return json({ ok: true });
       const type = String(body.type || "documents"), ref = String(body.ref || "").slice(0, 80), cle = `${type}:${ref}`;
-      let quoi = "vos documents", prenom = String(user.user_metadata?.nom || user.user_metadata?.full_name || "").split(/\s+/)[0] || "";
+      let quoi = "vos documents", prenom = String(user.user_metadata?.nom || user.user_metadata?.full_name || "").split(/\s+/)[0] || "", en = false, qEn = "your documents";
       if (type === "impots") {
         const { data: s } = await admin.from("pc_soumissions").select("user_id,annee,statut,formulaire,fichiers").eq("id", ref).maybeSingle();
         if (!s || s.user_id !== user.id || s.statut === "brouillon") return json({ ok: true });
         prenom = s.formulaire?.prenom || prenom; quoi = `votre dossier pour la déclaration de revenus ${s.annee}${Array.isArray(s.fichiers) && s.fichiers.length ? ` et vos ${s.fichiers.length} document(s)` : ""}`;
+        en = /angl|english|^en$/i.test(String(s.formulaire?.langue || "")); qEn = `your file for the ${s.annee} income tax return${Array.isArray(s.fichiers) && s.fichiers.length ? ` and your ${s.fichiers.length} document(s)` : ""}`;
       } else if (type === "depot") {
-        const n = +body.n || 0; quoi = n ? `vos ${n} document(s)` : "vos documents";
-        if (body.client_id) { const { data: c } = await admin.from("cc_clients").select("nom,contact").eq("id", body.client_id).maybeSingle(); if (c?.contact) prenom = String(c.contact).split(/\s+/)[0]; if (c?.nom) quoi += ` pour ${c.nom}`; }
-      } else if (type === "questionnaire") quoi = "votre questionnaire et vos documents";
+        const n = +body.n || 0; quoi = n ? `vos ${n} document(s)` : "vos documents"; qEn = n ? `your ${n} document(s)` : "your documents";
+        if (body.client_id) { const { data: c } = await admin.from("cc_clients").select("nom,contact,langue").eq("id", body.client_id).maybeSingle(); if (c?.contact) prenom = String(c.contact).split(/\s+/)[0]; if (c?.nom) { quoi += ` pour ${c.nom}`; qEn += ` for ${c.nom}`; } en = c?.langue === "en"; }
+      } else if (type === "questionnaire") { quoi = "votre questionnaire et vos documents"; qEn = "your questionnaire and your documents"; if (body.client_id) { const { data: c } = await admin.from("cc_clients").select("langue").eq("id", body.client_id).maybeSingle(); en = c?.langue === "en"; } }
       const { data: deja } = await admin.from("cc_accuses").select("envoye_le").eq("user_id", user.id).eq("cle", cle).gte("envoye_le", new Date(Date.now() - 2 * 3600e3).toISOString()).maybeSingle();
       if (deja) return json({ ok: true, deja: true });
       // Documents TPS/TVQ déposés pour une demande : avis au cabinet (NOTIF_CABINET), le seul suivi voulu
@@ -345,9 +477,10 @@ Boujrad CPA Inc.`);
         }
       }
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
-      const m = pr?.valeur?.accuse_reception || ACCUSE_DEF;
+      const m = en ? (pr?.valeur?.["accuse_reception@en"] || MODELES_EN.accuse_reception) : (pr?.valeur?.accuse_reception || ACCUSE_DEF);
+      if (en) quoi = qEn;
       const v: Record<string, string> = { prenom, quoi, lien: `${Deno.env.get("SITE_URL") || "https://app.boujradcpa.com"}/portail.html` };
-      const r = (t: string) => t.replace(/\{(\w+)\}/g, (x, k) => (v[k] != null && v[k] !== "" ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,");
+      const r = (t: string) => t.replace(/\{(\w+)\}/g, (x, k) => (v[k] != null && v[k] !== "" ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,").replace(/Hello ,/, "Hello,");
       await courriel([to], r(m.objet || "Nous avons bien reçu vos documents"), r(m.texte || ""));
       await admin.from("cc_accuses").insert({ user_id: user.id, cle });
       return json({ ok: true });
@@ -414,8 +547,9 @@ Boujrad CPA Inc.`);
       if (!to.length) return json({ error: "aucun courriel pour ce client (ajoutez-en un dans sa fiche ou dans Accès au portail)" }, 400);
       const m = message(p, p.cc_clients, false);
       // Correction d'une publication déjà annoncée : l'avis le dit clairement et remplace le précédent
-      const sujet = body.maj ? `Mise à jour : ${m.sujet}` : m.sujet;
-      const texte = body.maj ? m.texte.replace(/^(Bonjour[^\n]*\n\n)/, "$1Cet avis remplace notre message précédent : nous avons corrigé une information (par exemple la date limite ou le montant). Fiez-vous à celui-ci.\n\n") : m.texte;
+      const en = estEn(p.cc_clients);
+      const sujet = body.maj ? `${en ? "Update" : "Mise à jour"} : ${m.sujet}`.replace("Update :", "Update:") : m.sujet;
+      const texte = body.maj ? m.texte.replace(/^((?:Bonjour|Hello)[^\n]*\n\n)/, en ? "$1This notice replaces our previous message: we corrected some information (for example the deadline or the amount). Please rely on this one.\n\n" : "$1Cet avis remplace notre message précédent : nous avons corrigé une information (par exemple la date limite ou le montant). Fiez-vous à celui-ci.\n\n") : m.texte;
       await courriel(to, sujet, texte);
       await admin.from("cc_publications").update({ avise_le: new Date().toISOString() }).eq("id", p.id);
       return json({ ok: true, envoye_a: to });
@@ -447,7 +581,7 @@ Boujrad CPA Inc.`);
       const { data: acc2 } = await admin.from("cc_dpa_accords").select("*").eq("contrat_id", p.contrat_id).eq("statut", "actif").maybeSingle();
       if (acc2) {
         const to = await destinataires(admin, p.cc_clients);
-        if (to.length) await courriel(to, `Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.`, texteDPA(p.cc_clients, k, acc2));
+        if (to.length) await courriel(to, estEn(p.cc_clients) ? `Confirmation of your pre-authorized debit agreement — Boujrad CPA Inc.` : `Confirmation de votre accord de débits préautorisés — Boujrad CPA Inc.`, texteDPA(p.cc_clients, k, acc2));
       }
       return json({ ok: true });
     }

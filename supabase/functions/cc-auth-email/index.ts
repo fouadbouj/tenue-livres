@@ -99,7 +99,35 @@ async function envoyerCourriel(o: { to: string[]; subject: string; text: string;
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } });
 const erreur = (m: string, s = 500) => json({ error: { http_code: s, message: m } }, s);
 
-function texte(type: string, lien: string, nom: string) {
+function texteEn(type: string, lien: string, nom: string) {
+  const hello = nom ? `Hello ${nom},` : "Hello,";
+  const fin = "If you did not make this request, simply ignore this email.\n\nThank you!";
+  switch (type) {
+    case "signup": return { sujet: "Confirm your email: Boujrad CPA client portal", corps: `${hello}\n\nThank you for creating your access to the Boujrad CPA client portal. To activate it, confirm your email address:\n\n${lien}\n\nThen return to the portal and sign in with your email and password.\n\n${fin}` };
+    case "recovery": return { sujet: "New password: Boujrad CPA client portal", corps: `${hello}\n\nYou asked to change your client portal password. Click the link to choose a new one:\n\n${lien}\n\nThe link is valid for a limited time.\n\n${fin}` };
+    case "magiclink": return { sujet: "Your sign-in link: Boujrad CPA client portal", corps: `${hello}\n\nHere is your link to sign in to the client portal:\n\n${lien}\n\nThe link is valid for a limited time and can be used only once.\n\n${fin}` };
+    case "invite": return { sujet: "Invitation to the Boujrad CPA client portal", corps: `${hello}\n\nBoujrad CPA invites you to its client portal, to upload your documents and follow your files securely:\n\n${lien}\n\nThank you!` };
+    case "email_change": return { sujet: "Confirm your new address: Boujrad CPA client portal", corps: `${hello}\n\nTo confirm the email address change for your client portal access, click the link:\n\n${lien}\n\n${fin}` };
+    case "reauthentication": return { sujet: "Verification code: Boujrad CPA client portal", corps: `${hello}\n\nHere is your verification code:\n\n${lien}\n\n${fin}` };
+    default: return { sujet: "Boujrad CPA client portal", corps: `${hello}\n\n${lien}\n\n${fin}` };
+  }
+}
+// Langue : celle choisie à l'inscription (métadonnées) ou celle de la fiche du client qui a cette adresse
+// deno-lint-ignore no-explicit-any
+async function langueDe(u: any): Promise<string> {
+  const m = String(u.user_metadata?.langue || "").toLowerCase(); if (m === "en" || m === "fr") return m;
+  const url = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, ""), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const em = String(u.email || "").toLowerCase(); if (!url || !key || !em) return "fr";
+  try {
+    const h = { apikey: key, Authorization: `Bearer ${key}` };
+    const q = async (path: string) => { const r = await fetch(`${url}/rest/v1/${path}`, { headers: h }); return r.ok ? await r.json() : []; };
+    let c = await q(`cc_clients?select=langue&courriel=ilike.${encodeURIComponent(em)}&limit=1`);
+    if (!c.length) { const a = await q(`cc_acces?select=cc_clients(langue)&courriel=ilike.${encodeURIComponent(em)}&limit=1`); c = a.map((x: any) => x.cc_clients || {}); }
+    return c[0]?.langue === "en" ? "en" : "fr";
+  } catch (_) { return "fr"; }
+}
+function texte(type: string, lien: string, nom: string, lg = "fr") {
+  if (lg === "en") return texteEn(type, lien, nom);
   const bonjour = nom ? `Bonjour ${nom},` : "Bonjour,";
   const fin = "Si vous n’êtes pas à l’origine de cette demande, ignorez simplement ce courriel.\n\nMerci!";
   switch (type) {
@@ -126,14 +154,15 @@ Deno.serve(async (req) => {
     const lien = (th: string) => `${base}/auth/v1/verify?token=${encodeURIComponent(th)}&type=${encodeURIComponent(d.email_action_type)}&redirect_to=${encodeURIComponent(d.redirect_to || d.site_url || "")}`;
     const nom = (u.user_metadata?.nom || u.user_metadata?.name || "").toString().trim().split(/\s+/)[0] || "";
     const t = d.email_action_type;
-    if (t === "reauthentication") { const m = texte(t, `Code : ${d.token}`, nom); await envoyerCourriel({ to: [u.email], subject: m.sujet, text: m.corps }); return json({}); }
+    const lg = await langueDe(u);
+    if (t === "reauthentication") { const m = texte(t, lg === "en" ? `Code: ${d.token}` : `Code : ${d.token}`, nom, lg); await envoyerCourriel({ to: [u.email], subject: m.sujet, text: m.corps }); return json({}); }
     if (t === "email_change") {
       // deux confirmations possibles : l'ancienne adresse (token_hash) et la nouvelle (token_hash_new)
-      if (d.token_hash_new && u.new_email) { const m = texte(t, lien(d.token_hash_new), nom); await envoyerCourriel({ to: [u.new_email], subject: m.sujet, text: m.corps }); }
-      if (d.token_hash) { const m = texte(t, lien(d.token_hash), nom); await envoyerCourriel({ to: [u.email], subject: m.sujet, text: m.corps }); }
+      if (d.token_hash_new && u.new_email) { const m = texte(t, lien(d.token_hash_new), nom, lg); await envoyerCourriel({ to: [u.new_email], subject: m.sujet, text: m.corps }); }
+      if (d.token_hash) { const m = texte(t, lien(d.token_hash), nom, lg); await envoyerCourriel({ to: [u.email], subject: m.sujet, text: m.corps }); }
       return json({});
     }
-    const m = texte(t, lien(d.token_hash), nom);
+    const m = texte(t, lien(d.token_hash), nom, lg);
     await envoyerCourriel({ to: [u.email], subject: m.sujet, text: m.corps });
     return json({});
   } catch (e) { return erreur(String((e as Error)?.message || e).slice(0, 300), 500); }

@@ -89,7 +89,7 @@ function rCli(){if(EDIT)return rFiche();
     <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><span>${L.length>CN?`<button class="sm" id="cPlus">Afficher plus (${L.length-CN} autres)</button>`:''}</span>${ADMIN?'':'<!--'}<a href="#" id="cImp" class="sub" style="font-size:13px" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">Importer des clients…</a>${ADMIN?'':'-->'}</div></div>`}
 
 /* -- courriel : demande d'autorisation comme représentant (ARC) -- */
-function repTexte(c){const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
+function repTexte(c){if(c?.langue==='en')return repTexteEn(c);const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
   const lab={ne:'notre numéro d’entreprise (NE)',idgroupe:'notre ID Groupe',idrep:'notre ID Rep'}[k]||'notre identifiant';const val=k?REPR[k]:'[identifiant du cabinet]';
   const ct=(c.contact||'').split(' ')[0],ent=soc?c.nom.replace(/\.$/,''):'',ne=String(c.no_entreprise||c.no_tps||'').replace(/\D/g,'').slice(0,9);
   const rq=c.checklist?.procRQ?'Revenu Québec : nous détenons déjà votre procuration. Vous n’avez aucune démarche à faire.':'Revenu Québec : si le cabinet ne détient pas encore de procuration à votre nom, nous vous en ferons parvenir une à signer en ligne dans votre portail client. Aucune démarche n’est requise de votre part d’ici là.';
@@ -139,7 +139,7 @@ function repDlg(c){let d=$('repDlg');if(!d){d=document.createElement('dialog');d
   const k=['ne','idgroupe','idrep'].some(x=>REPR[x]);
   d.innerHTML=`<h2 style="margin:0 0 6px">Demande de représentant — ${esc(c.nom)}</h2>${k?'':'<div class="alert" style="margin:8px 0">Le numéro d’entreprise du cabinet n’est pas encore inscrit : ajoutez-le dans Facturation › Paramètres › Représentant auprès des gouvernements, sinon le courriel contiendra « [identifiant du cabinet] ».</div>'}
     <label class="f"><b>À</b><input id="rdTo" type="email" value="${esc(c.courriel||'')}"></label>
-    <label class="f" style="margin-top:8px"><b>Objet</b><input id="rdS" value="${esc(REP_SUJ)}"></label>
+    <label class="f" style="margin-top:8px"><b>Objet</b><input id="rdS" value="${esc(repSuj(c))}"></label>
     <label class="f" style="margin-top:8px"><b>Message</b><textarea id="rdT" style="min-height:300px;font-size:14px">${esc(repTexte(c))}</textarea></label>
     <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
     <div class="row" style="margin-top:12px"><button class="pri" id="rdGo">Envoyer</button><button id="rdX">Annuler</button><span class="msg" id="rdM"></span></div>`;
@@ -280,7 +280,7 @@ function trEtat(c){const soc=societe(c),acc=ACC.filter(a=>a.client_id===c.id),sv
    {k:'arc',t:'Autorisation ARC (le client nous ajoute avec notre numéro d’entreprise)',ok:!!c.checklist?.procARC,etat:c.checklist?.procARC?'Nous sommes représentant autorisé':(c.checklist?.arcDemande||arcEnv)?'Instructions envoyées : quand le client nous voit dans Représenter un client, cliquez « Autorisation confirmée »':'Envoyez-lui les instructions : il nous ajoute lui-même dans son compte de l’ARC avec notre numéro d’entreprise',chk:(c.checklist?.arcDemande||arcEnv)?'procARC':'arcDemande'},
    {k:'mr69',t:'Procuration Revenu Québec (MR-69) à signer',ok:!!mr?.signe_le||!!c.checklist?.procRQ,etat:mr?.signe_le?'Signée le '+dl(mr.signe_le):mr?'Envoyée, en attente de signature':TRMR?`Prête à envoyer : ${TRMR.name}`:'Produisez-la dans Mon dossier pour les représentants professionnels, puis joignez le PDF ici',file:!mr},
    {k:'identite',t:'Identité vérifiée et conflits d’intérêts',ok:!!(c.checklist?.identite&&c.checklist?.conflits),etat:c.checklist?.identite&&c.checklist?.conflits?'Faits':'À cocher dans la fiche après vérification',lien:'fiche'}]}
-function trTexte(c,o,nouveau=false){const ct=(c.contact||'').split(' ')[0],soc=societe(c),nom=soc&&c.nom?c.nom.replace(/\.$/,''):'';
+function trTexte(c,o,nouveau=false){if(c?.langue==='en')return trTexteEn(c,o,nouveau);const ct=(c.contact||'').split(' ')[0],soc=societe(c),nom=soc&&c.nom?c.nom.replace(/\.$/,''):'';
   const acces=o.invite?`Pour activer votre accès :
 1. Ouvrez ce lien : ${o.invite}
 2. Sélectionnez « Créer un compte » avec la présente adresse courriel (ou connectez-vous si vous avez déjà un compte).
@@ -334,7 +334,7 @@ async function trPreparer(c,ks){const E=trEtat(c),todo=k=>ks.includes(k)&&E.some
       const r=await sb.from('cc_publications').insert({client_id:c.id,titre:'Procuration Revenu Québec (MR-69)',type:'Procuration Revenu Québec (MR-69)',organisme:'Aucun paiement',fichiers:[{path,nom:TRMR.name,taille:TRMR.size}],signature_requise:true}).select('id').single();if(r.error)throw r.error;TRMR=null;o.mr69=true}
     else throw new Error('joignez d’abord le PDF de la procuration MR-69')}
   return o}
-function mrTexte(c,o){const ct=(c.contact||'').split(' ')[0];
+function mrTexte(c,o){if(c?.langue==='en')return mrTexteEn(c,o);const ct=(c.contact||'').split(' ')[0];
   return`Bonjour${ct?' '+ct:''},
 
 J’espère que vous allez bien!
@@ -354,8 +354,106 @@ Nous la transmettrons ensuite à Revenu Québec. Vous pouvez révoquer cette pro
 Pour toute question, n’hésitez pas à communiquer avec nous. Merci!
 
 Cordialement,`}
+function repTexteEn(c){const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
+  const lab={ne:'our business number (BN)',idgroupe:'our Group ID',idrep:'our RepID'}[k]||'our identifier';const val=k?REPR[k]:'[firm identifier]';
+  const ct=(c.contact||'').split(' ')[0],ent=soc?c.nom.replace(/\.$/,''):'',ne=String(c.no_entreprise||c.no_tps||'').replace(/\D/g,'').slice(0,9);
+  const rq=c.checklist?.procRQ?'Revenu Québec: we already hold your authorization. There is nothing for you to do.':'Revenu Québec: if the firm does not yet hold an authorization in your name, we will send you one to sign online in your client portal. Nothing is required from you until then.';
+  return`Hello${ct?' '+ct:''},
+
+I hope you are doing well!
+
+So that we can deal with the Canada Revenue Agency (CRA) on your behalf (obtain your slips and notices, answer correspondence and correct your file when needed), we ask that you authorize us as your representative in your CRA account${ent?' for '+ent:''}.
+
+Depending on your situation:
+
+${soc?`A) You already have access to My Business Account for ${ent}
+1. Sign in to the CRA’s My Business Account.
+2. Select “Authorize or manage representatives”, then “Authorize a representative”.
+3. Enter ${lab}: ${val}. Check that the name shown is “Boujrad CPA Inc.”.
+4. Choose level 2, no end date and online access for the whole business number, then confirm.
+
+B) You have a personal CRA account, but the business has not been added to it
+1. Sign in to the CRA with your usual credentials and choose My Business Account.
+2. Select the option to add a business (existing business).
+3. Enter the 9-digit business number (BN)${ne?`: ${ne}`:''}.
+4. In most cases, access is immediate. However, the CRA may ask you for additional information (for example a line from the last T2 return or the fiscal year-end date). If so, contact us and we will provide it.
+5. Once the business has been added, follow the steps in point A.
+
+C) You do not have a CRA account
+The account is created online with your personal information or through your financial institution (sign-in partner). The CRA may mail you a security code before activating full access. The steps are described here (in French): https://www.boujradcpa.com/guides/compte-arc.html
+Once the account is created, add the business (point B), then authorize the firm (point A).`:`A) You already have a CRA account (My Account)
+1. Sign in to My Account.
+2. Go to Profile, then “Representatives”, and select “Authorize a representative”.
+3. Enter ${lab}: ${val}. Check that the name shown is “Boujrad CPA Inc.”.
+4. Choose level 2, no end date and online access, then confirm.
+
+B) You do not have a CRA account
+The account is created online with your personal information or through your financial institution (sign-in partner). The CRA may mail you a security code before activating full access. The steps are described here (in French): https://www.boujradcpa.com/guides/compte-arc.html
+Once the account is created, follow the steps in point A.`}
+
+Detailed authorization guide (in French): https://www.boujradcpa.com/guides/autoriser-representant.html
+
+${rq}
+
+You can withdraw this authorization at any time in your CRA account. Please let us know by reply email once the authorization has been completed. If you have any questions, do not hesitate to contact us.
+
+Thank you very much!`}
+function trTexteEn(c,o,nouveau=false){const ct=(c.contact||'').split(' ')[0],soc=societe(c),nom=soc&&c.nom?c.nom.replace(/\.$/,''):'';
+  const acces=o.invite?`To activate your access:
+1. Open this link: ${o.invite}
+2. Select “Create an account” with this email address (or sign in if you already have an account).
+3. If asked, enter your invitation code: ${o.code}`:`Your access is already active: ${SITE}/portail.html`;
+  return`Hello${ct?' '+ct:''},
+
+I hope you are doing well!
+
+${nouveau?`Welcome to Boujrad CPA Inc., and thank you for your trust!
+
+Your file${nom?' for '+nom:''} will be managed through our secure client portal.`:`As part of the reorganization of our services, Boujrad CPA Inc. has set up a secure client portal. This portal will now be our main tool for exchanges${nom?' for the '+nom+' file':''}.`}
+
+The portal allows you to:
+• upload your documents (statements, invoices and supporting documents) securely, rather than by email;
+• view the documents prepared by the firm (filed returns, financial statements) and sign online the documents that require it;
+• see the amounts to pay to the CRA and Revenu Québec, with the due date, the payment code and the steps for your financial institution; a reminder is sent to you before each due date;
+• communicate with us through secure messaging, which is preferable to email for your confidential information;
+• view your service agreement and your invoices.
+
+(The portal is currently displayed in French.)
+
+${acces}
+
+You will also receive, in separate emails:
+• your service agreement, to be signed in the portal before the end of December, along with the pre-authorized debit agreement for recurring services, debited at the beginning of each month starting in January;
+• the instructions for the authorizations we need in order to act on your behalf with the CRA and Revenu Québec.
+
+If you have any questions, you can reply to this email or write to us in the “Messages” section of the portal.
+
+We look forward to continuing our collaboration!
+
+Best regards,`}
+function mrTexteEn(c,o){const ct=(c.contact||'').split(' ')[0];
+  return`Hello${ct?' '+ct:''},
+
+I hope you are doing well!
+
+So that we can act on your behalf with Revenu Québec${societe(c)?' for '+c.nom.replace(/\.$/,''):''} (obtain your slips and notices, answer correspondence and correct your file when needed), we need your authorization (form MR-69). The form is ready: it only needs to be signed online.
+
+${o.invite?`1. First activate your client portal access: select “Create an account” with this email address, then enter your code.
+   Invitation code: ${o.code}
+   ${o.invite}
+
+2. In the portal, open the authorization and click “Lire et signer” (Read and sign).`:`1. Sign in to your client portal: ${SITE}/portail.html
+
+2. Open the authorization and click “Lire et signer” (Read and sign).`}
+
+We will then send it to Revenu Québec. You can revoke this authorization at any time.
+
+If you have any questions, do not hesitate to contact us. Thank you!
+
+Best regards,`}
+const TR_SUJ_EN={trousse:'Boujrad CPA Inc. — your new client portal',trousseN:'Welcome to Boujrad CPA Inc. — your client portal',relance:'Reminder: your client portal access — Boujrad CPA Inc.',mr69:'Your Revenu Québec authorization to sign — Boujrad CPA Inc.'},REP_SUJ_EN='Your CRA and Revenu Québec authorizations — Boujrad CPA Inc.',trSuj=c=>c?.langue==='en'?TR_SUJ_EN:TR_SUJ,repSuj=c=>c?.langue==='en'?REP_SUJ_EN:REP_SUJ;
 const TR_SUJ={trousse:'Boujrad CPA Inc. — votre nouveau portail client',trousseN:'Bienvenue chez Boujrad CPA Inc. — votre portail client',relance:'Rappel : votre accès au portail client — Boujrad CPA Inc.',mr69:'Votre procuration Revenu Québec à signer — Boujrad CPA Inc.'},REP_SUJ='Vos autorisations ARC et Revenu Québec — Boujrad CPA Inc.';
-function trDialogue(c,mode,o,b){const T={trousse:['Trousse d’accueil',TR_SUJ.trousse,trTexte(c,o)],relance:['Relance',TR_SUJ.relance,trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)',TR_SUJ.mr69,mrTexte(c,o)]}[mode];
+function trDialogue(c,mode,o,b){const TS=trSuj(c),T={trousse:['Trousse d’accueil',TS.trousse,trTexte(c,o)],relance:['Relance',TS.relance,trTexte(c,o)],mr69:['Procuration Revenu Québec (MR-69)',TS.mr69,mrTexte(c,o)]}[mode];
   let d=$('trDlg');if(!d){d=document.createElement('dialog');d.id='trDlg';d.style.cssText='max-width:680px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
   d.innerHTML=`<h2 style="margin:0 0 6px">${T[0]} — ${esc(c.nom)}</h2><label class="f"><b>À</b><input id="trTo" type="email" value="${esc(c.courriel||'')}"></label>
 ${mode!=='mr69'?`<label class="opt" style="margin-top:8px"><input type="checkbox" id="trNv"> <span>Nouveau client (sinon : client actuel, annonce du nouveau portail)</span></label>`:''}
@@ -363,7 +461,7 @@ ${mode!=='mr69'?`<label class="opt" style="margin-top:8px"><input type="checkbox
     <label class="f" style="margin-top:8px"><b>Message</b><textarea id="trT" style="min-height:340px;font-size:14px">${esc(T[2])}</textarea></label><p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.${mode==='mr69'?'':' Une tâche de suivi est créée dans 7 jours.'}</p>
     <div class="row" style="margin-top:12px"><button class="pri" id="trSend">Envoyer</button><button id="trX">Annuler</button><span class="msg" id="trM"></span></div>`;
   d.querySelector('#trX').onclick=()=>{d.close();b.disabled=false};d.showModal();
-  d.querySelector('#trNv')?.addEventListener('change',e=>{const nv=e.target.checked;$('trT').value=trTexte(c,o,nv);$('trS').value=mode==='relance'?TR_SUJ.relance:nv?TR_SUJ.trousseN:TR_SUJ.trousse});
+  d.querySelector('#trNv')?.addEventListener('change',e=>{const nv=e.target.checked;$('trT').value=trTexte(c,o,nv);$('trS').value=mode==='relance'?TS.relance:nv?TS.trousseN:TS.trousse});
   d.querySelector('#trSend').onclick=async()=>{const to=$('trTo').value.trim();if(!okMail(to)){$('trM').textContent='Courriel invalide.';return}$('trSend').disabled=true;$('trM').textContent='Envoi…';
     try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:$('trS').value,text:$('trT').value});
       if(mode==='mr69')await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:`Procuration Revenu Québec (MR-69) à signer envoyée à ${to}${o.invite?' (avec l’accès au portail)':''}`,auteur:who()});
@@ -855,7 +953,30 @@ function dlgPcFin(s,note){const f=s.formulaire||{},qui=[f.prenom,f.nom].filter(B
     catch(err){$('pfM').textContent='Impossible : '+(err.message||err);b.disabled=false}};
   d.showModal()}
 /* Approuver une facture préparée : prix modifiables, puis la fenêtre « Vérifier et envoyer » avec le courriel de fin de dossier */
-function msgImpots(f,c,pay){const e=f.envoi||{},nb=e.couple?'vos déclarations de revenus':'votre déclaration de revenus',sing=!e.couple;
+function msgImpotsEn(f,c,pay){const e=f.envoi||{},sing=!e.couple,nb=sing?'your income tax return':'your income tax returns',m=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(+f.total||0);
+  return `Hello${e.prenom?' '+e.prenom:''},
+
+Good news: ${nb} for ${e.annee||''} ${sing?'is':'are'} complete.
+
+Before we file ${sing?'it':'them'} with the governments, we need two things from you.
+
+1. Payment of the attached invoice (${f.numero}, ${m} taxes included). ${sing?'Your return is':'Your returns are'} filed only once payment is received.
+${[pay.lien&&pay.carte?`• Credit card: pay securely online at ${pay.lien}`:'',pay.interac?`• Interac e-Transfer: send the amount to ${pay.interac}, indicating invoice number ${f.numero} in the message${pay.interacNote?' ('+pay.interacNote+')':''}`:''].filter(Boolean).join('\n')||'• Contact us for the payment method'}
+
+2. Your electronic signature of the filing authorizations (federal and Quebec), in TaxFolder.
+
+TaxFolder is our secure platform. You will receive an email from TaxFolder. To get in:
+• Open that email and click the link it contains.
+• The first time, create your password. After that, sign in with your email address and that password.
+• Sign the documents indicated.
+• Download your copies of the return and keep them in a safe place.
+
+Can’t find the TaxFolder email? Check your junk mail. Can’t sign in? Simply reply to this email and we will help you.
+
+Thank you for your trust!
+
+Boujrad CPA Inc.`}
+function msgImpots(f,c,pay){if(c?.langue==='en')return msgImpotsEn(f,c,pay);const e=f.envoi||{},nb=e.couple?'vos déclarations de revenus':'votre déclaration de revenus',sing=!e.couple;
   return `Bonjour${e.prenom?' '+e.prenom:''},
 
 Bonne nouvelle : ${nb} ${e.annee||''} ${sing?'est terminée':'sont terminées'}.
@@ -888,7 +1009,7 @@ function dlgApprouver(f){const c=CLI.find(x=>x.id===f.client_id)||{};let d=$('pf
     const auj=new Date().toLocaleDateString('fr-CA'),t=F().taxes(lignes.reduce((s,l)=>s+l.montant,0),$('paT').checked);
     const{data,error}=await sb.from('cc_factures').update({lignes,...t,statut:'à payer',date:auj,echeance:auj}).eq('id',f.id).select().single();if(error){$('paM').textContent=error.message;$('paOk').disabled=false;return}
     d.close();await load();const g=FAC.find(x=>x.id===f.id)||data;const pay=payInfo(g);
-    await dlgEnvoiFacture(g,g.envoi?.type==='impots'?{objet:`${g.envoi.couple?'Vos déclarations de revenus '+g.envoi.annee+' sont prêtes':'Votre déclaration de revenus '+g.envoi.annee+' est prête'} — facture ${g.numero}`,texte:msgImpots(g,c,pay)}:{});render()};
+    await dlgEnvoiFacture(g,g.envoi?.type==='impots'?{objet:c.langue==='en'?`${g.envoi.couple?'Your '+g.envoi.annee+' income tax returns are ready':'Your '+g.envoi.annee+' income tax return is ready'} — invoice ${g.numero}`:`${g.envoi.couple?'Vos déclarations de revenus '+g.envoi.annee+' sont prêtes':'Votre déclaration de revenus '+g.envoi.annee+' est prête'} — facture ${g.numero}`,texte:msgImpots(g,c,pay)}:{});render()};
   d.showModal()}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-fappr]');if(!b)return;const f=FAC.find(x=>x.id===b.dataset.fappr);if(f)dlgApprouver(f)});
 const SITUL=Object.fromEntries([['pareil','Même situation que l’an dernier'],['emploi','Revenus d’emploi (T4 / relevé 1)'],['autonome','Travail autonome ou commissions'],['location','Revenus de location d’un immeuble'],['placements','Intérêts, dividendes ou placements (T5, T3, relevés 3 et 16)'],
@@ -1268,7 +1389,7 @@ function dlgEnvoiFacture(f,o={}){return new Promise(fin=>{const c=CLI.find(x=>x.
       <iframe id="feF" sandbox="allow-same-origin" style="width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>
       <div><label class="f"><b>À</b><input id="feTo" type="email" value="${esc(c.courriel||'')}" placeholder="courriel du client"></label>
         <label class="row" style="gap:6px;align-items:center;margin:6px 0 0;font-size:14px" id="feMajL" hidden><input type="checkbox" id="feMaj" checked> Enregistrer ce courriel dans la fiche du client</label>
-        <label class="f" style="margin-top:8px"><b>Objet</b><input id="feS" value="${esc(o.objet||`Facture ${f.numero} — Boujrad CPA Inc.`)}"></label>
+        <label class="f" style="margin-top:8px"><b>Objet</b><input id="feS" value="${esc(o.objet||(c.langue==='en'?`Invoice ${f.numero} — Boujrad CPA Inc.`:`Facture ${f.numero} — Boujrad CPA Inc.`))}"></label>
         <label class="f" style="margin-top:8px"><b>Message</b><textarea id="feT" style="min-height:300px;font-size:14px">${esc(o.texte||F().courrielFacture(f,c,pay))}</textarea></label>
         <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement.</p>
         <div class="row" style="margin-top:10px;gap:8px"><button class="pri" id="feGo">Envoyer</button><button id="feX">Ne pas envoyer maintenant</button><span class="msg" id="feM"></span></div></div></div>`;
@@ -1406,8 +1527,18 @@ let DTC='',DTM='incorporation',DTE=false,MOV={},DTQ=true,DTV=null,DTF='';
 const QL=()=>window.QUEST?.liste||{},enLigne=()=>DTQ&&!!QL()[DTM],LIEN='{LIEN DU QUESTIONNAIRE}';
 const SST={'envoyée':['g','Envoyé, pas encore ouvert'],'en cours':['g','En cours de remplissage'],'reçue':['ok','Reçu — à traiter'],'traitée':['','Traité'],'annulée':['','Annulé']};
 const svcUrl=s=>`${SITE}/portail.html?service=${s.jeton}`;
-const invTexte=(c,code)=>{const lien=`${SITE}/portail.html?invite=${code}`;return `Bonjour,\n\nVotre espace Entreprise pour ${c.nom} est prêt sur le portail client de Boujrad CPA Inc. Vous pourrez y déposer vos documents, consulter vos déclarations et les montants à payer, et nous écrire.\n\n1. Ouvrez ${lien}\n2. Créez votre compte (ou connectez-vous).\n3. Votre code d’invitation : ${code}\n\nCordialement,\nBoujrad CPA Inc.`};
-const svcRappelTexte=(s,ct)=>`Bonjour${ct?' '+ct:''},
+const invTexte=(c,code)=>{const lien=`${SITE}/portail.html?invite=${code}`;if(c?.langue==='en')return `Hello,\n\nYour Business space for ${c.nom} is ready on the Boujrad CPA Inc. client portal. You will be able to upload your documents, view your returns and the amounts to pay, and write to us.\n\n1. Open ${lien}\n2. Create your account (or sign in).\n3. Your invitation code: ${code}\n\nBest regards,\nBoujrad CPA Inc.`;return `Bonjour,\n\nVotre espace Entreprise pour ${c.nom} est prêt sur le portail client de Boujrad CPA Inc. Vous pourrez y déposer vos documents, consulter vos déclarations et les montants à payer, et nous écrire.\n\n1. Ouvrez ${lien}\n2. Créez votre compte (ou connectez-vous).\n3. Votre code d’invitation : ${code}\n\nCordialement,\nBoujrad CPA Inc.`};
+const svcRappelTexte=(s,ct,lg)=>lg==='en'?`Hello${ct?' '+ct:''},
+
+A quick reminder: your questionnaire “${s.titre}” is not finished yet. You can complete it and upload the requested documents in your client portal:
+
+${svcUrl(s)}
+
+The answers you already entered are saved.
+
+Best regards,
+
+Boujrad CPA Inc.`:`Bonjour${ct?' '+ct:''},
 
 Petit rappel : votre questionnaire « ${s.titre} » n’est pas encore terminé. Vous pouvez le remplir et déposer les pièces demandées dans votre portail client :
 
@@ -1469,7 +1600,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.dataset.svl){try{await navigator.clipboard.writeText(svcUrl(S_(b.dataset.svl)));notify('Lien copié : collez-le dans un courriel ou un texto')}catch(err){prompt('Lien du questionnaire',svcUrl(S_(b.dataset.svl)))}return}
   if(b.dataset.svx){if(!confirm('Annuler ce questionnaire? Le lien ne fonctionnera plus.'))return;if(await svcSet(S_(b.dataset.svx),{statut:'annulée'},'Questionnaire annulé'))rDt();return}
   if(b.dataset.svr){const s=S_(b.dataset.svr),cl=CLI.find(x=>x.id===s.client_id),ct=cl?.contact||s.contact;b.disabled=true;
-    try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to:s.courriel,subject:`Rappel : ${s.titre} — questionnaire à remplir`,text:svcRappelTexte(s,ct)});await svcSet(s,{relance_le:new Date().toISOString()},`Rappel envoyé à ${s.courriel}`);rDt()}catch(err){notify('Envoi impossible : '+err.message,1);b.disabled=false}return}
+    const lgq=CLI.find(x=>x.id===s.client_id)?.langue;try{await fn(cfg.FONCTION_COURRIEL||'tl-email',{to:s.courriel,subject:lgq==='en'?`Reminder: ${s.titre} — questionnaire to complete`:`Rappel : ${s.titre} — questionnaire à remplir`,text:svcRappelTexte(s,ct,lgq)});await svcSet(s,{relance_le:new Date().toISOString()},`Rappel envoyé à ${s.courriel}`);rDt()}catch(err){notify('Envoi impossible : '+err.message,1);b.disabled=false}return}
   if(b.hasAttribute('data-svt')){if(await svcSet(cur(),{statut:'traitée',traite_le:new Date().toISOString()},'Questionnaire marqué comme traité'))rSvc(cur());return}
   if(b.hasAttribute('data-svat')){if(await svcSet(cur(),{statut:'reçue',traite_le:null},'Remis à traiter'))rSvc(cur());return}
   if(b.hasAttribute('data-svo')){if(!confirm('Rouvrir le questionnaire pour que le client le complète ou le corrige? Il pourra le renvoyer avec le même lien.'))return;if(await svcSet(cur(),{statut:'en cours'},'Questionnaire rouvert pour le client')){DTV=null;rDt()}return}
@@ -1553,8 +1684,8 @@ const varsDe=(c,x={})=>({prenom:prenomDe(c),client:c?.nom||'',date:new Date().to
 async function courrielClient(c,to,objet,texte,note){await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:objet,text:texte});
   if(c?.id)await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:note||`Courriel « ${objet} » envoyé à ${to}`,auteur:who()})}
 function dlgCourriel(c,cle='libre',vars={},o={}){return new Promise(fin=>{const L=window.COURRIELS.liste().filter(m=>!/automatiques/.test(m.g||'')||m.cle===cle);let d=$('mlDlg');if(!d){d=document.createElement('dialog');d.id='mlDlg';d.style.cssText='max-width:760px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}
-  const V=varsDe(c,vars),pose=k=>{const m=window.COURRIELS.get(k)||L[0];$('mlS').value=window.COURRIELS.remplir(m.objet,V);$('mlT').value=window.COURRIELS.remplir(m.texte,V)};
-  d.innerHTML=`<h2 style="margin:0 0 4px">${esc(o.titre||'Écrire au client')}</h2><p class="sub" style="margin:0 0 10px;font-size:14px">${esc(c?.nom||'')}${o.sous?' · '+esc(o.sous):''}</p>
+  const V=varsDe(c,vars),lg=c?.langue==='en'?'en':'fr',pose=k=>{const m=window.COURRIELS.get(k,lg)||L[0];$('mlS').value=window.COURRIELS.remplir(m.objet,V,lg);$('mlT').value=window.COURRIELS.remplir(m.texte,V,lg)};
+  d.innerHTML=`<h2 style="margin:0 0 4px">${esc(o.titre||'Écrire au client')}</h2><p class="sub" style="margin:0 0 10px;font-size:14px">${esc(c?.nom||'')}${o.sous?' · '+esc(o.sous):''}${lg==='en'?' · <strong>en anglais</strong> (langue du client)':''}</p>
     <div class="grid"><label class="f"${o.seul?' hidden':''}><b>Modèle</b><select id="mlM">${[...new Set(L.map(m=>m.g||'Courriels du cabinet'))].map(g=>`<optgroup label="${esc(g)}">${L.filter(m=>(m.g||'Courriels du cabinet')===g).map(m=>`<option value="${esc(m.cle)}"${m.cle===cle?' selected':''}>${esc(m.nom)}</option>`).join('')}</optgroup>`).join('')}</select></label><label class="f"><b>À</b><input id="mlTo" type="email" value="${esc(o.to||c?.courriel||'')}"></label></div>
     <label class="f" style="margin-top:8px"><b>Objet</b><input id="mlS"></label><label class="f" style="margin-top:8px"><b>Message</b><textarea id="mlT" style="min-height:300px;font-size:14px;line-height:1.5"></textarea></label>
     <p class="sub" style="font-size:13px;margin:4px 0 0">La signature du cabinet est ajoutée automatiquement. Les mots entre accolades, comme {lien}, restés dans le texte sont à compléter.</p>
@@ -1565,10 +1696,14 @@ function dlgCourriel(c,cle='libre',vars={},o={}){return new Promise(fin=>{const 
     if(/\{\w+\}/.test(s+t)&&!confirm('Le message contient encore des mots entre accolades (ex. {lien}). Envoyer quand même?'))return;
     $('mlGo').disabled=true;$('mlMs').textContent='Envoi…';try{await (o.envoyer?o.envoyer(to,s,t):courrielClient(c,to,s,t));d.close();notify('Courriel envoyé à '+to);fin(true)}catch(err){$('mlMs').textContent='Envoi impossible : '+(err.message||err);$('mlGo').disabled=false}};
   d.showModal()})}
+// Version anglaise d'un modèle (clients dont la langue est l'anglais) : clé « cle@en »
+function mdlEn(m){const k=m.cle+'@en',P=MDLP[k],e=P||window.COURRIELS_EN?.[m.cle];if(!e&&!m.ajoute)return'';const v=e||{objet:'',texte:'Hello {prenom},\n\n\n\nThank you and have a great day,'};
+  return `<details style="margin-top:12px;border-top:1px dashed var(--line);padding-top:8px"><summary style="cursor:pointer">Version anglaise (clients en anglais)${P?' <span class="pill">modifié</span>':''}</summary><div data-mdl="${esc(k)}" style="margin-top:8px"><label class="f"><b>Subject</b><input data-mf="objet" value="${esc(v.objet||'')}"></label><label class="f" style="margin-top:6px"><b>Message</b><textarea data-mf="texte" style="min-height:200px;font-size:14px;line-height:1.5">${esc(v.texte||'')}</textarea></label>
+  <div class="row" style="gap:8px;margin-top:8px"><button class="sm pri" data-mdlsave="${esc(k)}">Enregistrer la version anglaise</button>${P?`<button class="sm" data-mdlreset="${esc(k)}">Rétablir le texte d’origine</button>`:''}</div></div></details>`}
 function modelesCarte(){const L=window.COURRIELS.liste();return `<div class="card" id="mdlCard"><h2 style="margin-top:0">Modèles de courriel</h2><p class="sub" style="font-size:14px">Les textes proposés quand vous écrivez à un client (fiche › Envoyer au client › Courriel), et ceux des relances automatiques. Variables remplacées à l’envoi : {prenom}, {client}, {numero}, {montant}, {lien}, {echeance}, {annee}, {date}, {liste}, {quoi} (accusé de réception).</p>
   ${L.map(m=>`<details style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0"><summary style="cursor:pointer;font-weight:600">${esc(m.nom)}${m.perso?' <span class="pill">modifié</span>':''}</summary>
     <div data-mdl="${esc(m.cle)}" style="margin-top:8px">${m.ajoute?`<label class="f"><b>Nom du modèle</b><input data-mf="nom" value="${esc(m.nom)}"></label>`:''}<label class="f"><b>Objet</b><input data-mf="objet" value="${esc(m.objet||'')}"></label><label class="f" style="margin-top:6px"><b>Message</b><textarea data-mf="texte" style="min-height:220px;font-size:14px;line-height:1.5">${esc(m.texte||'')}</textarea></label>
-    <div class="row" style="gap:8px;margin-top:8px"><button class="sm pri" data-mdlsave="${esc(m.cle)}">Enregistrer</button>${m.perso?`<button class="sm" data-mdlreset="${esc(m.cle)}">${m.ajoute?'Supprimer':'Rétablir le texte d’origine'}</button>`:''}</div></div></details>`).join('')}
+    <div class="row" style="gap:8px;margin-top:8px"><button class="sm pri" data-mdlsave="${esc(m.cle)}">Enregistrer</button>${m.perso?`<button class="sm" data-mdlreset="${esc(m.cle)}">${m.ajoute?'Supprimer':'Rétablir le texte d’origine'}</button>`:''}</div>${mdlEn(m)}</div></details>`).join('')}
   <button class="sm" id="mdlNew">+ Nouveau modèle</button></div>`}
 async function modelesSauver(P){const{error}=await sb.from('cc_parametres').upsert({cle:'courriels',valeur:P,updated_at:new Date().toISOString()});if(error){notify(error.message,1);return false}window.COURRIELS.charger(P);MDLP=P;return true}
 let MDLP={};
@@ -1603,7 +1738,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='finX'){FT='fiche';rFiche();return}
   if(b.id==='finLet'||b.id==='finLetP'){const d=$('finD')?.value||new Date().toLocaleDateString('fr-CA'),V={date:new Date(d+'T12:00').toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'})};
     if(b.id==='finLet'){await dlgCourriel(c,'fin_mandat',V,{titre:'Lettre de fin de mandat'});return}
-    const m=window.COURRIELS.get('fin_mandat'),vv=varsDe(c,V),e_=emetteur(),txt=window.COURRIELS.remplir(m.texte,vv);
+    const lg=c?.langue==='en'?'en':'fr',m=window.COURRIELS.get('fin_mandat',lg),vv=varsDe(c,V),e_=emetteur(),txt=window.COURRIELS.remplir(m.texte,vv,lg);
     kPrint(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fin de mandat — ${esc(c.nom)}</title><style>body{font:14px/1.6 Arial,sans-serif;color:#0b1626;margin:56px}.top{border-bottom:3px solid #c99d45;padding-bottom:12px;margin-bottom:28px}p{white-space:pre-wrap;margin:0 0 12px}</style></head><body><div class="top"><strong>${esc(e_.nom)}</strong><br>${esc(e_.adresse)}<br>${esc(e_.ville)}</div><p>${esc(new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}))}</p><p><strong>${esc(c.nom)}</strong>${c.adresse?'\n'+esc(c.adresse):''}${c.ville?'\n'+esc(c.ville):''}</p><p><strong>Objet : ${esc(window.COURRIELS.remplir(m.objet,vv))}</strong></p>${txt.split(/\n\s*\n/).map(x=>`<p>${esc(x)}</p>`).join('')}<p>${esc(e_.nom)}</p></body></html>`);return}
   if(b.id==='finZip'){b.disabled=true;try{await window.dossierClientZip(c,{contrats:CTR.filter(x=>x.client_id===c.id),factures:FAC.filter(x=>x.client_id===c.id),accords:ACCD.filter(x=>x.client_id===c.id),messages:MSG.filter(x=>x.client_id===c.id),publications:PUB.filter(x=>x.client_id===c.id),demandes:DEM.filter(x=>x.client_id===c.id)});notify('Dossier du client téléchargé')}catch(err){notify('Téléchargement impossible : '+err.message,1)}b.disabled=false;return}
   if(b.id==='finGo'){if(!confirm(`Confirmer la fin du mandat de ${c.nom}?`))return;b.disabled=true;const d=$('finD').value,now=new Date().toISOString();
@@ -1697,8 +1832,8 @@ async function iaContexteC(){const auj=new Date().toLocaleDateString('fr-CA'),[y
   const ALL=CLI.flatMap(c=>obligations(c,y-1,y+1)),ob=ALL.filter(o=>!etatOb(o).ok&&o.date<=fin&&o.date>=ymd(new Date(Date.UTC(y,m-4,1)))).sort((a,b)=>a.date.localeCompare(b.date));
   const nom=id=>iaCli(id)?.nom||'—';
   return `Onglet affiché : ${TAB}${EDIT?` · fiche ouverte : ${EDIT.nom} (${EDIT.id})`:''}.
-Clients (id | nom | statut | type/forme | fin d'exercice | TPS/TVQ | courriel | responsable | groupe | description) :
-${CLI.map(c=>[c.id,c.nom,c.statut||'actif',[c.type,c.forme].filter(Boolean).join('/'),c.fin_exercice,c.tps_tvq?c.frequence:'non inscrit',c.courriel||'',c.responsable||'',c.groupe||'',(c.description||'').replace(/\s+/g,' ').slice(0,160)].join(' | ')).join('\n')}
+Clients (id | nom | langue | statut | type/forme | fin d'exercice | TPS/TVQ | courriel | responsable | groupe | description) :
+${CLI.map(c=>[c.id,c.nom,c.langue==='en'?'ANGLAIS':'fr',c.statut||'actif',[c.type,c.forme].filter(Boolean).join('/'),c.fin_exercice,c.tps_tvq?c.frequence:'non inscrit',c.courriel||'',c.responsable||'',c.groupe||'',(c.description||'').replace(/\s+/g,' ').slice(0,160)].join(' | ')).join('\n')}
 
 Tâches ouvertes (id | titre | client | échéance | priorité | responsable) :
 ${TCH.filter(t=>t.statut!=='fait').map(t=>[t.id,t.titre,t.client_id?nom(t.client_id):'cabinet',t.echeance||'',t.priorite,t.responsable||''].join(' | ')).join('\n')||'aucune'}
@@ -1730,7 +1865,7 @@ ACTIONS (après confirmation, sauf mention) :
 - {"type":"ouverture","clients":"entreprises"|"particuliers"|"tous"|["uuid",...],"etapes":["identite","conflits","procRQ","procARC","intranet","anterieurs"],"fait":true} — coche (ou décoche avec "fait":false) des étapes d'ouverture de dossier pour un ou plusieurs clients d'un coup (clients actifs seulement). Étapes : identite (identité vérifiée), conflits (conflits d'intérêts), procRQ (procuration Revenu Québec), procARC (autorisation ARC), intranet (dossier comptable ouvert), anterieurs (documents des années antérieures reçus). Le contrat et le portail se cochent seuls.
 - {"type":"demande","client_id":"uuid ou null","service":"id du service","courriel":"..."} — ouvre le formulaire d'envoi prérempli; l'utilisateur relit et envoie lui-même (sans confirmation).
 - {"type":"ouvrir_client","client_id":"uuid"} — ouvre la fiche (sans confirmation).
-- {"type":"courriel","client_id":"uuid ou null","a":"adresse si pas de client ou autre adresse","objet":"...","message":"...","suivi_jours":7} — rédige et envoie un courriel au nom du cabinet (tu agis comme secrétaire). Style : français québécois professionnel, cordial et concis; commence par « Bonjour [prénom ou nom de la personne-ressource], », paragraphes courts séparés par une ligne vide, listes avec « • » au besoin, termine par « Merci et bonne journée, » ou « Cordialement, » SANS signature (elle est ajoutée automatiquement). Ne demande jamais de NAS ni de documents d'identité par courriel : invite plutôt le client à les déposer dans son portail client (https://app.boujradcpa.com/portail.html). "suivi_jours" crée une tâche de suivi (facultatif).
+- {"type":"courriel","client_id":"uuid ou null","a":"adresse si pas de client ou autre adresse","objet":"...","message":"...","suivi_jours":7} — rédige et envoie un courriel au nom du cabinet (tu agis comme secrétaire). Style : français québécois professionnel, cordial et concis; commence par « Bonjour [prénom ou nom de la personne-ressource], », paragraphes courts séparés par une ligne vide, listes avec « • » au besoin, termine par « Merci et bonne journée, » ou « Cordialement, » SANS signature (elle est ajoutée automatiquement). LANGUE : si la langue du client est ANGLAIS dans la liste des clients, écris l'objet et le message entièrement en anglais professionnel (« Hello [first name], » … « Thank you and have a great day, » ou « Best regards, »), même si on te parle en français. Ne demande jamais de NAS ni de documents d'identité par courriel : invite plutôt le client à les déposer dans son portail client (https://app.boujradcpa.com/portail.html). "suivi_jours" crée une tâche de suivi (facultatif).
 - {"type":"facture","client_id":"uuid ou null","nouveau":{"nom":"...","courriel":"..."},"courriel":"autre adresse facultative","lignes":[{"description":"Préparation de la déclaration de revenus 2026","montant":75}],"taxable":true,"echeance":"AAAA-MM-JJ","envoyer":true} — crée une facture payable par Interac ou par carte et l'envoie au client par courriel (PDF + modes de paiement). Les montants sont AVANT taxes. Quand on nomme un service sans donner de prix (ex. « facture X, déclaration d'impôt 2025 »), prends la description et le prix des services préétablis du contexte, en ajoutant l'année à la description; si ce service n'a pas de prix, demande le montant avant de préparer la facture. Un prix dit par l'utilisateur l'emporte toujours. Si le client n'est pas dans la liste, demande d'abord son nom complet et son courriel, puis utilise "nouveau". Si le client existe sans courriel, demande-le et mets-le dans "courriel". Échéance par défaut : 15 jours.
 Les dates relatives (« vendredi », « dans deux semaines ») sont calculées à partir de la date du jour.`,
     actions:{

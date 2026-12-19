@@ -1,3 +1,4 @@
+import { MODELES_EN } from "../_shared/courriels_en.ts";
 // Fonction serveur « cc-rdv » : prise de rendez-vous en ligne (page publique rdv.html).
 // - { action: "dispos" } : motifs, modes et plages libres des prochains jours (heure de Montréal).
 // - { action: "reserver", debut: "AAAA-MM-JJTHH:MM", nom, courriel, telephone, motif, mode, message } : réserve, confirme au client et avise le cabinet.
@@ -86,6 +87,7 @@ async function envoyerCourriel(o: { to: string[]; subject: string; text: string;
 const admin = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const site = () => (Deno.env.get("SITE_URL") || "https://app.boujradcpa.com").replace(/\/$/, "");
 const TZ = "America/Toronto";
+const MODES_EN: Record<string, string> = { bureau: "At our office", telephone: "By phone", visio: "By video conference (Teams)" };
 const MODES: Record<string, string> = { bureau: "À notre bureau", telephone: "Par téléphone", visio: "En vidéoconférence (Teams)" };
 const DEF = {
   actif: "oui", duree: 30, delai_h: 24, horizon_j: 30,
@@ -252,7 +254,8 @@ Deno.serve(async (req) => {
       if (P.parPers) { const L = libres(P.parPers, debut.getTime(), +R.duree || 30); if (!L.length) return json({ error: "Cette plage vient d'être prise. Choisissez-en une autre." }, 409);
         const { data: c30 } = await A.from("cc_rendezvous").select("conseiller").eq("statut", "confirmé").gte("debut", new Date().toISOString());
         const n = (k: string) => (c30 || []).filter((x: any) => String(x.conseiller || "").toLowerCase() === k).length; conseiller = L.sort((x, y) => n(x) - n(y))[0]; }
-      const { data: cli } = await A.from("cc_clients").select("id").ilike("courriel", courriel).limit(1);
+      const { data: cli } = await A.from("cc_clients").select("id,langue").ilike("courriel", courriel).limit(1);
+      const en = cli?.[0]?.langue === "en" || b.langue === "en";
       const ligne: Record<string, unknown> = { debut: debut.toISOString(), fin: fin.toISOString(), nom, courriel, telephone: tel || null, motif: String(b.motif || "").slice(0, 160) || null, mode, message: String(b.message || "").slice(0, 2000) || null, client_id: cli?.[0]?.id || null, statut: "confirmé", conseiller };
       let { data: r, error } = await A.from("cc_rendezvous").insert(ligne).select().single();
       // Base pas tout à fait à jour (gestion_suivi.sql pas exécuté) : on réessaie sans la colonne manquante plutôt que de refuser le client
@@ -277,7 +280,13 @@ Deno.serve(async (req) => {
       }
       const lieu = mode === "bureau" ? `${cab.adresse || "220-672, boulevard des Laurentides"}, ${cab.ville || "Laval (Québec) H7G 2V9"}` : mode === "telephone" ? `Nous vous appellerons au ${tel || "numéro que vous nous indiquerez"}` : (teams ? `Lien de la vidéoconférence Teams : ${teams}` : "Le lien de la vidéoconférence vous sera envoyé avant le rendez-vous");
       const quand = longue(debut), liste = `• Quand : ${quand} (${+R.duree || 30} minutes)\n• Comment : ${MODES[mode] || mode}\n• ${mode === "bureau" ? "Où" : "Détail"} : ${lieu}${r.motif ? `\n• Sujet : ${r.motif}` : ""}`;
-      const m = M.rdv_confirmation || MODELE, v = { prenom: nom.split(/\s+/)[0], client: nom, date: quand, liste, lien: `${site()}/rdv.html?r=${r.jeton}` };
+      let m = M.rdv_confirmation || MODELE, v = { prenom: nom.split(/\s+/)[0], client: nom, date: quand, liste, lien: `${site()}/rdv.html?r=${r.jeton}` };
+      if (en) {
+        const quandEn = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }).format(debut);
+        const lieuEn = mode === "bureau" ? lieu : mode === "telephone" ? `We will call you at ${tel || "the number you give us"}` : (teams ? `Teams video conference link: ${teams}` : "The video conference link will be sent to you before the appointment");
+        m = M["rdv_confirmation@en"] || MODELES_EN.rdv_confirmation || m;
+        v = { ...v, date: quandEn, liste: `• When: ${quandEn} (${+R.duree || 30} minutes)\n• How: ${MODES_EN[mode] || mode}\n• ${mode === "bureau" ? "Where" : "Details"}: ${lieuEn}${r.motif ? `\n• Topic: ${r.motif}` : ""}` };
+      }
       await envoyerCourriel({ to: [courriel], subject: remplir(m.objet || MODELE.objet, v), text: remplir(m.texte || MODELE.texte, v), replyTo: Deno.env.get("COURRIEL_REPONSE") }).catch(() => {});
       const notif = Deno.env.get("NOTIF_CABINET");
       if (notif) await envoyerCourriel({ to: [notif], subject: `Nouveau rendez-vous : ${nom} — ${quand}`, text: `${nom} (${courriel}${tel ? ", " + tel : ""}) a pris rendez-vous${conseiller ? ` avec ${conseiller} (ajouté à son agenda Outlook)` : ""}.\n\n${liste}${r.message ? `\n\nMessage :\n${r.message}` : ""}\n\nVoir dans Gestion du cabinet › Rendez-vous.` }).catch(() => {});

@@ -1,3 +1,4 @@
+import { MODELES_EN } from "../_shared/courriels_en.ts";
 // Fonction serveur « cc-commande » : commandes de services en ligne (portail client) et débit de la carte à la livraison.
 // Client connecté (portail) :
 // - { action: "carte", id } : session Stripe Checkout en mode « setup » : la carte est enregistrée, rien n'est débité.
@@ -117,16 +118,23 @@ const DEF: Record<string, { objet: string; texte: string }> = {
   commande_prix: { objet: "Votre prix : {service}", texte: "Bonjour {prenom},\n\nNous avons examiné votre demande {numero} ({service}).\n\nPrix proposé : {montant}, taxes incluses.\n\n{message}\n\nPour accepter ce prix et lancer le travail, ouvrez votre portail client : {lien}\nVotre carte sera enregistrée, mais elle ne sera débitée qu’à la livraison du travail. Aucun travail ne commence avant votre accord.\n\nMerci et bonne journée," },
   commande_livree: { objet: "Votre commande {numero} est terminée", texte: "Bonjour {prenom},\n\nLe travail de votre commande {numero} ({service}) est terminé.\n\nNous avons débité {montant} sur votre carte {carte}. Votre facture {facture} est dans votre portail client{livres} : {lien}\n\nMerci de votre confiance," },
 };
-async function modele(cle: string, v: Record<string, string>) {
+async function modele(cle: string, v: Record<string, string>, en = false) {
   const { data } = await admin().from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
-  const m = (data?.valeur as any)?.[cle] || DEF[cle];
-  const r = (t: string) => String(t || "").replace(/\{(\w+)\}/g, (x, k) => (v[k] != null ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,").replace(/\n{3,}/g, "\n\n");
+  const m = en ? ((data?.valeur as any)?.[cle + "@en"] || MODELES_EN[cle] || DEF[cle]) : ((data?.valeur as any)?.[cle] || DEF[cle]);
+  const r = (t: string) => String(t || "").replace(/\{(\w+)\}/g, (x, k) => (v[k] != null ? v[k] : x)).replace(/Bonjour ,/, "Bonjour,").replace(/Hello ,/, "Hello,").replace(/\n{3,}/g, "\n\n");
   return { sujet: r(m.objet || DEF[cle].objet), texte: r(m.texte || DEF[cle].texte) };
 }
+const moneyEn = (v: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
+// Langue de correspondance : celle de la fiche du client (cc_clients.langue)
+// deno-lint-ignore no-explicit-any
+async function estEn(c: any) { if (c.contact?.langue === "en") return true; if (!c.client_id) return false; const { data } = await admin().from("cc_clients").select("langue").eq("id", c.client_id).maybeSingle(); return data?.langue === "en"; }
 const prenomDe = (c: any) => String(c.contact?.nom || "").trim().split(/\s+/)[0] || "";
 async function auClient(c: any, cle: string, v: Record<string, string>) {
   const to = String(c.contact?.courriel || "").trim(); if (!to) return;
-  const m = await modele(cle, { prenom: prenomDe(c), numero: c.numero, service: c.service, lien: `${site()}/portail.html?commande=${c.id}`, ...v });
+  const en = await estEn(c);
+  if (en && v._en) Object.assign(v, JSON.parse(v._en));
+  delete v._en;
+  const m = await modele(cle, { prenom: prenomDe(c), numero: c.numero, service: c.service, lien: `${site()}/portail.html?commande=${c.id}`, ...v }, en);
   await envoyerCourriel({ to: [to], subject: m.sujet, text: m.texte, replyTo: Deno.env.get("NOTIF_CABINET") || null });
 }
 async function auCabinet(sujet: string, texte: string) {
@@ -185,7 +193,7 @@ Deno.serve(async (req) => {
       if (c.statut === "brouillon" && c.mode === "évaluation") {
         if (!String(c.details || "").trim()) return json({ error: "Décrivez votre demande avant de l'envoyer." }, 400);
         await A.from("cc_commandes").update({ statut: "à évaluer", recu_le: quand, vu: false, updated_at: quand }).eq("id", c.id);
-        await auClient({ ...c }, "commande_recue", { montant: "", carte: "", suite: "Nous examinons votre demande et vous enverrons un prix dans votre portail, habituellement en un ou deux jours ouvrables. Aucun travail ne commence et rien ne vous est facturé avant que vous acceptiez ce prix." }).catch(() => {});
+        await auClient({ ...c }, "commande_recue", { montant: "", carte: "", suite: "Nous examinons votre demande et vous enverrons un prix dans votre portail, habituellement en un ou deux jours ouvrables. Aucun travail ne commence et rien ne vous est facturé avant que vous acceptiez ce prix.", _en: JSON.stringify({ suite: "We are reviewing your request and will send you a price in your portal, usually within one or two business days. No work begins and nothing is charged until you accept that price." }) }).catch(() => {});
         await auCabinet(`Demande de prix : ${c.service} — ${qui}`, `${qui} (${user.email}) demande un prix pour « ${c.service} » (commande ${c.numero}).\n\nSa demande :\n${c.details}\n\nDocuments déposés : ${(c.fichiers || []).length}\n\nProposer un prix : ${site()}/centre.html#commandes`);
         return json({ ok: true, statut: "à évaluer" });
       }
@@ -199,7 +207,7 @@ Deno.serve(async (req) => {
       const devis = { ...M, texte, accepte_le: quand, courriel: user.email, ip: (req.headers.get("x-forwarded-for") || "").split(",")[0].trim(), navigateur: (req.headers.get("user-agent") || "").slice(0, 300) };
       await A.from("cc_commandes").update({ statut: "reçue", devis, recu_le: quand, vu: false, updated_at: quand }).eq("id", c.id);
       if (c.client_id) await A.from("cc_taches").insert({ client_id: c.client_id, titre: `Commande en ligne ${c.numero} : ${c.service}`.slice(0, 200), details: `Commandée dans le portail le ${new Date(quand).toLocaleDateString("fr-CA", { timeZone: "America/Toronto" })}. Montant accepté : ${money(M.total)}. Voir Gestion › Commandes.`, echeance: new Date(Date.now() + 5 * 864e5).toLocaleDateString("fr-CA", { timeZone: "America/Toronto" }), priorite: "normale" });
-      await auClient(c, "commande_recue", { montant: money(M.total), carte: c.carte || "", suite: `Montant convenu : ${money(M.total)}, taxes incluses. Votre carte ${c.carte || ""} est enregistrée, mais elle ne sera débitée qu’à la livraison du travail. Si un document ou un renseignement manque, nous vous écrirons.` }).catch(() => {});
+      await auClient(c, "commande_recue", { montant: money(M.total), carte: c.carte || "", suite: `Montant convenu : ${money(M.total)}, taxes incluses. Votre carte ${c.carte || ""} est enregistrée, mais elle ne sera débitée qu’à la livraison du travail. Si un document ou un renseignement manque, nous vous écrirons.`, _en: JSON.stringify({ montant: moneyEn(M.total), suite: `Agreed amount: ${moneyEn(M.total)}, taxes included. Your card ${c.carte || ""} is on file, but it will only be charged when the work is delivered. If a document or some information is missing, we will write to you.` }) }).catch(() => {});
       await auCabinet(`Nouvelle commande ${c.numero} : ${c.service} — ${qui}`, `${qui} (${user.email}) a commandé « ${c.service} » dans le portail.\n\nMontant accepté : ${money(M.total)} (carte ${c.carte || ""} enregistrée, débitée à la livraison)\nDocuments déposés : ${(c.fichiers || []).length}\n${c.details ? `\nSa demande :\n${c.details}\n` : ""}\nVoir la commande : ${site()}/centre.html#commandes`);
       return json({ ok: true, statut: "reçue" });
     }
@@ -215,7 +223,7 @@ Deno.serve(async (req) => {
       const maj = { prix, frais: frais || null, frais_desc: frais ? String(body.frais_desc || "Frais gouvernementaux").slice(0, 160) : null, proposition: String(body.message || "").slice(0, 4000), statut: "prix proposé", updated_at: new Date().toISOString() };
       await A.from("cc_commandes").update(maj).eq("id", c.id);
       const M = montants({ ...c, ...maj });
-      await auClient({ ...c, ...maj }, "commande_prix", { montant: money(M.total), message: maj.proposition });
+      await auClient({ ...c, ...maj }, "commande_prix", { montant: money(M.total), message: maj.proposition, _en: JSON.stringify({ montant: moneyEn(M.total) }) });
       return json({ ok: true });
     }
 
@@ -237,7 +245,7 @@ Deno.serve(async (req) => {
         const auj = new Date().toLocaleDateString("fr-CA", { timeZone: "America/Toronto" }), quand = new Date().toISOString();
         await A.from("cc_factures").update({ statut: "payée", paye_le: auj, paye_par: "carte" }).eq("id", f.id);
         await A.from("cc_commandes").update({ statut: "terminée", stripe_pi: pi.id, facture_id: f.id, termine_le: quand, updated_at: quand }).eq("id", c.id);
-        await auClient(c, "commande_livree", { montant: money(+f.total), carte: c.carte || "", facture: f.numero, livres: +body.livres > 0 ? ", avec les documents livrés" : "" }).catch(() => {});
+        await auClient(c, "commande_livree", { montant: money(+f.total), carte: c.carte || "", facture: f.numero, livres: +body.livres > 0 ? ", avec les documents livrés" : "", _en: JSON.stringify({ montant: moneyEn(+f.total), livres: +body.livres > 0 ? ", along with the delivered documents" : "" }) }).catch(() => {});
         return json({ ok: true });
       } catch (e: any) {
         await A.from("cc_commandes").update({ statut: "paiement refusé", facture_id: f.id, updated_at: new Date().toISOString() }).eq("id", c.id);
