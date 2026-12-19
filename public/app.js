@@ -2463,24 +2463,28 @@ $('ajeOut').addEventListener('click',async e=>{const b=e.target.closest('button'
   b.disabled=true;try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/j'+Date.now()]=doc}else await(await jeCol()).doc().set(doc);audit('Régularisation acceptée (AJE)',`${doc.date} ${doc.desc} : ${p.lignes.map(l=>`${l.a} ${l.d?'Dt '+fmt(l.d):'Ct '+fmt(l.c)}`).join(', ')}`);LED=null;p.etat='ok';ajeMemo(p);if(typeof renderJe==='function')renderJe();ajeRender()}
   catch(err){b.disabled=false;alert('Enregistrement impossible : '+(err.message||err))}});
 let JEPJ=[];
-function jeOpen(j,tpl){document.getElementById('jePaieCalc')?.remove();jeEdit=j?.id||null;JEBALK='';JEPJ=[...(j?.pj||[])];setTimeout(()=>{$('jePj').innerHTML=pjListe(JEPJ,true)},0);$('jeForm').hidden=false;$('jeErr').textContent='';$('jeDate').value=j?.date||exRange()[1]||'';$('jeRef').value=j?.ref||'';$('jeDesc').value=j?.desc||'';$('jeType').value=j?.type||'';
+function jeOpen(j,tpl){document.getElementById('jePaieCalc')?.remove();$('jeLines').onchange=null;if(j?.id&&(j.paie||j.ref==='PAIE'||/^Paie de l’actionnaire/.test(j.desc||'')))setTimeout(()=>{const L=j.lines||[],sal=L.find(l=>/^5/.test(l.a)&&l.d&&/SALAIRE|REMUNERATION|TRAITEMENT/.test(norm(accName(l.a)))),cr=L.filter(l=>l.c);jePaieUI(j.paie||{b:sal?.d||0,f:1,net:cr[cr.length-1]?.a||''})},0);jeEdit=j?.id||null;JEBALK='';JEPJ=[...(j?.pj||[])];setTimeout(()=>{$('jePj').innerHTML=pjListe(JEPJ,true)},0);$('jeForm').hidden=false;$('jeErr').textContent='';$('jeDate').value=j?.date||exRange()[1]||'';$('jeRef').value=j?.ref||'';$('jeDesc').value=j?.desc||'';$('jeType').value=j?.type||'';
   const L=j?.lines?.length?j.lines:(tpl||[{},{}]);$('jeLines').innerHTML=L.map(l=>jeRow(l.a,l.d?(l.d/100).toFixed(2):'',l.c?(l.c/100).toFixed(2):'')).join('');jeBal();$('jeForm').scrollIntoView({behavior:'smooth',block:'nearest'})}
 $('jeNew').onclick=()=>jeOpen();
 $('jePjF').onchange=async e=>{const F=[...e.target.files];e.target.value='';try{const L=await pjEnvoyer(F,t=>$('jePjM').textContent=t);JEPJ=[...JEPJ,...L];$('jePj').innerHTML=pjListe(JEPJ,true);$('jePjM').textContent='Enregistrez l’écriture pour garder la pièce.'}catch(err){$('jePjM').textContent='Envoi impossible : '+err.message}};
 $('jePj').onclick=e=>{const b=e.target.closest('[data-pjx]');if(!b)return;JEPJ=JEPJ.filter((_,k)=>k!==+b.dataset.pjx);$('jePj').innerHTML=pjListe(JEPJ,true)};
 /* Paie de l'actionnaire : on entre le salaire brut, le logiciel calcule les retenues et les charges de l'employeur (même moteur que la paie),
    puis remplit l'écriture; les comptes viennent du plan (charges en 5xxx, sommes à payer en 2xxx) */
-$('jePaie').onclick=()=>{jeOpen({ref:'PAIE',desc:'Paie de l’actionnaire',lines:[{},{}]});
+$('jePaie').onclick=()=>{jeOpen({ref:'PAIE',desc:'Paie de l’actionnaire',lines:[{},{}]});jePaieUI({})};
+function jePaieUI(pre){document.getElementById('jePaieCalc')?.remove();
   const box=document.createElement('div');box.id='jePaieCalc';box.className='card';box.style.cssText='margin:8px 0;padding:10px 12px;background:#f6f8fb';
-  const net0=findAcc(/AVANCES? (DE|A) L.?ACTIONNAIRE|PRETS? DES PROPRIETAIRES|DU A L.?ACTIONNAIRE|ACTIONNAIRE/)||'';
+  const net0=pre.net||findAcc(/AVANCES? (DE|A) L.?ACTIONNAIRE|PRETS? DES PROPRIETAIRES|DU A L.?ACTIONNAIRE|ACTIONNAIRE/)||'';
   box.innerHTML=`<strong>Calculer la paie</strong> <span class="note">Entrez le salaire brut : les retenues (impôts, RRQ, RQAP, AE) et les charges de l’employeur (RRQ, RQAP, AE, FSS, CNT, CNESST) sont calculées aux taux de l’année de la date.</span>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end;margin-top:6px">
-    <label>Salaire brut<input id="jpB" inputmode="decimal" style="width:130px"></label>
+    <label>Salaire brut<input id="jpB" inputmode="decimal" style="width:130px" value="${pre.b?fmtN(pre.b):''}"></label>
     <label>Paies dans l’année<select id="jpF"><option value="1">1 (versement annuel)</option><option value="12">12 (mensuel)</option><option value="24">24</option><option value="26">26 (aux 2 semaines)</option><option value="52">52</option></select></label>
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="jpAE" style="width:auto"> Cotise à l’assurance-emploi</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="jpAE" style="width:auto"${pre.ae?' checked':''}> Cotise à l’assurance-emploi</label>
     <label>Net porté à<select id="jpNet" style="max-width:260px"><option value=""></option>${OPTS.replace(`value="${esc(net0)}"`,`value="${esc(net0)}" selected`)}</select></label>
     <button type="button" class="pri" id="jpGo">Calculer</button></div><p class="note" id="jpMsg" style="margin:6px 0 0"></p>`;
-  $('jeLines').closest('table').insertAdjacentElement('beforebegin',box);
+  $('jeLines').closest('table').insertAdjacentElement('beforebegin',box);if(pre.f)$('jpF').value=String(pre.f);
+  /* changer le montant de la ligne de salaire (débit en 5xxx) recalcule tout le reste */
+  $('jeLines').onchange=e=>{const d=e.target.closest('.jeD');if(!d||!document.getElementById('jePaieCalc'))return;const tr=d.closest('tr'),a=tr.querySelector('.jeA').value;
+    if(!/^5/.test(a)||!/SALAIRE|REMUNERATION|TRAITEMENT/.test(norm(accName(a))))return;$('jpB').value=d.value;$('jpGo').click()};
   $('jpGo').onclick=()=>{const b=cents($('jpB').value),f=+$('jpF').value,dt=$('jeDate').value||exRange()[1];if(!b){$('jpMsg').textContent='Entrez le salaire brut.';return}
     const sv=PAY;let c;try{PAY=[];c=payCalc({id:'jePaie',freq:f,act:!$('jpAE').checked},dt,b)}finally{PAY=sv}
     const A=(re,exp)=>findAcc(re,exp),ch=(re,alt)=>A(re,true)||alt||'',dette=re=>(PLAN.find(([n,t])=>/^2/.test(n)&&re.test(norm(t))&&!isHeader(n,t))||[])[0]||'';
@@ -2493,8 +2497,8 @@ $('jePaie').onclick=()=>{jeOpen({ref:'PAIE',desc:'Paie de l’actionnaire',lines
     add(dette(/FSS/),0,c.fss+c.cnt);add(dette(/CNESST|CSST/),0,c.cnesst);add($('jpNet').value,0,c.net);
     $('jeLines').innerHTML=L.filter(l=>l.d||l.c).map(l=>jeRow(l.a,l.d?fmtN(l.d):'',l.c?fmtN(l.c):'')).join('');jeBal();
     const manq=L.filter(l=>!l.a&&(l.d||l.c)).length;
-    $('jeDesc').value=`Paie de l’actionnaire : brut ${fmtN(c.brut)} $, net ${fmtN(c.net)} $`;
-    $('jpMsg').innerHTML=`Net ${fmtN(c.net)} $ · retenues ${fmtN(c.ded)} $ (impôt féd. ${fmtN(c.impF)}, Québec ${fmtN(c.impQ)}, RRQ ${fmtN(c.rrq+c.rrq2)}, RQAP ${fmtN(c.rqap)}${c.ae?`, AE ${fmtN(c.ae)}`:''}) · charges de l’employeur ${fmtN(c.emp)} $.${manq?` <strong>${manq} ligne(s) sans compte : choisissez-le.</strong>`:''} Calcul sans le cumul de l’année : pour plusieurs paies, vérifiez les plafonds (RRQ, RQAP) avec la simulation de paie.`}};
+    if(!$('jeDesc').value||/^Paie de l’actionnaire( : brut .*)?$/.test($('jeDesc').value))$('jeDesc').value=`Paie de l’actionnaire : brut ${fmtN(c.brut)} $, net ${fmtN(c.net)} $`;
+    $('jpMsg').innerHTML=`Net ${fmtN(c.net)} $ · retenues ${fmtN(c.ded)} $ (impôt féd. ${fmtN(c.impF)}, Québec ${fmtN(c.impQ)}, RRQ ${fmtN(c.rrq+c.rrq2)}, RQAP ${fmtN(c.rqap)}${c.ae?`, AE ${fmtN(c.ae)}`:''}) · charges de l’employeur ${fmtN(c.emp)} $.${manq?` <strong>${manq} ligne(s) sans compte : choisissez-le.</strong>`:''} Calcul sans le cumul de l’année : pour plusieurs paies, vérifiez les plafonds (RRQ, RQAP) avec la simulation de paie.`}}
 $('jeAdd').onclick=()=>{$('jeLines').insertAdjacentHTML('beforeend',jeRow());jeBal()};
 $('jeLines').addEventListener('input',jeBal);$('jeLines').addEventListener('change',jeBal);
 $('jeLines').addEventListener('click',e=>{if(e.target.dataset.x!=null){e.target.closest('tr').remove();jeBal();return}
@@ -2503,7 +2507,7 @@ $('jeDate').addEventListener('change',()=>{JEBALK='';jeSoldes()});
 $('jeCancel').onclick=()=>{$('jeForm').hidden=true};
 $('jeSave').onclick=async()=>{const date=$('jeDate').value;const lines=[...$('jeLines').querySelectorAll('tr')].map(r=>({a:r.querySelector('.jeA').value,d:cents(r.querySelector('.jeD').value),c:cents(r.querySelector('.jeC').value)})).filter(l=>l.a&&(l.d||l.c));
   if(!date){$('jeErr').textContent='Date requise.';return}if(lk(date)||(jeEdit&&lk(JE.find(x=>x.id===jeEdit)?.date))){$('jeErr').textContent='Cette date est dans un exercice fermé : rouvrez-le d’abord (Réglages).';return}if(!jeBal()||lines.length<2){$('jeErr').textContent='L’écriture doit balancer (débits = crédits).';return}
-  const doc={date,ref:$('jeRef').value.trim().slice(0,20),desc:$('jeDesc').value.trim().slice(0,120),type:$('jeType').value,ex:exOf(date),lines,...(JEPJ.length?{pj:JEPJ}:{}),updated:new Date().toISOString()};
+  const doc={date,ref:$('jeRef').value.trim().slice(0,20),desc:$('jeDesc').value.trim().slice(0,120),type:$('jeType').value,ex:exOf(date),lines,...(document.getElementById('jePaieCalc')&&cents($('jpB').value)?{paie:{b:cents($('jpB').value),f:+$('jpF').value,ae:$('jpAE').checked,net:$('jpNet').value}}:{}),...(JEPJ.length?{pj:JEPJ}:{}),updated:new Date().toISOString()};
   const jl=l=>l.map(x=>`${x.a} ${x.d?'Dt '+fmt(x.d):'Ct '+fmt(x.c)}`).join(', ');const old=jeEdit&&JE.find(x=>x.id===jeEdit);audit(old?'Écriture modifiée':'Écriture ajoutée',`${date} ${doc.ref} ${doc.desc}${doc.type==='aje'?' (AJE)':''} : ${old?jl(old.lines||[])+' → ':''}${jl(lines)}`);
   try{if(local){LOCAL.je=LOCAL.je||{};LOCAL.je[C.id+'/'+(jeEdit||'j'+Date.now())]=doc}else{const col=await jeCol();await(jeEdit?col.doc(jeEdit):col.doc()).set(doc)}
     $('jeForm').hidden=true;LED=null;renderJe();
