@@ -50,3 +50,6 @@ jobs:
       # ia-voix : voix naturelle de l'assistant (Azure Speech); vérifie elle-même l'appelant
       - name: Voix naturelle de l'assistant
         run: npx --yes supabase@latest functions deploy ia-voix --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # cc-auth-email : courriels de connexion du portail (crochet « Send Email » de Supabase Auth, signé)
+      - name: Courriels de connexion du portail
+        run: npx --yes supabase@latest functions deploy cc-auth-email --project-ref "$PROJET" --no-verify-jwt --use-api --yes
