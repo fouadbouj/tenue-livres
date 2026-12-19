@@ -445,7 +445,7 @@ function fFiche(){const c={type:'entreprise',statut:'actif',forme:'Société par
     <div class="row" style="gap:8px;align-items:center"><input type="file" id="dosF" multiple style="width:auto;min-height:0;padding:6px"><button class="sm" id="dosUp" data-cid="${c.id}">Téléverser</button><span class="msg" id="dosM"></span></div><div id="dosL" style="margin-top:8px"><p class="sub" style="font-size:13px">Chargement…</p></div>`:''}
     <label class="f" style="margin-top:12px"><b>Description de l’entreprise</b><small class="sub" style="font-weight:400">Activités, clientèle, employés, véhicules, particularités. L’IA s’en sert pour proposer le plan comptable et classer les transactions.</small><textarea id="cDs">${v('description')}</textarea></label>
     <label class="f" style="margin-top:12px"><b>Notes internes</b><textarea id="cNo">${v('notes')}</textarea></label>
-    <p class="sub" style="font-size:13px;margin:12px 0 0">Obligatoires : nom, personne-ressource et courriel; pour une société : forme juridique, NEQ, numéro d’entreprise, fin d’exercice et adresse; si le client est inscrit à la TPS/TVQ : ses numéros de taxes. (Un prospect : nom et courriel ou téléphone.)</p>
+    <p class="sub" style="font-size:13px;margin:12px 0 0">Obligatoires : nom, personne-ressource et courriel; pour une société : forme juridique, fin d’exercice et adresse; si le client est inscrit à la TPS/TVQ et ne produit pas chaque mois : la fin d’exercice TPS/TVQ. Le NEQ, le numéro d’entreprise et les numéros de taxes sont facultatifs (à compléter quand vous les avez). (Un prospect : nom et courriel ou téléphone.)</p>
     <div class="row" style="margin-top:8px"><button class="pri" id="cSave">${c.id?'Enregistrer':'Créer le client'}</button>${c.id?'<button class="sm danger" id="cDel">Supprimer le client</button>':''}<span class="msg" id="cM"></span></div>`;marqueReq();if(c.id){dosCharger(c.id);secCharger(c.id)}}
 const pRow=(p={})=>`<div class="row pers" style="gap:8px;margin-bottom:6px;align-items:flex-end">${[['nom','Nom'],['role','Rôle (actionnaire, conjoint…)'],['courriel','Courriel'],['telephone','Téléphone']].map(([k,l])=>`<label class="f" style="flex:1;min-width:150px"><b>${l}</b><input data-p="${k}" value="${esc(p[k]||'')}"></label>`).join('')}<button class="sm danger" data-pdel>Retirer</button></div>`;
 /* ---------- pré-remplir la fiche à partir du NEQ : l'IA consulte le Registraire des entreprises (recherche Web), vous vérifiez ---------- */
@@ -477,8 +477,8 @@ function manquants(r){const m=[],fmt=[],v=x=>String(x||'').trim(),soc=r.type!=='
   if(!v(r.nom))m.push('cN');
   if(pros){if(!v(r.courriel)&&!v(r.telephone))m.push('cE')}
   else{if(!v(r.contact))m.push('cC');if(!v(r.courriel))m.push('cE');
-    if(soc){if(!v(r.forme))m.push('cFo');if(!v(r.neq))m.push('cNeq');if(!v(r.no_entreprise))m.push('cBn');if(!/^\d\d-\d\d$/.test(v(r.fin_exercice)))m.push('cX');if(!v(r.adresse))m.push('cAd');if(!v(r.ville))m.push('cVi');if(!v(r.code_postal))m.push('cCp')}
-    if(r.tps_tvq&&r.type!=='particulier'){if(!v(r.no_tps))m.push('cTps');if(!v(r.no_tvq))m.push('cTvq');if(r.frequence!=='mensuelle'&&!/^\d\d-\d\d$/.test(v(r.tps_fin_exercice)))m.push('cTxX')}}
+    if(soc){if(!v(r.forme))m.push('cFo');if(!/^\d\d-\d\d$/.test(v(r.fin_exercice)))m.push('cX');if(!v(r.adresse))m.push('cAd');if(!v(r.ville))m.push('cVi');if(!v(r.code_postal))m.push('cCp')}
+    if(r.tps_tvq&&r.type!=='particulier'){/* NEQ, NE, numéros de TPS et de TVQ : facultatifs (souvent obtenus après le contrat) */if(r.frequence!=='mensuelle'&&!/^\d\d-\d\d$/.test(v(r.tps_fin_exercice)))m.push('cTxX')}}
   if(v(r.courriel)&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v(r.courriel)))fmt.push(['cE','adresse invalide']);
   if(v(r.neq)&&!/^\d{10}$/.test(v(r.neq).replace(/\s/g,'')))fmt.push(['cNeq','10 chiffres']);
   if(v(r.no_entreprise)&&!/^\d{9}/.test(v(r.no_entreprise).replace(/\s/g,'')))fmt.push(['cBn','9 chiffres']);
