@@ -568,7 +568,7 @@ Réponds uniquement en JSON : {"trouve":true,"neq":"1234567890","nom":"nom léga
 const CHAMPS={cTxX:'Fin d’exercice TPS/TVQ',cN:'Nom',cC:'Personne-ressource',cE:'Courriel',cTel:'Téléphone',cFo:'Forme juridique',cNeq:'NEQ',cBn:'Numéro d’entreprise (ARC)',cX:'Fin d’exercice',cAd:'Adresse',cVi:'Ville',cCp:'Code postal',cTps:'Numéro de TPS',cTvq:'Numéro de TVQ'};
 /* astérisque rouge sur les champs obligatoires de la fiche, selon le type, la forme, le statut et l'inscription aux taxes */
 function marqueReq(){if(!$('cN'))return;const r={type:$('cTy')?.value,forme:$('cFo')?.value,statut:$('cSt')?.value},ids=new Set(manquants(r).m);
-  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&r.statut!=='prospect')ids.add('cFo');if($('cTx')?.checked&&r.type!=='particulier'&&r.statut!=='prospect'){ids.add('cTps');ids.add('cTvq');if(($('cF')?.value||'')!=='mensuelle')ids.add('cTxX')}
+  if(r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||'')&&r.statut!=='prospect')ids.add('cFo');if($('cTx')?.checked&&r.type!=='particulier'&&r.statut!=='prospect'){if(($('cF')?.value||'')!=='mensuelle')ids.add('cTxX')}
   Object.keys(CHAMPS).forEach(id=>{const b=$(id)?.closest('label')?.querySelector('b');if(b)b.classList.toggle('req',ids.has(id))})}
 document.addEventListener('change',e=>{if(['cTy','cFo','cSt','cTx','cF'].includes(e.target.id))marqueReq()});
 function manquants(r){const m=[],fmt=[],v=x=>String(x||'').trim(),soc=r.type!=='particulier'&&!/individuelle|personnes|Particulier/.test(r.forme||''),pros=r.statut==='prospect';
