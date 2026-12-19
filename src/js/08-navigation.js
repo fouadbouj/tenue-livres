@@ -174,6 +174,7 @@ $('tb').addEventListener('change',e=>{
   if(e.target.dataset.k==='sel'){e.target.checked?SEL.add(t.id):SEL.delete(t.id);renderBulk();return}
   if(e.target.dataset.k==='tax'){audit('Taxes modifiées',`${txTxt(t)} : taxes ${e.target.checked?'cochées':'décochées'}`);t.tax=e.target.checked;if(t.st==='auto'){t.st='manuel';t.why='Ajusté à la main'}render();savePer();return}
   if(e.target.value==='__new'){e.target.value=t.acct;newAccount(t);return}
+  if(P&&!P.multi&&String(e.target.value)===String(P.src)||P?.multi&&String(e.target.value)===String(t._src||P.src)){e.target.value=t.acct;showToast(`Une transaction du compte ${P.src} ne peut pas être classée dans ce même compte : choisissez la contrepartie (ex. la banque qui a payé), ou laissez-la au transitoire.`);return}
   if(t.inv){const iv=INV.find(i=>i.id===t.inv);if(iv){delete iv.pay;saveInv(iv).catch(()=>{})}t.inv=''}
   const a=e.target.value;audit('Transaction classée à la main',`${txTxt(t)} : ${t.acct} → ${a} ${accName(a)}`);Object.assign(t,{acct:a,st:'manuel',why:'Classé à la main',unk:false});
   afterManual(t,a);
