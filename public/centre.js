@@ -1446,7 +1446,10 @@ function vPar(){const p=PAR,i=(k,l,ph='',hint='')=>`<label class="f"><b>${l}</b>
     <div class="grid">${[['ne','Numéro d’entreprise du cabinet (ARC)','123456789'],['idgroupe','ID Groupe (ARC, facultatif)','G12345'],['idrep','ID Rep (ARC, facultatif)','A1B2C3D'],['rq','No de représentant professionnel (Revenu Québec, interne)','']].map(([k,l,ph])=>`<label class="f"><b>${l}</b><input data-rep="${k}" value="${esc(REPR[k]||'')}"></label>`).join('')}
     <label class="f"><b>Identifiant montré aux clients</b><select data-rep="affiche">${[['ne','Numéro d’entreprise'],['idgroupe','ID Groupe'],['idrep','ID Rep']].map(([k,l])=>`<option value="${k}"${(REPR.affiche||'ne')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
     <div class="row" style="margin-top:12px"><button class="pri" id="repSave">Enregistrer les identifiants</button><span class="msg" id="repM"></span></div>
-    <p class="sub" style="font-size:13px">Avant le premier vrai fichier, Desjardins exige un fichier d’essai pour valider le format : générez un premier lot et demandez au soutien AccèsD Affaires de le traiter en mode essai.</p>`}
+    <div class="card" style="box-shadow:none;border:1px dashed var(--line);margin-top:12px"><h3 style="margin-top:0">Fichier d’essai Desjardins</h3>
+    <p class="sub" style="font-size:13px;margin:4px 0 8px">Avant le premier vrai fichier, Desjardins doit valider le format. Ce bouton crée un fichier d’essai avec vos paramètres enregistrés et des débits fictifs de 1,00 $ (votre propre compte de retour, nom « ESSAI »). Rien n’est enregistré : aucune facture, aucun lot, le numéro de fichier n’est pas consommé. Envoyez-le au soutien Desjardins (retrait direct / AccèsD Affaires) en précisant que c’est un <strong>fichier d’essai</strong> à valider, pas à traiter.</p>
+    <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="f" style="width:130px"><b>Nombre de débits</b><input id="essN" value="2"></label><label class="f" style="width:170px"><b>Date du prélèvement</b><input type="date" id="essD" value="${new Date(Date.now()+7*864e5).toLocaleDateString('fr-CA')}"></label><button class="sm pri" id="essGo">Créer le fichier d’essai</button></div>
+    <div id="essM" class="msg ${ESSM[1]||''}" style="margin-top:8px">${ESSM[0]||''}</div></div>`}
 
 /* -- fiche client : facturation -- */
 function fFact(){const c=EDIT,a=acOf(c.id),fs=FAC.filter(f=>f.client_id===c.id).sort((x,y)=>(y.numero||'').localeCompare(x.numero||'')),imp=fs.filter(f=>['rejetée','à payer'].includes(f.statut)).reduce((s,f)=>s+ +f.total,0);
@@ -2497,4 +2500,24 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-corv
   if(b.id==='corSave'){await corSauver();return}
   if(b.id==='corDel'){if(!confirm('Supprimer cette correspondance et ses fichiers? C’est définitif.'))return;const x=CORD;await sb.storage.from('documents').remove((x.fichiers||[]).map(f=>f.path)).catch(()=>{});
     const{error}=await sb.from('cc_correspondances').delete().eq('id',x.id);if(error){notify(error.message,1);return}if(x.tache_id)await sb.from('cc_taches').update({statut:'fait',fait_le:new Date().toISOString()}).eq('id',x.tache_id).eq('statut','à faire');notify('Correspondance supprimée');CORV=null;await load()}});
+
+/* Fichier d'essai Desjardins (CPA-005) : paramètres enregistrés, débits fictifs, rien n'est écrit dans la base. Vérifie la structure avant de télécharger. */
+let ESSM=['',''];const essMsg=(h,c)=>{ESSM=[h,c];const m=$('essM');if(m){m.innerHTML=h;m.className='msg '+c}};
+function verif005(txt){const L=txt.split('\r\n').filter(Boolean),err=[];if(L.some(l=>l.length!==1464))err.push('une ligne n’a pas 1 464 caractères');
+  if(L[0]?.[0]!=='A')err.push('l’en-tête (A) manque');if(L.at(-1)?.[0]!=='Z')err.push('le total (Z) manque');
+  L.forEach((l,i)=>{if(+l.slice(1,10)!==i+1)err.push(`numéro d’enregistrement ${i+1} invalide`)});
+  let n=0,tot=0;L.filter(l=>l[0]==='D').forEach(l=>{for(let k=0;k<6;k++){const g=l.slice(24+k*240,24+(k+1)*240);if(!g.trim())continue;n++;tot+=+g.slice(3,13)}});
+  const z=L.at(-1)||'';if(+z.slice(24,38)!==tot)err.push('le total du Z ne correspond pas');if(+z.slice(38,46)!==n)err.push('le nombre du Z ne correspond pas');
+  return{err,n,tot:tot/100,lignes:L.length}}
+document.addEventListener('click',e=>{if(e.target.id!=='essGo')return;try{essFichier()}catch(err){essMsg('Erreur : '+esc(err.message||err),'err')}});
+function essFichier(){const p=PAR;
+  const need=[['organisme',/^\d{10}$/,'numéro d’organisme (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour'],['codeEnt',/^\d{3}$/,'code de transaction (entreprise)']].filter(([k,re])=>!re.test(p[k]||''));
+  if(need.length){essMsg('Enregistrez d’abord ces paramètres Desjardins (plus haut) : '+esc(need.map(x=>x[2]).join(', '))+'.','err');return}
+  const n=Math.min(12,Math.max(1,parseInt($('essN').value)||2)),FDx=$('essD').value;if(!/^\d{4}-\d\d-\d\d$/.test(FDx)){essMsg('Choisissez une date.','err');return}
+  const tx=Array.from({length:n},(_,i)=>({montant:1,institution:'815',transit:p.transitRetour,compte:String(p.compteRetour).replace(/\D/g,''),nom:'ESSAI '+(i+1),categorie:i%2&&p.codePers?'personnel':'entreprise',reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}));
+  const no=Math.max(0,...LOTS.map(l=>+l.numero_fichier||0))+1;
+  let txt;try{txt=F().fichier005(p,no,new Date().toLocaleDateString('fr-CA'),FDx,tx)}catch(err){essMsg('Fichier invalide : '+esc(err.message),'err');return}
+  const v=verif005(txt);if(v.err.length){essMsg('Problème dans le fichier : '+esc(v.err.join(', ')),'err');return}
+  telecharger(`DPA-Desjardins-ESSAI-${String(no).padStart(4,'0')}-${FDx}.txt`,txt);
+  essMsg(`✓ Fichier d’essai créé et téléchargé : ${v.lignes} enregistrements (A, ${v.lignes-2} D, Z), ${v.n} débit(s), ${fmt(v.tot)}, numéro de fichier ${String(no).padStart(4,'0')}, organisme ${esc(p.organisme)}. Structure vérifiée : longueurs, numérotation et totaux OK.`,'ok');notify('Fichier d’essai Desjardins téléchargé')}
 })();
