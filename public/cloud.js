@@ -3,6 +3,9 @@
 (function(){
 const cfg=window.CONFIG||{};
 const sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+/* même navigateur : une connexion au portail client dans un autre onglet remplace la session du cabinet → on recharge plutôt que de laisser échouer les enregistrements */
+{let uid0=null;sb.auth.getSession().then(r=>{uid0=r?.data?.session?.user?.id||null});sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_IN'&&!uid0){uid0=s?.user?.id||null;return}if(!uid0||ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')return;
+  if(s?.user?.id!==uid0){alert('Votre session du cabinet a été remplacée : un autre compte s’est connecté dans ce navigateur (par exemple un essai du portail client).\n\nLa page va se recharger : reconnectez-vous avec votre compte du cabinet. Pour tester le portail client, utilisez une fenêtre de navigation privée.');location.reload()}})}
 window.sbClient=sb;
 const err=(code,message)=>{const e=new Error(message||code);e.code=code;return e};
 

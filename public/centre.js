@@ -1806,7 +1806,11 @@ async function start(s){$('auth').hidden=true;if(window.deuxFacteurs)await windo
   $('auth').hidden=true;$('app').hidden=false;$('who').hidden=false;$('whoE').textContent=s.user.email;ME=s.user.id;ADMIN=m.role!=='membre';sb.from('tl_membres').select('email').then(({data})=>{EQN=[...new Set((data||[]).map(x=>prenomMail(x.email)).filter(Boolean))]}).catch(()=>{});load().then(()=>{if(lireHash()){NAVC=true;try{render()}finally{NAVC=false}}iaInitC();pcLierFiches();relancesDuJour()})}
 $('aF').onsubmit=async e=>{e.preventDefault();$('aM').textContent='Connexion…';const{data,error}=await sb.auth.signInWithPassword({email:$('aE').value.trim(),password:$('aP').value});if(error){$('aM').textContent='Courriel ou mot de passe invalide.';$('aM').className='msg err';return}start(data.session)};
 $('out').onclick=()=>sb.auth.signOut().then(()=>location.reload());
-(async()=>{const{data:{session}}=await sb.auth.getSession();session?start(session):$('auth').hidden=false})();
+(async()=>{const{data:{session}}=await sb.auth.getSession();session?start(session):$('auth').hidden=false;
+  /* même navigateur : une connexion au portail client (autre onglet) remplace la session du cabinet. On le détecte tout de suite
+     au lieu de laisser échouer les enregistrements (« row-level security ») */
+  const uid0=session?.user?.id;sb.auth.onAuthStateChange((ev,s)=>{if(!uid0||ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')return;if(s?.user?.id!==uid0){
+    alert('Votre session du cabinet a été remplacée : un autre compte s’est connecté dans ce navigateur (par exemple un essai du portail client).\n\nLa page va se recharger : reconnectez-vous avec votre compte du cabinet. Pour tester le portail client, utilisez une fenêtre de navigation privée.');location.reload()}})})();
 /* messages du portail de clients sans dossier : créer la fiche (et la relier au compte) ou marquer traité */
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-pcmok],[data-pcmcli]');if(!b)return;const m=PCM.find(x=>x.id===(b.dataset.pcmok||b.dataset.pcmcli));if(!m)return;b.disabled=true;
   try{if(b.dataset.pcmcli){const c=await nouveauClient(m.nom||m.courriel,m.courriel);const r=await sb.from('cc_acces').insert({client_id:c.id,courriel:m.courriel,user_id:m.user_id,joint_le:new Date().toISOString()});if(r.error)throw r.error;
