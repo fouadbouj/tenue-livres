@@ -89,6 +89,10 @@ function rCli(){if(EDIT)return rFiche();
     <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><span>${L.length>CN?`<button class="sm" id="cPlus">Afficher plus (${L.length-CN} autres)</button>`:''}</span>${ADMIN?'':'<!--'}<a href="#" id="cImp" class="sub" style="font-size:13px" title="Liste de clients exportée de TaxCycle (Gestionnaire de clients › Exporter les coordonnées) ou fichier Excel/CSV">Importer des clients…</a>${ADMIN?'':'-->'}</div></div>`}
 
 /* -- courriel : demande d'autorisation comme représentant (ARC) -- */
+/* Nom que l'ARC affiche quand le client entre notre numéro d'entreprise (dénomination encore enregistrée à l'ARC) */
+const nomArc=()=>String(REPR.nomArc||'Services professionnels Boujrad inc.').trim();
+const arcNomFr=()=>{const n=nomArc();return /^boujrad cpa/i.test(n)?`« ${n} »`:`« ${n} » : c’est bien notre cabinet (Boujrad CPA Inc.), l’ARC affiche encore notre ancienne dénomination`};
+const arcNomEn=()=>{const n=nomArc();return /^boujrad cpa/i.test(n)?`“${n}”`:`“${n}”: this is our firm (Boujrad CPA Inc.), the CRA still shows our former legal name`};
 function repTexte(c){if(c?.langue==='en')return repTexteEn(c);const soc=societe(c),k=REPR.affiche&&REPR[REPR.affiche]?REPR.affiche:['ne','idgroupe','idrep'].find(x=>REPR[x]);
   const lab={ne:'notre numéro d’entreprise (NE)',idgroupe:'notre ID Groupe',idrep:'notre ID Rep'}[k]||'notre identifiant';const val=k?REPR[k]:'[identifiant du cabinet]';
   const ct=(c.contact||'').split(' ')[0],ent=soc?c.nom.replace(/\.$/,''):'',ne=String(c.no_entreprise||c.no_tps||'').replace(/\D/g,'').slice(0,9);
@@ -104,7 +108,7 @@ Selon votre situation :
 ${soc?`A) Vous avez déjà accès à Mon dossier d’entreprise pour ${ent}
 1. Connectez-vous à Mon dossier d’entreprise de l’ARC.
 2. Sélectionnez « Autoriser ou gérer les représentants », puis « Autoriser un représentant ».
-3. Entrez ${lab} : ${val}. Vérifiez que le nom affiché est « Boujrad CPA Inc. ».
+3. Entrez ${lab} : ${val}. Le nom affiché sera ${arcNomFr()}.
 4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne pour l’ensemble du numéro d’entreprise, puis confirmez.
 
 B) Vous avez un compte de l’ARC personnel, mais l’entreprise n’y est pas ajoutée
@@ -119,7 +123,7 @@ Le compte se crée en ligne avec vos renseignements personnels ou par l’interm
 Une fois le compte créé, ajoutez l’entreprise (point B), puis autorisez le cabinet (point A).`:`A) Vous avez déjà un compte de l’ARC (Mon dossier)
 1. Connectez-vous à Mon dossier.
 2. Allez dans Profil, puis « Représentants », et sélectionnez « Autoriser un représentant ».
-3. Entrez ${lab} : ${val}. Vérifiez que le nom affiché est « Boujrad CPA Inc. ».
+3. Entrez ${lab} : ${val}. Le nom affiché sera ${arcNomFr()}.
 4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne, puis confirmez.
 
 B) Vous n’avez pas de compte de l’ARC
@@ -369,7 +373,7 @@ Depending on your situation:
 ${soc?`A) You already have access to My Business Account for ${ent}
 1. Sign in to the CRA’s My Business Account.
 2. Select “Authorize or manage representatives”, then “Authorize a representative”.
-3. Enter ${lab}: ${val}. Check that the name shown is “Boujrad CPA Inc.”.
+3. Enter ${lab}: ${val}. The name shown will be ${arcNomEn()}.
 4. Choose level 2, no end date and online access for the whole business number, then confirm.
 
 B) You have a personal CRA account, but the business has not been added to it
@@ -384,7 +388,7 @@ The account is created online with your personal information or through your fin
 Once the account is created, add the business (point B), then authorize the firm (point A).`:`A) You already have a CRA account (My Account)
 1. Sign in to My Account.
 2. Go to Profile, then “Representatives”, and select “Authorize a representative”.
-3. Enter ${lab}: ${val}. Check that the name shown is “Boujrad CPA Inc.”.
+3. Enter ${lab}: ${val}. The name shown will be ${arcNomEn()}.
 4. Choose level 2, no end date and online access, then confirm.
 
 B) You do not have a CRA account
@@ -1443,7 +1447,7 @@ function vPar(){const p=PAR,i=(k,l,ph='',hint='')=>`<label class="f"><b>${l}</b>
     <h3>Services préétablis</h3><p class="sub" style="font-size:14px">Vos services et leurs prix habituels. Dans « Nouvelle facture », choisissez le service : la description et le montant se remplissent (modifiables). Laissez le montant vide s’il varie. Choisissez <strong>l’heure</strong> ou <strong>par unité</strong> pour un service facturé au temps ou à la quantité : la facture demande alors le nombre d’heures ou la quantité et calcule le montant.</p><p class="sub" style="font-size:14px">Cochez <strong>Offert en ligne</strong> pour qu’un service puisse être commandé dans le portail client et sur la page publique <a href="services.html" target="_blank">Services en ligne</a>. Avec un prix au forfait, le client accepte le devis et enregistre sa carte, débitée seulement à la livraison. Sans prix, ou avec un prix à l’heure, le service est « sur évaluation » (le taux est affiché) : le client décrit sa demande et vous lui envoyez un prix (onglet Commandes).</p>
     <div id="catL">${(catRow.g='',(()=>{const C=catalogue(),gs=[...new Set(C.map(x=>x.g||''))];return gs.flatMap(g=>C.filter(x=>(x.g||'')===g)).map(x=>catRow(x)).join('')})())}</div><div class="row" style="gap:8px;margin-top:6px"><button class="sm" id="catAdd">+ Service</button><button class="sm" id="catEnDef" title="Coche « Offert en ligne » pour une vingtaine de services courants et remplit le délai, ce qui est inclus et les documents à fournir">Proposer les services en ligne courants</button><button class="pri" id="catSave">Enregistrer les services</button><span class="msg" id="catM"></span></div>
     <h3>Représentant auprès des gouvernements</h3><p class="sub" style="font-size:14px">Ces identifiants s’affichent à vos clients <strong>connectés</strong> dans le portail (carte « Nous autoriser comme représentant »), jamais sur le site public.</p>
-    <div class="grid">${[['ne','Numéro d’entreprise du cabinet (ARC)','123456789'],['idgroupe','ID Groupe (ARC, facultatif)','G12345'],['idrep','ID Rep (ARC, facultatif)','A1B2C3D'],['rq','No de représentant professionnel (Revenu Québec, interne)','']].map(([k,l,ph])=>`<label class="f"><b>${l}</b><input data-rep="${k}" value="${esc(REPR[k]||'')}"></label>`).join('')}
+    <div class="grid">${[['ne','Numéro d’entreprise du cabinet (ARC)','123456789'],['idgroupe','ID Groupe (ARC, facultatif)','G12345'],['idrep','ID Rep (ARC, facultatif)','A1B2C3D'],['rq','No de représentant professionnel (Revenu Québec, interne)',''],['nomArc','Nom affiché par l’ARC quand le client entre notre numéro','Services professionnels Boujrad inc.']].map(([k,l,ph])=>`<label class="f"><b>${l}</b><input data-rep="${k}" value="${esc(REPR[k]||(k==='nomArc'?ph:''))}"${k==='nomArc'?' placeholder="'+esc(ph)+'"':''}></label>`).join('')}
     <label class="f"><b>Identifiant montré aux clients</b><select data-rep="affiche">${[['ne','Numéro d’entreprise'],['idgroupe','ID Groupe'],['idrep','ID Rep']].map(([k,l])=>`<option value="${k}"${(REPR.affiche||'ne')===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
     <div class="row" style="margin-top:12px"><button class="pri" id="repSave">Enregistrer les identifiants</button><span class="msg" id="repM"></span></div>
     <div class="card" style="box-shadow:none;border:1px dashed var(--line);margin-top:12px"><h3 style="margin-top:0">Fichier d’essai Desjardins</h3>
@@ -1693,7 +1697,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rdvp
 const prenomDe=c=>{const ct=String(c?.contact||'').trim();if(ct)return ct.split(/\s+/)[0];return c?.type==='particulier'?String(c.nom||'').trim().split(/\s+/)[0]:''};
 /* dernière fin d'exercice passée du client (fin_exercice « MM-JJ »), en toutes lettres */
 const finExo=c=>{const m=/^(\d\d)-(\d\d)$/.exec(c?.fin_exercice||'');if(!m)return'';const a=new Date();let d=new Date(a.getFullYear(),+m[1]-1,+m[2]);if(d>a)d=new Date(a.getFullYear()-1,+m[1]-1,+m[2]);return d.toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ')};
-const varsDe=(c,x={})=>({prenom:prenomDe(c),client:c?.nom||'',date:new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}),annee:String(new Date().getFullYear()-1),fin_exercice:finExo(c),...x});
+const varsDe=(c,x={})=>({prenom:prenomDe(c),client:c?.nom||'',date:new Date().toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}),annee:String(new Date().getFullYear()-1),fin_exercice:finExo(c),nom_arc:c?.langue==='en'?arcNomEn():arcNomFr(),...x});
 async function courrielClient(c,to,objet,texte,note){await fn(cfg.FONCTION_COURRIEL||'tl-email',{to,subject:objet,text:texte});
   if(c?.id)await sb.from('cc_notes').insert({client_id:c.id,type:'courriel',texte:note||`Courriel « ${objet} » envoyé à ${to}`,auteur:who()})}
 function dlgCourriel(c,cle='libre',vars={},o={}){return new Promise(fin=>{const L=window.COURRIELS.liste().filter(m=>!/automatiques/.test(m.g||'')||m.cle===cle);let d=$('mlDlg');if(!d){d=document.createElement('dialog');d.id='mlDlg';d.style.cssText='max-width:760px;width:calc(100% - 32px);border:0;border-radius:16px;padding:22px';document.body.appendChild(d)}

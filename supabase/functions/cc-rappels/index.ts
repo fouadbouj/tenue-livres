@@ -203,7 +203,7 @@ const MODELES_DEF: Record<string, { objet: string; texte: string }> = {
   relance_facture_finale: { objet: "Dernier rappel : facture {numero}", texte: "Bonjour {prenom},\n\nMalgré nos rappels, la facture {numero} de {montant} est toujours impayée.\n\nMerci de la régler dès que possible au {lien}. Si vous éprouvez une difficulté, répondez simplement à ce courriel : nous trouverons une solution ensemble.\n\nMerci de votre collaboration," },
   relance_contrat: {"objet": "Rappel : votre contrat de services à signer", "texte": "Bonjour {prenom},\n\nVotre contrat de services avec Boujrad CPA Inc. n’est pas encore signé{echeance}.\n\nIl se lit et se signe en quelques minutes dans votre portail client : {lien}\n(section « À payer et documents du cabinet », bouton « Lire et signer le contrat »)\n\nVous recevrez ce rappel chaque jour jusqu’à la signature. Une question? Répondez simplement à ce courriel.\n\nMerci et bonne journée,"},
   relance_mr69: { objet: "Rappel : procuration Revenu Québec à signer", texte: "Bonjour {prenom},\n\nLa procuration pour Revenu Québec (MR-69) qui nous permet de vous représenter n’est pas encore signée.\n\nElle se signe en quelques secondes dans votre portail client : {lien}\n\nMerci et bonne journée," },
-  relance_arc: { objet: "Rappel : nous ajouter comme représentant dans votre compte de l’ARC", texte: "Bonjour {prenom},\n\nNous vous rappelons que, pour que nous puissions vous représenter auprès de l’Agence du revenu du Canada, il reste à nous ajouter comme représentant dans votre compte de l’ARC.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier pour un particulier).\n2. Allez dans « Autoriser ou gérer les représentants » (Mon dossier : Profil › Représentants), puis « Autoriser un représentant ».\n3. Entrez notre numéro d’entreprise : {ne}, et vérifiez que le nom affiché est Boujrad CPA Inc.\n4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne (pour une entreprise : le numéro d’entreprise au complet), puis confirmez.\n\nMerci de nous confirmer par retour de courriel lorsque ce sera fait! Si l’entreprise n’apparaît pas dans votre compte ou si l’ARC vous demande des renseignements supplémentaires, communiquez avec nous.\n\nCordialement," },
+  relance_arc: { objet: "Rappel : nous ajouter comme représentant dans votre compte de l’ARC", texte: "Bonjour {prenom},\n\nNous vous rappelons que, pour que nous puissions vous représenter auprès de l’Agence du revenu du Canada, il reste à nous ajouter comme représentant dans votre compte de l’ARC.\n\n1. Connectez-vous à Mon dossier d’entreprise (ou Mon dossier pour un particulier).\n2. Allez dans « Autoriser ou gérer les représentants » (Mon dossier : Profil › Représentants), puis « Autoriser un représentant ».\n3. Entrez notre numéro d’entreprise : {ne}, et le nom affiché sera {nom_arc}.\n4. Choisissez le niveau 2, aucune date de fin et l’accès en ligne (pour une entreprise : le numéro d’entreprise au complet), puis confirmez.\n\nMerci de nous confirmer par retour de courriel lorsque ce sera fait! Si l’entreprise n’apparaît pas dans votre compte ou si l’ARC vous demande des renseignements supplémentaires, communiquez avec nous.\n\nCordialement," },
 };
 const remplir = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null && v[k] !== "" ? v[k] : m));
 const longueEn = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -219,11 +219,15 @@ export async function relances(admin: any) {
   const out = { factures: 0, contrats: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
   // numéro d'entreprise du cabinet (⚙ › Représentant auprès des gouvernements), à donner au client pour qu'il nous ajoute
   let NE: string | null = null;
+  // Nom affiché par l'ARC pour notre numéro (dénomination encore enregistrée à l'ARC), réglé dans Configuration › Représentant
+  let NOMARC: string | null = null;
+  const nomArcTxt = async (en: boolean) => { if (NOMARC === null) { const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle(); NOMARC = String(data?.valeur?.nomArc || "Services professionnels Boujrad inc.").trim(); }
+    return /^boujrad cpa/i.test(NOMARC) ? (en ? `“${NOMARC}”` : `« ${NOMARC} »`) : (en ? `“${NOMARC}”: this is our firm (Boujrad CPA Inc.), the CRA still shows our former legal name` : `« ${NOMARC} » : c’est bien notre cabinet (Boujrad CPA Inc.), l’ARC affiche encore notre ancienne dénomination`); };
   const neCabinet = async () => { if (NE === null) { const { data } = await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle(); NE = String(data?.valeur?.ne || data?.valeur?.idgroupe || data?.valeur?.idrep || "(voir votre courriel d’accueil)"); } return NE; };
   const envoi = async (c: any, cle: string, v: Record<string, string>, note: string) => {
     const en = c.langue === "en";
     const m = en ? (M[cle + "@en"] || MODELES_EN[cle] || M[cle] || MODELES_DEF[cle]) : (M[cle] || MODELES_DEF[cle]); const vars = { prenom: prenomDe(c), client: c.nom || "", ...v };
-    await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars).replace(/\{echeance\}/g, ""), text: remplir(m.texte, vars).replace(/\{echeance\}/g, ""), replyTo: Deno.env.get("COURRIEL_REPONSE") });
+    await envoyerCourriel({ to: [c.courriel], subject: remplir(m.objet, vars).replace(/\{echeance\}/g, ""), text: remplir(m.texte.replace(/(vérifiez que le nom affiché est|check that the name shown is) Boujrad CPA Inc\./gi, (_x: string, d: string) => /check/i.test(d) ? "the name shown will be {nom_arc}." : "le nom affiché sera {nom_arc}."), vars).replace(/\{echeance\}/g, ""), replyTo: Deno.env.get("COURRIEL_REPONSE") });
     await admin.from("cc_notes").insert({ client_id: c.id, type: "courriel", texte: note, auteur: "Relance automatique" });
   };
   // 1. Factures envoyées et impayées : relances aux jours choisis après l'envoi (par défaut 7, 14 et 30)
@@ -276,7 +280,7 @@ export async function relances(admin: any) {
       const k = c.checklist || {}; if (!k.arcDemande || k.procARC || !c.courriel || (k.arcRel || 0) >= 4) continue;
       if (!k.arcRelLe) { await admin.from("cc_clients").update({ checklist: { ...k, arcRelLe: auj.toISOString() } }).eq("id", c.id); continue; } // le compte à rebours part de la première tournée
       if (jours(k.arcRelLe, auj) < 7) continue;
-      try { await envoi(c, "relance_arc", { ne: await neCabinet() }, `Rappel : ajouter le cabinet comme représentant (ARC), envoyé à ${c.courriel}`); await admin.from("cc_clients").update({ checklist: { ...k, arcRel: (k.arcRel || 0) + 1, arcRelLe: auj.toISOString() } }).eq("id", c.id); out.arc++; }
+      try { await envoi(c, "relance_arc", { ne: await neCabinet(), nom_arc: await nomArcTxt(c.langue === "en") }, `Rappel : ajouter le cabinet comme représentant (ARC), envoyé à ${c.courriel}`); await admin.from("cc_clients").update({ checklist: { ...k, arcRel: (k.arcRel || 0) + 1, arcRelLe: auj.toISOString() } }).eq("id", c.id); out.arc++; }
       catch (e) { out.erreurs.push(`ARC ${c.nom} : ${String(e)}`); }
     }
   }
@@ -395,7 +399,7 @@ Deno.serve(async (req) => {
       const { data: pr } = await admin.from("cc_parametres").select("valeur").eq("cle", "courriels").maybeSingle();
       const M = { ...MODELES_DEF, ...(pr?.valeur || {}) }, site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
       const rep = (await admin.from("cc_parametres").select("valeur").eq("cle", "representant").maybeSingle()).data?.valeur || {};
-      const v = { ne: String(rep.ne || rep.idgroupe || rep.idrep || ""), prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
+      const v = { nom_arc: `« ${String(rep.nomArc || "Services professionnels Boujrad inc.").trim()} »`, ne: String(rep.ne || rep.idgroupe || rep.idrep || ""), prenom: prenomDe(c), client: c.nom, numero: "F-ESSAI-001", montant: argent(287.44), lien: `${site}/payer.html?f=essai`, echeance: "" };
       for (const k of ["relance_facture", "relance_facture_finale", "relance_contrat", "relance_mr69", "relance_arc"]) {
         const m = M[k] || MODELES_DEF[k], vv = k === "relance_mr69" || k === "relance_contrat" ? { ...v, lien: `${site}/portail.html`, echeance: "" } : v;
         await envoyerCourriel({ to, subject: "[TEST] " + remplir(m.objet, vv), text: remplir(m.texte, vv).replace(/\{echeance\}/g, ""), replyTo: Deno.env.get("COURRIEL_REPONSE") }); n++;

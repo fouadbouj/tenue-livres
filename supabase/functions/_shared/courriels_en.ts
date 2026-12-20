@@ -23,7 +23,7 @@ export const MODELES_EN: Record<string, { objet: string; texte: string }> = {
  },
  "relance_arc": {
   "objet": "Reminder: add us as your representative in your CRA account",
-  "texte": "Hello {prenom},\n\nThis is a reminder that, so we can represent you with the Canada Revenue Agency, you still need to add us as your representative in your CRA account.\n\n1. Sign in to My Business Account (or My Account for an individual).\n2. Go to “Authorize or manage representatives” (My Account: Profile › Representatives), then “Authorize a representative”.\n3. Enter our business number: {ne}, and check that the name shown is Boujrad CPA Inc.\n4. Choose level 2, no end date and online access (for a business: the full business number), then confirm.\n\nPlease let us know by reply email once it is done! If the business does not appear in your account, or if the CRA asks for additional information, please contact us.\n\nBest regards,"
+  "texte": "Hello {prenom},\n\nThis is a reminder that, so we can represent you with the Canada Revenue Agency, you still need to add us as your representative in your CRA account.\n\n1. Sign in to My Business Account (or My Account for an individual).\n2. Go to “Authorize or manage representatives” (My Account: Profile › Representatives), then “Authorize a representative”.\n3. Enter our business number: {ne}, and the name shown will be {nom_arc}.\n4. Choose level 2, no end date and online access (for a business: the full business number), then confirm.\n\nPlease let us know by reply email once it is done! If the business does not appear in your account, or if the CRA asks for additional information, please contact us.\n\nBest regards,"
  },
  "rappel_brouillon": {
   "objet": "Your {annee} income tax return: just one step left",
