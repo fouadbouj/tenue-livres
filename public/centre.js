@@ -1294,8 +1294,21 @@ const ficheCab=()=>CLI.find(c=>/boujrad\s*cpa/i.test(c.nom||'')&&(c.no_tps||c.no
 const vrai=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>=9&&!/^0+$/.test(d)?String(v).trim():''};
 const emetteur=()=>({nom:CAB.nom||'Boujrad CPA Inc.',adresse:CAB.adresse||'220-672, boulevard des Laurentides',ville:CAB.ville||'Laval (Québec) H7G 2V9',tps:vrai(CAB.tps)||vrai(PAR.tps)||vrai(ficheCab()?.no_tps)||'',tvq:vrai(CAB.tvq)||vrai(PAR.tvq)||vrai(ficheCab()?.no_tvq)||'',courriel:CAB.courrielFact||CAB.courriel||PAR.courriel||'',telephone:CAB.telephone||''});
 const nomC=id=>CLI.find(c=>c.id===id)?.nom||'?';
-function prochainJour(j){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),j);if(d<=n)d.setMonth(d.getMonth()+1);return d.toLocaleDateString('fr-CA')}
-function joursOuvrables(a,b){let n=0;const d=new Date(a+'T12:00');const e=new Date(b+'T12:00');while(d<e){d.setDate(d.getDate()+1);if(d.getDay()%6)n++}return n}
+/* Jours sans traitement des paiements (Québec) : fin de semaine et fériés bancaires; un férié qui tombe la fin de semaine est reporté au lundi */
+const FERC=new Map();
+function feries(y){if(FERC.has(y))return FERC.get(y);const iso=d=>d.toLocaleDateString('fr-CA'),D=(m,j)=>new Date(y,m-1,j,12),obs=d=>{if(d.getDay()===6)d.setDate(d.getDate()+2);else if(d.getDay()===0)d.setDate(d.getDate()+1);return d};
+  const nieme=(m,wd,n)=>{const d=D(m,1);while(d.getDay()!==wd)d.setDate(d.getDate()+1);d.setDate(d.getDate()+7*(n-1));return d};
+  const a=y%19,b=Math.floor(y/100),c=y%100,dd=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-dd-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),jo=(h+l-7*m+114)%31+1;
+  const vend=D(mo,jo);vend.setDate(vend.getDate()-2);const vic=D(5,24);while(vic.getDay()!==1)vic.setDate(vic.getDate()-1);
+  const S=new Set([obs(D(1,1)),vend,vic,obs(D(6,24)),obs(D(7,1)),nieme(9,1,1),obs(D(9,30)),nieme(10,1,2),obs(D(11,11))].map(iso));
+  const n25=D(12,25),n26=D(12,26);if(n25.getDay()===6){S.add(iso(D(12,27)));S.add(iso(D(12,28)))}else if(n25.getDay()===0){S.add(iso(D(12,26)));S.add(iso(D(12,27)))}else if(n25.getDay()===5){S.add(iso(n25));S.add(iso(D(12,28)))}else{S.add(iso(n25));S.add(iso(n26))}
+  FERC.set(y,S);return S}
+const ouvrable=s=>{const d=new Date(s+'T12:00');return d.getDay()%6!==0&&!feries(d.getFullYear()).has(s)};
+/* date réelle du prélèvement pour un accord au jour j du mois per : le jour même, ou le jour ouvrable suivant */
+function dateEff(per,j){const d=new Date(+per.slice(0,4),+per.slice(5,7)-1,Math.min(28,Math.max(1,j)),12);while(!ouvrable(d.toLocaleDateString('fr-CA')))d.setDate(d.getDate()+1);return d.toLocaleDateString('fr-CA')}
+function prochainJour(j){const n=new Date(),auj=n.toLocaleDateString('fr-CA');let per=auj.slice(0,7),d=dateEff(per,j);if(d<=auj){const x=new Date(n.getFullYear(),n.getMonth()+1,1);per=x.toLocaleDateString('fr-CA').slice(0,7);d=dateEff(per,j)}return d}
+const accDate=(a,FDx)=>{const per=FDx.slice(0,7),prev=new Date(+per.slice(0,4),+per.slice(5,7)-2,1).toLocaleDateString('fr-CA').slice(0,7);return dateEff(per,a.jour)===FDx||dateEff(prev,a.jour)===FDx};
+function joursOuvrables(a,b){let n=0;const d=new Date(a+'T12:00');const e=new Date(b+'T12:00');while(d<e){d.setDate(d.getDate()+1);if(ouvrable(d.toLocaleDateString('fr-CA')))n++}return n}
 function rFact(){const tabs=[['prel','Prélèvements du mois'],['fac','Factures'],['cc','Comptes clients']];if(!tabs.some(t=>t[0]===FV))FV='prel';{const pc=$('parCard');if(pc)pc.innerHTML=''}
   $('tfact').innerHTML=`<div class="card"><nav class="tabs">${tabs.map(([k,l])=>`<button data-fv="${k}" aria-pressed="${FV===k}">${l}</button>`).join('')}</nav><div id="fvBody" style="margin-top:14px"></div></div>`;
   ({prel:vPrel,fac:vFac,cc:vCC,par:vPar})[FV]()}
@@ -1303,7 +1316,7 @@ function rFact(){const tabs=[['prel','Prélèvements du mois'],['fac','Factures'
 /* -- prélèvements -- */
 function vPrel(){if(!FD)FD=prochainJour(+(PAR.jour||1));const per=FD.slice(0,7),jr=+FD.slice(8,10),auj=new Date().toLocaleDateString('fr-CA'),lim=new Date(Date.now()+10*864e5).toLocaleDateString('fr-CA');
   const actifs=ACCD.filter(a=>a.statut==='actif'&&(CLI.find(c=>c.id===a.client_id)?.statut||'actif')==='actif');
-  const rows=actifs.map(a=>{const pre=!a.renonce_preavis&&a.signe_le&&new Date(a.signe_le)>new Date(new Date(FD+'T12:00')-10*864e5),avant=a.debut>FD,autreJour=a.jour!==jr;
+  const rows=actifs.map(a=>{const pre=!a.renonce_preavis&&a.signe_le&&new Date(a.signe_le)>new Date(new Date(FD+'T12:00')-10*864e5),avant=a.debut>FD,autreJour=!accDate(a,FD);
     const fm=FAC.find(f=>f.client_id===a.client_id&&f.periode===per&&f.mode==='dpa'&&f.statut!=='annulée'),extra=FAC.filter(f=>f.client_id===a.client_id&&f.mode==='dpa'&&f.statut==='à prélever'&&f!==fm&&f.date<=FD);
     return{a,pre,avant,autreJour,fm,extra,ok:!pre&&!avant&&!autreJour}});
   const ok=rows.filter(r=>r.ok),aFact=ok.filter(r=>!r.fm),pret=ok.filter(r=>r.fm?.statut==='à prélever'||r.extra.length);
@@ -1311,7 +1324,7 @@ function vPrel(){if(!FD)FD=prochainJour(+(PAR.jour||1));const per=FD.slice(0,7),
   const sans=CLI.filter(c=>(c.statut||'actif')==='actif'&&c.type!=='particulier'&&!acActif(c.id));  // pas de DPA pour les particuliers
   const bus=joursOuvrables(auj,FD),days=(new Date(FD)-new Date(auj))/864e5;
   $('fvBody').innerHTML=`<div class="row" style="align-items:flex-end;gap:12px"><label class="f"><b>Date du prélèvement</b><input type="date" id="fdD" value="${FD}"></label>
-    <div class="sub" style="font-size:14px;padding-bottom:10px">Facturation de ${F().MOIS(per)} · accords au ${jr}${jr===1?'er':'e'} du mois</div></div>
+    <div class="sub" style="font-size:14px;padding-bottom:10px">Facturation de ${F().MOIS(per)} · accords au ${jr}${jr===1?'er':'e'} du mois${[...new Set(actifs.filter(a=>a.jour!==jr&&accDate(a,FD)).map(a=>a.jour))].map(j=>` et au ${j}${j===1?'er':'e'} (jour férié ou fin de semaine, reporté au ${dl(FD)})`).join('')}</div></div>${ouvrable(FD)?'':`<div class="alert" style="margin-top:10px"><strong>${dl(FD)} n’est pas un jour ouvrable.</strong>Choisissez le jour ouvrable suivant : les accords prévus ce jour-là y sont reportés automatiquement.</div>`}
     ${bus<2?`<div class="alert" style="margin-top:10px"><strong>Trop tard pour cette date.</strong>Desjardins doit recevoir le fichier au plus tard à midi, 2 jours ouvrables avant la date du prélèvement.</div>`:days>14?`<div class="info" style="margin-top:10px">Desjardins accepte un fichier au plus 14 jours avant la date du prélèvement : générez-le à partir du ${new Date(new Date(FD)-14*864e5).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})}.</div>`:''}
     <div class="kpis"><div class="kpi"><b>${ok.length}</b><span>Accords à prélever à cette date</span></div><div class="kpi"><b>${aFact.length}</b><span>Factures du mois à créer</span></div><div class="kpi"><b>${fmt(total)}</b><span>Total prêt à prélever</span></div><div class="kpi"><b style="color:${sans.length?'var(--red)':'var(--navy)'}">${sans.length}</b><span>Clients actifs sans accord DPA</span></div></div>
     <div class="row" style="margin-top:14px"><button class="pri" id="fdFac"${aFact.length?'':' disabled'}>1. Créer les factures de ${F().MOIS(per)} (${aFact.length})</button><button class="pri" id="fdGen"${pret.length&&bus>=2&&days<=14?'':' disabled'}>2. Générer le fichier Desjardins (${pret.length})</button></div><div class="msg" id="fdM"></div>
@@ -1328,7 +1341,7 @@ async function creerFactures(){const per=FD.slice(0,7),jr=+FD.slice(8,10),rows=A
   if(!ins.length)return;const{error}=await sb.from('cc_factures').insert(ins);const msg=error?'Création impossible : '+error.message:`${ins.length} facture(s) créée(s). Elles sont visibles dans le portail des clients.`;await load();$('fdM')&&($('fdM').textContent=msg);notify(msg,!!error)}
 async function genererFichier(){const p=PAR,need=[['organisme',/^\d{10}$/,'numéro d’organisme Desjardins (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){$('fdM').textContent='Complétez les paramètres : '+need.map(x=>x[2]).join(', ')+'.';$('fdM').className='msg err';setTimeout(()=>{TAB='conf';render();const d=document.querySelector('[data-sec="confparCard"]');if(d){d.open=true;d.scrollIntoView()}},1500);return}
-  const jr=+FD.slice(8,10),acc=ACCD.filter(a=>a.statut==='actif'&&a.jour===jr),tx=[],ids=[];
+  const acc=ACCD.filter(a=>a.statut==='actif'&&accDate(a,FD)),tx=[],ids=[];
   for(const a of acc){const fs=FAC.filter(f=>f.client_id===a.client_id&&f.mode==='dpa'&&f.statut==='à prélever'&&f.date<=FD);if(!fs.length)continue;
     const tot=F().r2(fs.reduce((s,f)=>s+ +f.total,0));tx.push({montant:tot,institution:a.institution,transit:a.transit,compte:a.compte,nom:a.titulaire,categorie:a.categorie,reference:fs.length===1?fs[0].numero:fs[0].numero+'+'+(fs.length-1),info:'HON '+FD.slice(0,7)});ids.push(...fs.map(f=>f.id))}
   if(!tx.length)return;if(!confirm(`Générer le fichier Desjardins : ${tx.length} débit(s), ${fmt(tx.reduce((s,t)=>s+t.montant,0))}, le ${dl(FD)}?`))return;
@@ -2518,6 +2531,7 @@ function essFichier(){const p=PAR;
   const need=[['organisme',/^\d{10}$/,'numéro d’organisme (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour'],['codeEnt',/^\d{3}$/,'code de transaction (entreprise)']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){essMsg('Enregistrez d’abord ces paramètres Desjardins (plus haut) : '+esc(need.map(x=>x[2]).join(', '))+'.','err');return}
   const FDx=$('essD').value;if(!/^\d{4}-\d\d-\d\d$/.test(FDx)){essMsg('Choisissez une date.','err');return}
+  if(!ouvrable(FDx)){essMsg(`Le ${dl(FDx)} n’est pas un jour ouvrable (fin de semaine ou férié). Choisissez une autre date.`,'err');return}
   const mt=Math.round(parseFloat(String($('essMt')?.value||'1').replace(/\s/g,'').replace(',','.'))*100)/100;if(!(mt>0&&mt<=100)){essMsg('Montant d’essai entre 0,01 $ et 100 $.','err');return}
   const sel=[...document.querySelectorAll('[data-essa]:checked')].map(x=>x.dataset.essa);if(!sel.length){essMsg('Cochez au moins un compte.','err');return}
   const tx=sel.map((id,i)=>{const ac=ACCD.find(a=>a.id===id);return ac?{montant:mt,institution:ac.institution,transit:ac.transit,compte:String(ac.compte).replace(/\D/g,''),nom:ac.titulaire,categorie:ac.categorie,reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}
