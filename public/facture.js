@@ -45,7 +45,7 @@ function accordHtml(c,d,acc){const pers=c.type==='particulier',mt=taxes(d.dpaMon
 
 /* ---------- fichier de prélèvements Desjardins (norme 005, enregistrements de 1 464 caractères) ---------- */
 const ascii=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\x20-\x7E]/g,' ').toUpperCase();
-const A=(s,n)=>ascii(s).slice(0,n).padEnd(n,' '),N=(v,n)=>String(Math.round(+v||0)).replace(/\D/g,'').slice(-n).padStart(n,'0');
+const A=(s,n)=>ascii(s).slice(0,n).padEnd(n,' '),N=(v,n)=>(typeof v==='string'?v.replace(/\D/g,''):String(Math.round(+v||0))).slice(-n).padStart(n,'0');
 const jul=iso=>{const d=new Date(iso+'T12:00:00Z'),y=d.getUTCFullYear(),j=Math.floor((d-Date.UTC(y,0,1))/864e5)+1;return '0'+String(y).slice(-2)+String(j).padStart(3,'0')};
 /* p : {organisme, nomCourt, nomLong, transitRetour, compteRetour, codeEnt, codePers}; tx : [{montant (total $), institution, transit, compte, nom, reference, info, categorie}] */
 function fichier005(p,numero,creation,echeance,tx){const org=N(p.organisme,10),fno=N(numero,4),L=[];let seq=1;
