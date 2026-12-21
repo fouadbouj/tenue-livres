@@ -658,7 +658,7 @@ function ctrEditor(){const c=EDIT,d=CED.d,S=window.CONTRAT.SERVICES,cats=[...new
     <p class="sub" style="font-size:12.5px;margin-top:10px">Modèle de contrat à faire valider une première fois par votre conseiller juridique ou l’Ordre avant usage courant.</p>
   </div><div><h3 style="margin-top:0">Aperçu</h3><iframe id="kFrame" title="Aperçu du contrat" style="width:100%;height:900px;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe></div></div>`;
   kPreview()}
-const kData=()=>{const d=CED.d;return{...d,dpaMontant:d.dpa?(d.dpaMontant||d.forfait||''):'',signataire:{nom:d.sigNom||'',titre:d.sigTitre||''}}};
+const kData=()=>{const d=CED.d;return{...d,dpaMontant:d.dpa?(d.dpaMontant||d.forfait||''):'',signataire:{nom:d.sigNom||'',titre:d.sigTitre||''},cabInfo:{courriel:CAB.courriel||'',telephone:CAB.telephone||''}}};
 const kClient=()=>({...EDIT,numero:CED.numero});
 function kPreview(){const f=$('kFrame');if(f)f.srcdoc=window.CONTRAT.html(kClient(),kData())}
 const withSig=(h,k)=>k.signe_le?h.replace('</body>',`<div style="border:2px solid #1d7a4f;background:#eef8f2;padding:12px;margin:24px 0;font-size:10.5pt">Contrat accepté électroniquement par <strong>${esc(k.signe_nom)}</strong>${k.signe_titre?', '+esc(k.signe_titre):''}, le ${new Date(k.signe_le).toLocaleString('fr-CA',{dateStyle:'long',timeStyle:'short'})}, au moyen du portail client de Boujrad CPA Inc.</div></body>`):h;
