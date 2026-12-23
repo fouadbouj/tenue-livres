@@ -9,8 +9,8 @@ const CORS = {
 };
 const MODELES: Record<string, string> = {
   quick: "claude-haiku-5-5",
-  default: "claude-sonnet-5-5",
-  complex: "claude-opus-5-5",
+  default: "claude-sonnet-5-6",
+  complex: "claude-opus-5-6",
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });

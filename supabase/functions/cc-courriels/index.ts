@@ -190,7 +190,7 @@ ${corps}
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: Deno.env.get("MODELE_COURRIELS") || "claude-sonnet-5-5", max_tokens: 2500, ...(savoir ? { system: [{ type: "text", text: "SAVOIR DU CABINET BOUJRAD CPA (référence pour rédiger les réponses) :\n\n" + savoir, cache_control: { type: "ephemeral" } }] } : {}), messages: [{ role: "user", content: contenu }] }),
+    body: JSON.stringify({ model: Deno.env.get("MODELE_COURRIELS") || "claude-sonnet-5-6", max_tokens: 12000, ...(savoir ? { system: [{ type: "text", text: "SAVOIR DU CABINET BOUJRAD CPA (référence pour rédiger les réponses) :\n\n" + savoir, cache_control: { type: "ephemeral" } }] } : {}), messages: [{ role: "user", content: contenu }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error("IA : " + (j.error?.message || r.status));
@@ -361,7 +361,7 @@ async function diagnostic(admin: ReturnType<typeof createClient>) {
   if (!k) L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: false, detail: "manquante dans les secrets des fonctions" });
   else {
     try {
-      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: Deno.env.get("MODELE_COURRIELS") || "claude-sonnet-5-5", max_tokens: 5, messages: [{ role: "user", content: "ok" }] }) });
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: Deno.env.get("MODELE_COURRIELS") || "claude-sonnet-5-6", max_tokens: 1024, messages: [{ role: "user", content: "ok" }] }) });
       const j = await r.json().catch(() => ({}));
       L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: r.ok, detail: r.ok ? "répond" : `refusée : ${j?.error?.message || r.status}` });
     } catch (e) { L.push({ etape: "Clé de l'IA (ANTHROPIC_API_KEY)", ok: false, detail: String((e as Error).message || e) }); }
