@@ -3,7 +3,8 @@
 const $=id=>document.getElementById(id);
 const notify=(m,err)=>{let t=$('ntf');if(!t){t=document.createElement('div');t.id='ntf';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=(err?'':'✓ ')+m;t.className=(err?'err ':'')+'on';clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),4500)};
 const safe=n=>n.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_').slice(-120);
-const dl=x=>x?new Date(x).toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}):'';
+/* date seule (AAAA-MM-JJ) lue à midi : sinon elle s'afficherait la veille (fuseau de l'Est) */
+const dl=x=>x?new Date((String(x).length===10?x+'T12:00':x)).toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'}):'';
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let sb,U,esc,L=[],CUR=null,R={},F=[],DIRTY=false,timer=null;
 

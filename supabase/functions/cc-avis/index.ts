@@ -17,6 +17,8 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// alertes d'erreur du portail déjà envoyées (clé → heure), pour ne pas inonder la boîte du cabinet
+const ALERTES = new Map<string, number>();
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const longue = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("fr-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(/^1 /, "1er ");
 const money = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(v);
@@ -422,6 +424,37 @@ Deno.serve(async (req) => {
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
     });
+    // Alerte : un client est tombé sur une erreur dans le portail (envoyée par public/erreurs.js, même avant la connexion).
+    // Courriel au cabinet (COURRIEL_ALERTES, sinon l'expéditeur), limité : même erreur au plus 1 fois l'heure, 20 alertes l'heure en tout.
+    if (body.action === "erreur_portail") {
+      const orig = req.headers.get("origin") || "";
+      let hote = ""; try { hote = orig ? new URL(orig).hostname : ""; } catch (_) { hote = "?"; }
+      if (orig && !/boujradcpa\.com$|localhost|127\.0\.0\.1|netlify\.app$/.test(hote)) return json({ ok: false }, 403);
+      const msg = String(body.message || "").slice(0, 500), page = String(body.page || "").slice(0, 300);
+      const cle = msg + "|" + String(body.source || "").slice(0, 200) + "|" + String(body.ligne || "");
+      const now = Date.now();
+      for (const [k, t] of ALERTES) if (now - t > 3600e3) ALERTES.delete(k);
+      if (!msg || ALERTES.has(cle) || ALERTES.size >= 20) return json({ ok: true, limite: true });
+      ALERTES.set(cle, now);
+      let qui = "non connecté";
+      try { const { data: { user: u } } = await sb.auth.getUser(); if (u?.email) qui = u.email; } catch (_) { /* jeton absent ou expiré */ }
+      const to = (Deno.env.get("COURRIEL_ALERTES") || (Deno.env.get("COURRIEL_EXPEDITEUR") || "admin@boujradcpa.com").replace(/.*<([^>]+)>.*/, "$1")).split(/[,;]\s*/).filter(Boolean);
+      const texte = `Un utilisateur du portail client est tombé sur une erreur.
+
+Utilisateur : ${qui}
+Page : ${page}
+Erreur : ${msg}
+Fichier : ${String(body.source || "—").slice(0, 300)}${body.ligne ? ` (ligne ${body.ligne}${body.col ? `, colonne ${body.col}` : ""})` : ""}
+Navigateur : ${String(body.navigateur || "—").slice(0, 300)}
+Heure : ${new Date().toLocaleString("fr-CA", { timeZone: "America/Toronto" })}
+
+Détail technique :
+${String(body.pile || "—").slice(0, 3000)}
+
+(Alerte automatique de la plateforme. La même erreur n'est signalée qu'une fois l'heure.)`;
+      try { await envoyerCourriel({ to, subject: `⚠ Erreur dans le portail client : ${msg.slice(0, 80)}`, text: texte }); } catch (e) { return json({ ok: false, error: String(e) }, 500); }
+      return json({ ok: true });
+    }
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "non connecté" }, 401);
     // Invitation d'un membre de l'équipe (administrateur seulement) : courriel avec le lien de création du compte
