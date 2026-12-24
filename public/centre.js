@@ -1323,7 +1323,7 @@ function vPrel(){if(!FD)FD=prochainJour(+(PAR.jour||1));const per=FD.slice(0,7),
     <div class="sub" style="font-size:14px;padding-bottom:10px">Facturation de ${F().MOIS(per)} · accords au ${jr}${jr===1?'er':'e'} du mois${[...new Set(actifs.filter(a=>a.jour!==jr&&accDate(a,FD)).map(a=>a.jour))].map(j=>` et au ${j}${j===1?'er':'e'} (jour férié ou fin de semaine, reporté au ${dl(FD)})`).join('')}</div></div>${ouvrable(FD)?'':`<div class="alert" style="margin-top:10px"><strong>${dl(FD)} n’est pas un jour ouvrable.</strong>Choisissez le jour ouvrable suivant : les accords prévus ce jour-là y sont reportés automatiquement.</div>`}
     ${bus<2?`<div class="alert" style="margin-top:10px"><strong>Trop tard pour cette date.</strong>Desjardins doit recevoir le fichier au plus tard à midi, 2 jours ouvrables avant la date du prélèvement.</div>`:days>14?`<div class="info" style="margin-top:10px">Desjardins accepte un fichier au plus 14 jours avant la date du prélèvement : générez-le à partir du ${new Date(new Date(FD)-14*864e5).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})}.</div>`:''}
     <div class="kpis"><div class="kpi"><b>${ok.length}</b><span>Accords à prélever à cette date</span></div><div class="kpi"><b>${aFact.length}</b><span>Factures du mois à créer</span></div><div class="kpi"><b>${fmt(total)}</b><span>Total prêt à prélever</span></div><div class="kpi"><b style="color:${sans.length?'var(--red)':'var(--navy)'}">${sans.length}</b><span>Clients actifs sans accord DPA</span></div></div>
-    <div class="row" style="margin-top:14px"><button class="pri" id="fdFac"${aFact.length?'':' disabled'}>1. Créer les factures de ${F().MOIS(per)} (${aFact.length})</button><button class="pri" id="fdGen"${pret.length&&bus>=2&&days<=14?'':' disabled'}>2. Générer le fichier Desjardins (${pret.length})</button></div><div class="msg" id="fdM"></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="fdFac"${aFact.length?'':' disabled'}>1. Créer les factures de ${F().MOIS(per)} (${aFact.length})</button><button class="pri" id="fdGen"${pret.length&&bus>=2&&days<=14?'':' disabled'}>2. Générer le fichier Desjardins (${pret.length})</button><button id="rtExp" title="Fichiers d’import des clients et des prélèvements mensuels pour Rotessa (débits préautorisés)">⬇ Exporter pour Rotessa</button></div><div class="msg" id="fdM"></div>
     <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Client</th><th>Accord</th><th>Facture du mois</th><th>Autres montants</th><th>Statut</th></tr></thead><tbody>${rows.map(r=>`<tr${r.ok?'':' style="opacity:.6"'}><td><a href="#" data-cli="${r.a.client_id}">${esc(nomC(r.a.client_id))}</a></td><td>${fmt(r.a.montant)} + taxes · le ${r.a.jour}<br><small class="sub">${esc(r.a.titulaire)} · ${esc(r.a.institution)}-${esc(r.a.transit)} · •••${esc(String(r.a.compte).slice(-3))}</small></td>
       <td>${r.fm?`${esc(r.fm.numero)} · ${fmt(r.fm.total)}`:'—'}</td><td>${r.extra.map(f=>`${esc(f.numero)} · ${fmt(f.total)}`).join('<br>')||'—'}</td>
       <td>${r.autreJour?`<small>Prélevé le ${r.a.jour} du mois</small>`:r.avant?`<small>Premier prélèvement le ${dl(r.a.debut)}</small>`:r.pre?'<span class="pill r">Préavis de 10 jours non écoulé</span>':r.fm?`<span class="pill ${STF[r.fm.statut]}">${esc(r.fm.statut)}</span>`:'<span class="pill g">Facture à créer</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="sub">Aucun accord de DPA actif. Les accords se signent avec le contrat dans le portail, ou se saisissent dans la fiche du client (onglet Facturation).</td></tr>'}</tbody></table></div>
@@ -2577,4 +2577,40 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-demz
     if(d.statut==='reçue'){await sb.from('cc_demandes').update({statut:'traitée'}).eq('id',d.id);d.statut='traitée'}
     notify(`${F.length} document(s) téléchargé(s)`);rDem();badge()}
   catch(err){notify('Téléchargement impossible : '+err.message,1)}finally{if(b.isConnected){b.disabled=false;b.textContent=lbl}}});
+/* ---------- Rotessa (débits préautorisés par un fournisseur, au lieu d'un fichier bancaire) ----------
+   « ⬇ Exporter pour Rotessa » (Facturation › Prélèvements) crée deux fichiers CSV à importer dans Rotessa :
+   1. les clients (nom, identifiant, courriel, type, banque) des accords de DPA actifs signés dans le portail;
+   2. les prélèvements mensuels (montant taxes incluses, jour du mois, date du premier débit).
+   Les noms de colonnes suivent les modèles d'import de Rotessa (RT_COLS ci-dessous) : à ajuster s'ils changent.
+   Les fichiers contiennent des numéros de compte : les supprimer de l'ordinateur après l'import. */
+const RT_COLS={
+  clients:['Customer Identifier','Name','Email','Phone','customer_type','authorization_type','Institution Number','Transit Number','Account Number','Address 1','City','Province Code','Postal Code'],
+  prelev:['Customer Identifier','Amount','Frequency','Process Date','Installments','Comment']};
+const rtId=c=>'BCPA-'+String(c.id).replace(/-/g,'').slice(0,10).toUpperCase();
+const rtCsv=(cols,rows)=>[cols,...rows].map(r=>r.map(v=>{const x=String(v??'');return /[",\n;]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(',')).join('\r\n')+'\r\n';
+const rtMDY=iso=>`${iso.slice(5,7)}/${iso.slice(8,10)}/${iso.slice(0,4)}`;
+function rtTelecharger(nom,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv;charset=utf-8'}));a.download=nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+document.addEventListener('click',e=>{if(!e.target.closest('#rtExp'))return;
+  const L=ACCD.filter(a=>a.statut==='actif').map(a=>({a,c:CLI.find(x=>x.id===a.client_id)})).filter(x=>x.c);
+  if(!L.length){notify('Aucun accord de débits préautorisés actif à exporter.',1);return}
+  const auj=jourISO(),err=[];
+  const clients=[],prelev=[];
+  for(const{a,c}of L){
+    const inst=String(a.institution||'').replace(/\D/g,'').padStart(3,'0'),tr=String(a.transit||'').replace(/\D/g,''),cpt=String(a.compte||'').replace(/\D/g,'');
+    if(!/^\d{3}$/.test(inst)||!/^\d{5}$/.test(tr)||!/^\d{5,12}$/.test(cpt)){err.push(c.nom);continue}
+    const id=rtId(c);
+    clients.push([id,c.nom,c.courriel||'',c.telephone||'',a.categorie==='personnel'?'Personal':'Business','Online',inst,tr,cpt,c.adresse||'',c.ville||'',c.province||'QC',c.code_postal||'']);
+    /* premier débit : le jour prévu à l'accord (Rotessa reporte lui-même un jour férié ou une fin de semaine au jour ouvrable suivant
+       et garde ce jour du mois pour les mois suivants), au plus tôt à la date de début de l'accord et après aujourd'hui */
+    const j=String(Math.min(28,Math.max(1,+a.jour||1))).padStart(2,'0');let per=(a.debut&&a.debut>auj?a.debut:auj).slice(0,7),d=`${per}-${j}`;
+    while(d<=auj||(a.debut&&d<a.debut)){const x=new Date(+per.slice(0,4),+per.slice(5,7),1,12);per=x.toLocaleDateString('fr-CA').slice(0,7);d=`${per}-${j}`}
+    const mt=F().taxes(+a.montant||0,true).total;
+    const k=CTR.find(x=>x.client_id===c.id&&x.statut==='signé');
+    prelev.push([id,mt.toFixed(2),'Monthly',rtMDY(d),'',`Honoraires mensuels${k?.numero?' — contrat '+k.numero:''}`]);
+  }
+  if(!clients.length){notify('Aucun accord exportable : coordonnées bancaires incomplètes ('+err.join(', ')+').',1);return}
+  rtTelecharger(`Rotessa-1-clients-${auj}.csv`,rtCsv(RT_COLS.clients,clients));
+  setTimeout(()=>rtTelecharger(`Rotessa-2-prelevements-${auj}.csv`,rtCsv(RT_COLS.prelev,prelev)),600);
+  const m=$('fdM');if(m){m.innerHTML=`✓ ${clients.length} client(s) exporté(s) pour Rotessa, en deux fichiers : importez d’abord <strong>Rotessa-1-clients</strong> (Customers › New › New Customer › CSV Upload), puis <strong>Rotessa-2-prelevements</strong> (Customers › New › New Transaction › CSV Upload). Les fichiers contiennent des numéros de compte : supprimez-les après l’import.${err.length?` <br>Non exportés (coordonnées bancaires incomplètes) : ${esc(err.join(', '))}`:''}`;m.className='msg ok'}
+});
 })();
