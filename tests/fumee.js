@@ -1,0 +1,67 @@
+/* Test de fumée de la Gestion et du portail : node tests/fumee.js
+   Sert public/ sans réseau, remplace Supabase par tests/faux-supabase.js, clique chaque onglet et chaque volet de fiche,
+   et échoue si une erreur JavaScript apparaît. */
+const path=require('path'),fs=require('fs');
+let puppeteer;try{puppeteer=require('puppeteer-core')}catch(_){puppeteer=require('/opt/npm-tools/node_modules/puppeteer-core')}
+const PUB=path.join(__dirname,'..','public'),FAUX=fs.readFileSync(path.join(__dirname,'faux-supabase.js'),'utf8');
+const TYPES={js:'application/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',png:'image/png',json:'application/json'};
+async function page(browser,erreurs){const p=await browser.newPage();await p.setViewport({width:1400,height:900});
+  await p.setRequestInterception(true);
+  p.on('request',r=>{const u=new URL(r.url());
+    if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js'))return r.respond({status:200,contentType:TYPES.js,body:FAUX});
+    if(u.hostname==='gestion.test'){let f=decodeURIComponent(u.pathname);if(f.endsWith('/'))f+='index.html';
+      if(f==='/deux-facteurs.js')return r.respond({status:200,contentType:TYPES.js,body:'window.deuxFacteurs=null'});
+      const fp=path.join(PUB,f);if(fs.existsSync(fp))return r.respond({status:200,contentType:TYPES[f.split('.').pop()]||'text/plain',body:fs.readFileSync(fp)});
+      return r.respond({status:404,body:''})}
+    if(['image','font','stylesheet','media'].includes(r.resourceType()))return r.respond({status:200,body:''});
+    return r.respond({status:200,contentType:'application/json',body:'{}'})});
+  p.on('pageerror',e=>erreurs.push('pageerror: '+e.message));
+  p.on('dialog',d=>d.dismiss());
+  p.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|net::ERR|insecure connection/.test(m.text()))erreurs.push('console: '+m.text())});
+  return p}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+  const browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox']});
+  let echecs=0;const etape=async(nom,f)=>{const e=[];try{await f(e)}catch(x){e.push('exception: '+x.message)}
+    if(e.length){echecs++;console.log('ÉCHEC',nom);e.slice(0,5).forEach(x=>console.log('   ',x))}else console.log('ok   ',nom)};
+  // Gestion : chaque onglet
+  const errG=[];const g=await page(browser,errG);
+  await etape('Gestion : chargement',async e=>{await g.goto('http://gestion.test/centre.html',{waitUntil:'networkidle0'});await pause(800);
+    if(await g.$eval('#app',x=>x.hidden))e.push('#app reste caché');e.push(...errG.splice(0))});
+  const onglets=await g.$$eval('#tabs button[data-t]',b=>b.map(x=>x.dataset.t));
+  for(const t of onglets)await etape('Gestion : onglet '+t,async e=>{await g.click(`#tabs button[data-t="${t}"]`);await pause(300);
+    if(await g.$eval('#t'+t,x=>x.hidden||!x.innerHTML.trim()))e.push('onglet vide');e.push(...errG.splice(0))});
+  // Fiche client : ouvrir chaque client et cliquer chaque volet
+  for(const c of ['c1','c2','c3','c4']){
+    await etape(`Fiche ${c} : ouverture`,async e=>{await g.click('#tabs button[data-t="cli"]');await pause(200);const ct=await g.$(c==='c4'?'[data-ct="part"]':'[data-ct="ent"]');if(ct){await ct.click();await pause(200)}await g.select('#cS','tous');await pause(200);
+      const b=await g.$(`[data-edit="${c}"]`);if(!b){e.push('bouton Ouvrir introuvable');return}await b.click();await pause(300);e.push(...errG.splice(0))});
+    const volets=await g.$$eval('[data-ft]',b=>b.map(x=>x.dataset.ft));
+    for(const ft of volets)await etape(`Fiche ${c} : volet ${ft}`,async e=>{const b=await g.$(`[data-ft="${ft}"]`);if(!b){e.push('volet disparu');return}
+      await b.click();await pause(250);e.push(...errG.splice(0))});
+  }
+  // Export Rotessa : premier export complet, puis un second ne propose que les nouveaux
+  await etape('Rotessa : export',async e=>{
+    await g.evaluate(()=>{window.__CSV=[];const o=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__CSV.push(t));return o.call(URL,b)}});
+    await g.click('#tabs button[data-t="fact"]');await pause(300);
+    const b=await g.$('#rtExp');if(!b){e.push('bouton #rtExp introuvable');return}
+    await b.click();await pause(1500);
+    const csv=await g.evaluate(()=>window.__CSV);
+    if(csv.length!==2)e.push('2 fichiers attendus, reçu '+csv.length);
+    else{if(!/^\ufeff?Customer Identifier,Name/.test(csv[0]))e.push('en-tête clients inattendu');
+      const l=csv[1].trim().split('\r\n')[1]||'';if(!/,344\.93,Monthly,\d\d\/01\/20\d\d,/.test(l))e.push('ligne prélèvement inattendue : '+l)}
+    const suivi=await g.evaluate(()=>(window.__DB.cc_parametres.find(r=>r.cle==='rotessa')||{}).valeur);
+    if(!suivi||!suivi.exportes||!suivi.exportes.a1)e.push('suivi des exports non enregistré');
+    // second export : tout est déjà exporté, la boîte de confirmation est annulée → aucun fichier
+    const msgs=[];g.once('dialog',d=>{msgs.push(d.message())});
+    await g.evaluate(()=>{window.__CSV=[]});await b.click();await pause(1200);
+    if(!msgs.length||!/déjà été exportés/.test(msgs[0]))e.push('pas de confirmation au 2e export');
+    if((await g.evaluate(()=>window.__CSV)).length)e.push('fichiers créés malgré l’annulation');
+    e.push(...errG.splice(0))});
+  // Portail client
+  const errP=[];const pp=await page(browser,errP);
+  await etape('Portail : chargement',async e=>{await pp.goto('http://gestion.test/portail.html',{waitUntil:'networkidle0'});await pause(800);e.push(...errP.splice(0))});
+  // Comptabilité
+  const errA=[];const pa=await page(browser,errA);
+  await etape('Comptabilité : chargement',async e=>{await pa.goto('http://gestion.test/index.html',{waitUntil:'networkidle0'});await pause(800);e.push(...errA.splice(0))});
+  await browser.close();
+  console.log(echecs?`\n${echecs} échec(s)`:'\nTout passe');process.exit(echecs?1:0)})();

@@ -11,9 +11,17 @@ const rtId=c=>'BCPA-'+String(c.id).replace(/-/g,'').slice(0,10).toUpperCase();
 const rtCsv=(cols,rows)=>[cols,...rows].map(r=>r.map(v=>{const x=String(v??'');return /[",\n;]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(',')).join('\r\n')+'\r\n';
 const rtMDY=iso=>`${iso.slice(5,7)}/${iso.slice(8,10)}/${iso.slice(0,4)}`;
 function rtTelecharger(nom,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv;charset=utf-8'}));a.download=nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
-document.addEventListener('click',e=>{if(!e.target.closest('#rtExp'))return;
-  const L=ACCD.filter(a=>a.statut==='actif').map(a=>({a,c:CLI.find(x=>x.id===a.client_id)})).filter(x=>x.c);
+/* Suivi des exports : cc_parametres « rotessa » garde, pour chaque accord exporté, une empreinte de ce qui compte pour Rotessa
+   (banque, montant, jour). Au prochain export, on propose de n'envoyer que les accords nouveaux ou modifiés, pour éviter les doublons. */
+const rtEmpreinte=a=>[a.institution,a.transit,a.compte,a.montant,a.jour,a.categorie].map(v=>String(v??'').replace(/\s/g,'')).join('|');
+document.addEventListener('click',async e=>{if(!e.target.closest('#rtExp'))return;
+  let L=ACCD.filter(a=>a.statut==='actif').map(a=>({a,c:CLI.find(x=>x.id===a.client_id)})).filter(x=>x.c);
   if(!L.length){notify('Aucun accord de débits préautorisés actif à exporter.',1);return}
+  let suivi={};try{const{data}=await sb.from('cc_parametres').select('valeur').eq('cle','rotessa').maybeSingle();suivi=data?.valeur?.exportes||{}}catch(_){}
+  const neufs=L.filter(({a})=>suivi[a.id]!==rtEmpreinte(a));
+  if(neufs.length<L.length){
+    if(!neufs.length){if(!confirm(`Les ${L.length} accords actifs ont déjà été exportés pour Rotessa, sans changement depuis.\n\nOK : tout exporter de nouveau (attention aux doublons dans Rotessa).\nAnnuler : ne rien faire.`))return}
+    else if(confirm(`${L.length-neufs.length} accord(s) déjà exporté(s) sans changement, ${neufs.length} nouveau(x) ou modifié(s).\n\nOK : exporter seulement les ${neufs.length} nouveau(x) ou modifié(s).\nAnnuler : tout exporter de nouveau.`))L=neufs}
   const auj=jourISO(),err=[];
   const clients=[],prelev=[];
   for(const{a,c}of L){
@@ -30,6 +38,8 @@ document.addEventListener('click',e=>{if(!e.target.closest('#rtExp'))return;
     prelev.push([id,mt.toFixed(2),'Monthly',rtMDY(d),'',`Honoraires mensuels${k?.numero?' — contrat '+k.numero:''}`]);
   }
   if(!clients.length){notify('Aucun accord exportable : coordonnées bancaires incomplètes ('+err.join(', ')+').',1);return}
+  const exp={...suivi};for(const{a,c}of L)if(!err.includes(c.nom))exp[a.id]=rtEmpreinte(a);
+  sb.from('cc_parametres').upsert({cle:'rotessa',valeur:{exportes:exp},updated_at:instantISO()}).then(({error})=>{if(error)console.warn('suivi Rotessa',error)});
   rtTelecharger(`Rotessa-1-clients-${auj}.csv`,rtCsv(RT_COLS.clients,clients));
   setTimeout(()=>rtTelecharger(`Rotessa-2-prelevements-${auj}.csv`,rtCsv(RT_COLS.prelev,prelev)),600);
   const m=$('fdM');if(m){m.innerHTML=`✓ ${clients.length} client(s) exporté(s) pour Rotessa, en deux fichiers : importez d’abord <strong>Rotessa-1-clients</strong> (Customers › New › New Customer › CSV Upload), puis <strong>Rotessa-2-prelevements</strong> (Customers › New › New Transaction › CSV Upload). Les fichiers contiennent des numéros de compte : supprimez-les après l’import.${err.length?` <br>Non exportés (coordonnées bancaires incomplètes) : ${esc(err.join(', '))}`:''}`;m.className='msg ok'}

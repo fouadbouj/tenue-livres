@@ -211,12 +211,27 @@ const argent = (v: number) => new Intl.NumberFormat("fr-CA", { style: "currency"
 const prenomDe = (c: any) => { const ct = String(c?.contact || "").trim(); if (ct) return ct.split(/\s+/)[0]; return c?.type === "particulier" ? String(c?.nom || "").trim().split(/\s+/)[0] : ""; };
 const jours = (d: string | null | undefined, auj: Date) => (d ? (auj.getTime() - new Date(d).getTime()) / 864e5 : 9999);
 
+/* Jours fériés du Québec (date de Montréal) : aucune relance automatique ces jours-là (Noël, Jour de l'An, etc.).
+   Les relances reprennent le jour suivant; les délais (7, 14, 30 jours) restent les mêmes. */
+export function jourFerieQc(isoJour: string): boolean {
+  const y = +isoJour.slice(0, 4), D = (m: number, j: number) => new Date(Date.UTC(y, m - 1, j, 12)), f = (d: Date) => d.toISOString().slice(0, 10);
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, g0 = Math.floor((b + 8) / 25), g = Math.floor((b - g0 + 1) / 3),
+    h = (19 * a + b - dd - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    mo = Math.floor((h + l - 7 * m + 114) / 31), jo = (h + l - 7 * m + 114) % 31 + 1;
+  const paques = D(mo, jo), vend = new Date(paques.getTime() - 2 * 864e5), lundiP = new Date(paques.getTime() + 864e5);
+  const lundiAvant = (m: number, j: number) => { const d = D(m, j); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() - 1); return d; };
+  const nieme = (m: number, n: number) => { const d = D(m, 1); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d; };
+  return new Set([D(1, 1), D(1, 2), vend, lundiP, lundiAvant(5, 24), D(6, 24), D(7, 1), nieme(9, 1), nieme(10, 2), D(12, 24), D(12, 25), D(12, 26), D(12, 31)].map(f)).has(isoJour);
+}
+const jourMontreal = (d: Date) => d.toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
+
 export async function relances(admin: any) {
   const auj = new Date(), site = Deno.env.get("SITE_URL") || "https://app.boujradcpa.com";
   const { data: pr } = await admin.from("cc_parametres").select("cle,valeur").in("cle", ["facturation", "courriels"]);
   const P = (pr || []).find((x: any) => x.cle === "facturation")?.valeur || {}, M = { ...MODELES_DEF, ...((pr || []).find((x: any) => x.cle === "courriels")?.valeur || {}) };
   const R = P.relances || {};
   const out = { factures: 0, contrats: 0, mr69: 0, arc: 0, erreurs: [] as string[] };
+  if (jourFerieQc(jourMontreal(auj))) return { ...out, ferie: jourMontreal(auj) };
   // numéro d'entreprise du cabinet (⚙ › Représentant auprès des gouvernements), à donner au client pour qu'il nous ajoute
   let NE: string | null = null;
   // Nom affiché par l'ARC pour notre numéro (dénomination encore enregistrée à l'ARC), réglé dans Configuration › Représentant
