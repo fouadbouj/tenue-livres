@@ -88,7 +88,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
     /* partie d'un relevé coupée à l'import : son solde au ${xf} avait été calculé en avançant. On le recalcule à rebours depuis le solde
        de fin IMPRIMÉ du relevé (gardé avec la partie d'après) moins les opérations d'après la fin d'exercice; s'ils diffèrent, on prend le second */
     S.forEach((s,i)=>{if(s.au!==xf||!/\(partie dans l’exercice\)/.test(s.nom||''))return;const base=(s.nom||'').replace(/ \(partie dans l’exercice\).*$/,'');
-      const f=(C.attenteSt||[]).find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
+      const f=[...(C.attenteSt||[]),...(C.stmts||[])].find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
       const apres=(C.attente||[]).filter(x=>x.src===src&&x.date>xf&&x.date<=f.au).reduce((a,x)=>a+x.amt,0),arr=f.sf-apres;
       if(Math.abs(arr-s.sf)>0)S[i]=Object.assign(Object.create(null),s,{sf:arr,info:`Solde au ${xf} recalculé depuis le solde de fin imprimé (${fmtN(f.sf)} $) moins les opérations d’après le ${xf} (${fmtN(apres)} $); le calcul fait à l’import donnait ${fmtN(s.sf)} $.`});if(S[i]!==s)tx.forEach(t=>{if(t.st_===s)t.st_=S[i]})});}}
   /* on montre les relevés de l'exercice affiché; ceux des autres exercices restent dans le calcul (chaînage des soldes) mais sont masqués */

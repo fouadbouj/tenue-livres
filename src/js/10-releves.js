@@ -100,7 +100,9 @@ function stmtExercice(st,list){const b=exBornesImp();if(!st||!b)return st;const[
   if(st.au<xd||st.du>xf){if(!deja(st))C.attenteSt=[...(C.attenteSt||[]),st];return null}
   const sum=f=>list.filter(f).reduce((a,x)=>a+x.amt,0);let{du,au,sd,sf}=st;const parts=[];
   if(du<xd&&au>=xd){const s0={...st,au:addDays(xd,-1),sf:sd+sum(x=>x.date<xd),nom:st.nom+' (avant l’exercice)'};parts.push(s0);sd=s0.sf;du=xd}
-  let fin=null;if(au>xf&&du<=xf){fin={...st,du:addDays(xf,1),sd:sd+sum(x=>x.date>=du&&x.date<=xf),nom:st.nom+' (après la fin d’exercice)'};au=xf;sf=fin.sd}
+  /* solde à la fin d'exercice : à rebours depuis le solde de fin IMPRIMÉ, moins les opérations d'après la fin d'exercice.
+     (En avançant depuis le solde de début, un paiement de carte déjà jumelé au virement de la banque pouvait être oublié : écart = le paiement.) */
+  let fin=null;if(au>xf&&du<=xf){const bord=st.sf-sum(x=>x.date>xf);fin={...st,du:addDays(xf,1),sd:bord,nom:st.nom+' (après la fin d’exercice)'};au=xf;sf=bord}
   if(fin)parts.push(fin);C.attenteSt=[...(C.attenteSt||[]),...parts.filter(p=>!deja(p))];
   return{...st,du,au,sd,sf,nom:st.nom+(parts.length?' (partie dans l’exercice)':'')}}
 async function importAny0(list){

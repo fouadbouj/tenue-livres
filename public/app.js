@@ -1027,7 +1027,9 @@ function stmtExercice(st,list){const b=exBornesImp();if(!st||!b)return st;const[
   if(st.au<xd||st.du>xf){if(!deja(st))C.attenteSt=[...(C.attenteSt||[]),st];return null}
   const sum=f=>list.filter(f).reduce((a,x)=>a+x.amt,0);let{du,au,sd,sf}=st;const parts=[];
   if(du<xd&&au>=xd){const s0={...st,au:addDays(xd,-1),sf:sd+sum(x=>x.date<xd),nom:st.nom+' (avant l’exercice)'};parts.push(s0);sd=s0.sf;du=xd}
-  let fin=null;if(au>xf&&du<=xf){fin={...st,du:addDays(xf,1),sd:sd+sum(x=>x.date>=du&&x.date<=xf),nom:st.nom+' (après la fin d’exercice)'};au=xf;sf=fin.sd}
+  /* solde à la fin d'exercice : à rebours depuis le solde de fin IMPRIMÉ, moins les opérations d'après la fin d'exercice.
+     (En avançant depuis le solde de début, un paiement de carte déjà jumelé au virement de la banque pouvait être oublié : écart = le paiement.) */
+  let fin=null;if(au>xf&&du<=xf){const bord=st.sf-sum(x=>x.date>xf);fin={...st,du:addDays(xf,1),sd:bord,nom:st.nom+' (après la fin d’exercice)'};au=xf;sf=bord}
   if(fin)parts.push(fin);C.attenteSt=[...(C.attenteSt||[]),...parts.filter(p=>!deja(p))];
   return{...st,du,au,sd,sf,nom:st.nom+(parts.length?' (partie dans l’exercice)':'')}}
 async function importAny0(list){
@@ -1856,7 +1858,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
     /* partie d'un relevé coupée à l'import : son solde au ${xf} avait été calculé en avançant. On le recalcule à rebours depuis le solde
        de fin IMPRIMÉ du relevé (gardé avec la partie d'après) moins les opérations d'après la fin d'exercice; s'ils diffèrent, on prend le second */
     S.forEach((s,i)=>{if(s.au!==xf||!/\(partie dans l’exercice\)/.test(s.nom||''))return;const base=(s.nom||'').replace(/ \(partie dans l’exercice\).*$/,'');
-      const f=(C.attenteSt||[]).find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
+      const f=[...(C.attenteSt||[]),...(C.stmts||[])].find(x=>x.src===src&&x.du===addDays(xf,1)&&(x.nom||'').startsWith(base));if(!f||f.sf==null)return;
       const apres=(C.attente||[]).filter(x=>x.src===src&&x.date>xf&&x.date<=f.au).reduce((a,x)=>a+x.amt,0),arr=f.sf-apres;
       if(Math.abs(arr-s.sf)>0)S[i]=Object.assign(Object.create(null),s,{sf:arr,info:`Solde au ${xf} recalculé depuis le solde de fin imprimé (${fmtN(f.sf)} $) moins les opérations d’après le ${xf} (${fmtN(apres)} $); le calcul fait à l’import donnait ${fmtN(s.sf)} $.`});if(S[i]!==s)tx.forEach(t=>{if(t.st_===s)t.st_=S[i]})});}}
   /* on montre les relevés de l'exercice affiché; ceux des autres exercices restent dans le calcul (chaînage des soldes) mais sont masqués */
