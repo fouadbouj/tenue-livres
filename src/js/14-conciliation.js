@@ -81,7 +81,7 @@ async function runRec(force,o){const src=o?.src||$('recSrc').value;const R0=RECD
       const du=s.du<xd?xd:s.du,au=s.au>xf?xf:s.au,sd=s.du<xd?s.sd+som(x=>x.date<xd):s.sd;let sf=s.sf,doute='';
       if(s.au>xf){const arr=s.sf-som(x=>x.date>xf),av=sd+som(x=>x.date>=du&&x.date<=xf),apres=cand.some(x=>x.date>xf);
         /* deux calculs : à rebours depuis le solde de fin imprimé, et en avançant depuis le solde de début; s'ils diffèrent, on garde le plus sûr et on le signale */
-        sf=av;if(arr!==av&&apres)doute=` À rebours depuis le solde de fin imprimé, on obtient ${fmtN(arr)} $ : normal si les opérations d’après le ${xf} ne sont pas toutes versées.`}
+        sf=apres?arr:av;if(arr!==av&&apres)doute=` Calculé à rebours depuis le solde de fin imprimé (${fmtN(s.sf)} $) moins les opérations d’après le ${xf}; en avançant depuis le solde de début, on obtenait ${fmtN(av)} $ (un virement jumelé, comme un paiement de carte, n’y est pas compté).`}
       const v={...s,du,au,sd,sf,nom:(s.nom||'')+' (partie dans l’exercice)',info:`Relevé du ${s.du} au ${s.au}; solde ${s.au>xf?'au '+xf:'au '+xd} calculé d’après ses opérations.${doute}`};
       tx.forEach(t=>{if(t.st_===s)t.st_=(t.date>=du&&t.date<=au)?v:'hors'});S2.push(v)}
     S.length=0;S.push(...S2);
