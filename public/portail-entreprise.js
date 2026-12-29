@@ -64,7 +64,10 @@ async function loadEnts(){$('ent').innerHTML='<div class="card"><p class="sub">C
    sans ce filtre, un employé connecté au portail verrait les dossiers de tous les clients. */
 let LIE=false;
 async function mesIds(){if(!LIE){LIE=true;try{await limite(sb.rpc('pc_lier_par_courriel'),8000)}catch(e){}}const r=await limite(sb.rpc('pc_mes_entreprises'));if(r.error)throw r.error;return (r.data||[]).map(x=>typeof x==='string'?x:x.pc_mes_entreprises||Object.values(x)[0])}
-async function mesEnts(){const ids=await mesIds();if(!ids.length)return{data:[],error:null};return limite(sb.from('cc_clients').select('*').in('id',ids).order('nom'))}
+async function mesEnts(){const ids=await mesIds();if(!ids.length)return{data:[],error:null};
+  /* fiche sans les champs internes du cabinet (supabase/securite_portail.sql); ancienne lecture directe si la fonction n'existe pas encore */
+  const r=await limite(sb.rpc('pc_mes_fiches'));if(!r.error&&Array.isArray(r.data))return{data:r.data.filter(x=>ids.includes(x.id)),error:null};
+  return limite(sb.from('cc_clients').select('*').in('id',ids).order('nom'))}
 async function loadEnts0(){
   if(invite&&!sessionStorage.getItem('inv-'+invite)){sessionStorage.setItem('inv-'+invite,'1');const err=await limite(join(invite,false)).catch(e=>e?.message||'erreur');if(!err||/utilis|déjà|already|invalide|introuvable/i.test(String(err))){try{localStorage.removeItem(INVK)}catch(e){}}}
   const{data,error}=await mesEnts();ENTS=data||[];nommerOnglet();

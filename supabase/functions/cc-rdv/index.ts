@@ -190,7 +190,12 @@ async function trousseTest(A: any) {
   return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
 }
 // deno-lint-ignore no-explicit-any
-async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
+// Rôle vérifié avec le jeton de l'utilisateur : tl_est_admin()/tl_est_membre() exigent aussi la double authentification
+// (une vérification avec la clé de service la contournerait).
+async function roleOk(req: Request, fn: "tl_est_admin" | "tl_est_membre") {
+  const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data } = await u.rpc(fn); return data === true;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -200,7 +205,7 @@ Deno.serve(async (req) => {
     // Trousse de test : confirmation de rendez-vous (aux adresses de test, réservé aux administrateurs)
     if (b.action === "test") {
       const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
-      if (!user || !(await estAdmin(A, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      if (!user || !(await roleOk(req, "tl_est_admin"))) return json({ error: "réservé aux administrateurs (double authentification requise)" }, 403);
       const { to, cli } = await trousseTest(A);
       if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
       const debut = new Date(Date.now() + 3 * 864e5), quand = longue(debut);
@@ -214,8 +219,8 @@ Deno.serve(async (req) => {
     if (b.action === "agenda") {
       const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
       if (!user) return json({ error: "connexion requise" }, 401);
+      if (!(await roleOk(req, "tl_est_membre"))) return json({ error: "réservé au cabinet (double authentification requise)" }, 403);
       const { data: mb } = await A.from("tl_membres").select("role").eq("user_id", user.id).maybeSingle();
-      if (!mb) return json({ error: "réservé au cabinet" }, 403);
       const de = new Date(String(b.de || "")), a = new Date(String(b.a || ""));
       if (isNaN(+de) || isNaN(+a) || a <= de || +a - +de > 62 * 864e5) return json({ error: "période invalide" }, 400);
       const C = conseillers(R); if (!C.length) return json({ evenements: [], conseillers: 0 });

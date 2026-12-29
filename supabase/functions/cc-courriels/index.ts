@@ -388,7 +388,7 @@ Deno.serve(async (req) => {
     if (!autorise) {
       const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
       const { data: { user } } = await sb.auth.getUser();
-      if (user) autorise = !!(await admin.from("tl_membres").select("user_id").eq("user_id", user.id).maybeSingle()).data;
+      if (user) autorise = (await sb.rpc("tl_est_membre")).data === true; // exige aussi la double authentification
     }
     if (!autorise) return json({ error: "non autorisé" }, 401);
     // Lien à jour vers le courriel d'une tâche (le courriel a pu être déplacé depuis)

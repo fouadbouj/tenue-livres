@@ -194,7 +194,12 @@ async function trousseTest(A: any) {
   return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
 }
 // deno-lint-ignore no-explicit-any
-async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
+// Rôle vérifié avec le jeton de l'utilisateur : tl_est_admin()/tl_est_membre() exigent aussi la double authentification
+// (une vérification avec la clé de service la contournerait).
+async function roleOk(req: Request, fn: "tl_est_admin" | "tl_est_membre") {
+  const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data } = await u.rpc(fn); return data === true;
+}
 
 // ---- Relances automatiques : factures impayées, procurations MR-69 à signer, autorisations ARC à confirmer ----
 // Textes : modèles de courriel du cabinet (cc_parametres « courriels »), sinon ces textes par défaut (mêmes clés que public/courriels.js).
@@ -404,7 +409,7 @@ Deno.serve(async (req) => {
     // Trousse de test : demandes de documents TPS/TVQ (demande et rappel) et relances (facture, MR-69, ARC)
     if (body.test) {
       const { data: { user } } = await createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } }).auth.getUser();
-      if (!user || !(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      if (!user || !(await roleOk(req, "tl_est_admin"))) return json({ error: "réservé aux administrateurs (double authentification requise)" }, 403);
       const { to, cli } = await trousseTest(admin);
       if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
       const c = { ...cli, documents: cli.documents || "• Relevés bancaires et de cartes de crédit de la période\n• Factures de ventes et d'achats\n• Reçus de dépenses" } as Client;

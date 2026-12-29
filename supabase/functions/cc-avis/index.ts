@@ -123,7 +123,12 @@ async function trousseTest(A: any) {
   return { to, cli: { id: "essai", nom: "Entreprise Essai inc.", contact: "Prénom", courriel: to[0] || null, ...(cli || {}) } };
 }
 // deno-lint-ignore no-explicit-any
-async function estAdmin(A: any, uid: string) { const { data } = await A.from("tl_membres").select("role").eq("user_id", uid).maybeSingle(); return data?.role === "admin"; }
+// Rôle vérifié avec le jeton de l'utilisateur : tl_est_admin()/tl_est_membre() exigent aussi la double authentification
+// (une vérification avec la clé de service la contournerait).
+async function roleOk(req: Request, fn: "tl_est_admin" | "tl_est_membre") {
+  const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data } = await u.rpc(fn); return data === true;
+}
 const ACCUSE_DEF = { objet: "Nous avons bien reçu vos documents", texte: "Bonjour {prenom},\n\nNous avons bien reçu {quoi}, merci!\n\nNotre équipe s’en occupe et les traitera dans les meilleurs délais. Nous vous écrirons si un renseignement ou un document manque.\n\nVous pouvez suivre votre dossier dans votre portail client : {lien}\n\nCordialement," };
 // deno-lint-ignore no-explicit-any
 function texteDPA(cli: any, k: any, acc2: any) {
@@ -459,7 +464,7 @@ ${String(body.pile || "—").slice(0, 3000)}
     if (!user) return json({ error: "non connecté" }, 401);
     // Invitation d'un membre de l'équipe (administrateur seulement) : courriel avec le lien de création du compte
     if (body.action === "invitation") {
-      if (!(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      if (!(await roleOk(req, "tl_est_admin"))) return json({ error: "réservé aux administrateurs (double authentification requise)" }, 403);
       const to = String(body.email || "").trim().toLowerCase();
       const { data: inv } = await admin.from("tl_invitations").select("email,role").eq("email", to).maybeSingle();
       if (!inv) return json({ error: "aucune invitation pour ce courriel" }, 404);
@@ -536,7 +541,7 @@ Boujrad CPA Inc.`);
 
     // Trousse de test : tous les courriels que ce module peut envoyer à un client, d'un coup, aux adresses de test (sans attendre les dates)
     if (body.action === "test") {
-      if (!(await estAdmin(admin, user.id))) return json({ error: "réservé aux administrateurs" }, 403);
+      if (!(await roleOk(req, "tl_est_admin"))) return json({ error: "réservé aux administrateurs (double authentification requise)" }, 403);
       const { to, cli } = await trousseTest(admin);
       if (!to.length) return json({ error: "aucune adresse de test (⚙ › Trousse de test)" }, 400);
       const T = "[TEST] ", ymdT = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString("fr-CA", { timeZone: "America/Toronto" });
