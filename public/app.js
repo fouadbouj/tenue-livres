@@ -1793,7 +1793,11 @@ async function pairAgir(id,defaire){if(P&&pTimer)savePerNow();await pWriting;con
   audit(defaire?'Appariement défait':'Appariement confirmé',id);LED=null;RECEXT=true;const y=window.scrollY;await runRec(true);window.scrollTo(0,y)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pconf],[data-pdef]');if(!b)return;e.preventDefault();b.disabled=true;pairAgir(b.dataset.pconf||b.dataset.pdef,!!b.dataset.pdef)});
 let PAIRCHK=new Set(),RECEXT=false;
-function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(e=>{console.error('appariement',e);msg('Appariement des virements impossible : '+(e?.message||e))})}const srcs=[...new Set([...srcAccounts().map(p=>p[0]),...(C.stmts||[]).map(s=>s.src)])];
+function initRec(){/* à chaque ouverture de la conciliation : appariement des virements entre comptes (un relevé a pu s'ajouter) */if(C){PAIRCHK.add(C.id);pairInterne().then(()=>{LED=null;if(tab==='rec')runRec(true)}).catch(e=>{console.error('appariement',e);msg('Appariement des virements impossible : '+(e?.message||e))})}/* seulement les comptes qui ont quelque chose à concilier : un relevé versé ou des transactions au grand livre */
+  const tous=[...new Set([...srcAccounts().map(p=>String(p[0])),...(C.stmts||[]).map(s=>String(s.src))])],actifs=new Set((C.stmts||[]).map(s=>String(s.src)));
+  (LED||[]).forEach(e=>e.lines.forEach(l=>actifs.add(String(l[0]))));
+  let srcs=tous.filter(a=>actifs.has(String(a)));if(!srcs.length)srcs=tous;
+  if(!LED&&C)loadLedger().then(L=>{LED=L;if(tab==='rec'&&srcs.length<tous.length&&L.some(e=>e.lines.some(l=>tous.includes(String(l[0]))&&!srcs.includes(String(l[0])))))initRec()}).catch(()=>{});
   $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=RECVOULU&&srcs.includes(RECVOULU)?RECVOULU:C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';RECVOULU='';runRec()}
 $('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>runRec();
 /* journal de conciliation détaillé (comme Sage 50) : chaque transaction du relevé, à pointer; solde cumulé; pointées vs relevé */
