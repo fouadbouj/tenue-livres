@@ -24,8 +24,14 @@ function initRec(){/* à chaque ouverture de la conciliation : appariement des v
   (LED||[]).forEach(e=>e.lines.forEach(l=>actifs.add(String(l[0]))));
   let srcs=tous.filter(a=>actifs.has(String(a)));if(!srcs.length)srcs=tous;
   if(!LED&&C)loadLedger().then(L=>{LED=L;if(tab==='rec'&&srcs.length<tous.length&&L.some(e=>e.lines.some(l=>tous.includes(String(l[0]))&&!srcs.includes(String(l[0])))))initRec()}).catch(()=>{});
-  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=RECVOULU&&srcs.includes(RECVOULU)?RECVOULU:C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';RECVOULU='';runRec()}
-$('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>runRec();
+  $('recSrc').innerHTML=srcs.map(a=>`<option value="${esc(a)}">${esc(a+' '+accName(a))}</option>`).join('');$('recSrc').value=RECVOULU&&srcs.includes(RECVOULU)?RECVOULU:C.src&&srcs.includes(C.src)?C.src:srcs[0]||'';RECVOULU='';recHorsPlan();runRec()}
+$('recGo').onclick=()=>runRec(true);$('recSrc').onchange=()=>{recHorsPlan();runRec()};
+/* compte utilisé mais absent du plan comptable (affiché « hors plan ») : l'ajouter au plan en un clic */
+function recHorsPlan(){const el=$('recHP'),a=$('recSrc').value;if(!el)return;if(!a||PLAN.some(p=>p[0]===a)){el.hidden=true;el.innerHTML='';return}
+  const nom=(C.stmts||[]).find(s=>s.src===a&&s.nom)?.nom?.replace(/\s*\(.*$/,'').replace(/\.pdf$/i,'').slice(0,60)||'';
+  el.hidden=false;el.innerHTML=`Le compte <b>${esc(a)}</b> n’est pas dans le plan comptable (« hors plan »). <input id="recHPn" placeholder="Nom du compte, ex. Banque RBC" value="${esc(nom)}" style="min-width:240px"> <button id="recHPgo" class="pri">Ajouter au plan</button>`;
+  $('recHPgo').onclick=()=>{const nm=$('recHPn').value.trim();if(!nm){$('recHPn').focus();return}addAccount(a,nm);audit('Compte ajouté au plan',`${a} ${nm} (depuis la conciliation)`);
+    if(typeof initRec==='function'&&tab==='rec'){RECVOULU=a;initRec()}}}
 /* journal de conciliation détaillé (comme Sage 50) : chaque transaction du relevé, à pointer; solde cumulé; pointées vs relevé */
 let RECD=null;
 function recDetail(i,tr){const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('recdet')){nx.remove();return}

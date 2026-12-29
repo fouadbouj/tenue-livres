@@ -175,11 +175,12 @@ async function start(){window.PORTAIL={sb,U,esc};const pret=()=>document.dispatc
 
 /* ---------- connexion ---------- */
 let mode='in';const M=(t,e)=>{$('aM').textContent=t;$('aM').className='msg '+(e?'err':'ok')};
-function setMode(m){mode=m;$('tIn').setAttribute('aria-pressed',m==='in');$('tNew').setAttribute('aria-pressed',m==='new');$('lNom').hidden=$('lP2').hidden=m!=='new';$('aForgot').hidden=m==='new';$('aGo').textContent=m==='new'?'Créer mon compte':'Se connecter';$('aP').autocomplete=m==='new'?'new-password':'current-password';M('')}
+function setMode(m){mode=m;$('tIn').setAttribute('aria-pressed',m==='in');$('tNew').setAttribute('aria-pressed',m==='new');$('lNom').hidden=$('lP2').hidden=m!=='new';if($('lCons')){$('lCons').hidden=m!=='new';$('lCons').style.display=m==='new'?'flex':''}$('aForgot').hidden=m==='new';$('aGo').textContent=m==='new'?'Créer mon compte':'Se connecter';$('aP').autocomplete=m==='new'?'new-password':'current-password';M('')}
 $('tIn').onclick=()=>setMode('in');$('tNew').onclick=()=>setMode('new');
 $('aF').onsubmit=async e=>{e.preventDefault();const em=$('aE').value.trim(),pw=$('aP').value;
   if(mode==='new'){if(pw.length<8){M('Le mot de passe doit avoir au moins 8 caractères.',1);return}if(pw!==$('aP2').value){M('Les mots de passe ne correspondent pas.',1);return}
-    const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{nom:$('aN').value.trim()},emailRedirectTo:location.origin+location.pathname}});
+    if($('aCons')&&!$('aCons').checked){M('Cochez la case de consentement à la politique de confidentialité pour créer votre compte.',1);return}
+    const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{nom:$('aN').value.trim(),consentement_confidentialite:new Date().toISOString(),politique_confidentialite:'2026-12-29'},emailRedirectTo:location.origin+location.pathname}});
     if(error){M(/registered|exists/i.test(error.message)?'Un compte existe déjà avec ce courriel : connectez-vous.':error.message,1);return}
     if(data.session){U=data.user;start()}else M('Compte créé. Ouvrez le courriel de confirmation que nous venons de vous envoyer, puis revenez vous connecter.');return}
   M('Connexion…');const{data,error}=await sb.auth.signInWithPassword({email:em,password:pw});
