@@ -677,7 +677,8 @@ ul.todo div{flex:1;font-weight:600}ul.todo small{display:block;color:var(--mute)
       <div id="dpLots"></div>
     </details>
     <div class="panel">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Écritures de journal</h2><div class="row"><button id="jeNew" class="pri sm">Nouvelle écriture</button><button id="jePaie" class="sm">Paie de l'actionnaire</button></div></div>
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Écritures de journal</h2><div class="row"><button id="jeNew" class="pri sm">Nouvelle écriture</button><button id="jePaie" class="sm">Paie de l'actionnaire</button><button id="jeImp" class="sm" title="Excel ou CSV : Date, Réf., Description, Compte, Débit, Crédit">Importer (Excel)</button></div></div>
+      <input type="file" id="jeImpFile" accept=".xlsx,.xls,.csv,.txt" hidden><div id="jeImpBox" class="panel" hidden style="background:var(--bg)"></div>
       
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><label class="row" style="gap:6px"><input type="checkbox" id="jeAll"> Afficher tous les exercices</label><input id="jeQ" type="search" placeholder="Rechercher (description, réf., no de compte, montant)" style="flex:1;min-width:240px;max-width:420px"></div>
       <div id="jeForm" hidden class="panel" style="background:var(--bg)">
