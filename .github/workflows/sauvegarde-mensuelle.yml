@@ -22,28 +22,35 @@ jobs:
       SAUVEGARDE_PHRASE: ${{ secrets.SAUVEGARDE_PHRASE }}
     steps:
       - uses: actions/checkout@v4
+      # Tant que les 3 secrets ne sont pas ajoutés, la sauvegarde est sautée (avertissement, sans échec ni courriel d'erreur).
       - name: Vérifier les secrets
+        id: sec
         run: |
-          for v in SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY SAUVEGARDE_PHRASE; do
-            if [ -z "${!v}" ]; then echo "::error::Secret $v manquant (Settings > Secrets and variables > Actions)"; exit 1; fi
-          done
+          ok=1; for v in SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY SAUVEGARDE_PHRASE; do
+            if [ -z "${!v}" ]; then echo "::warning::Secret $v pas encore ajouté : sauvegarde sautée."; ok=0; fi
+          done; echo "ok=$ok" >> "$GITHUB_OUTPUT"
       - name: Client PostgreSQL 17
+        if: steps.sec.outputs.ok == '1'
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17 >/dev/null
       - name: Base de données
+        if: steps.sec.outputs.ok == '1'
         run: |
           mkdir -p sauvegarde
           /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n storage -f sauvegarde/base.dump
           ls -lh sauvegarde/base.dump
       - uses: actions/setup-node@v4
+        if: steps.sec.outputs.ok == '1'
         with:
           node-version: 20
       - name: Fichiers du stockage
+        if: steps.sec.outputs.ok == '1'
         run: node outils/sauvegarde-stockage.mjs sauvegarde/stockage
       - name: Chiffrer
+        if: steps.sec.outputs.ok == '1'
         run: |
           M=$(date -u +%Y-%m)
           tar czf - sauvegarde | gpg --batch --yes --pinentry-mode loopback --passphrase "$SAUVEGARDE_PHRASE" --symmetric --cipher-algo AES256 -o "sauvegarde-$M.tar.gz.gpg"
@@ -51,6 +58,7 @@ jobs:
           ls -lh "sauvegarde-$M.tar.gz.gpg"
           echo "M=$M" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
+        if: steps.sec.outputs.ok == '1'
         with:
           name: sauvegarde-${{ env.M }}
           path: sauvegarde-${{ env.M }}.tar.gz.gpg
