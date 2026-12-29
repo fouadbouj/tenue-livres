@@ -8,8 +8,8 @@ const jiNum=s=>{const t=String(s||'').replace(/\s|\$/g,'').replace(/[()]/g,'');i
 function jiDate(s){s=String(s||'').trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return`${m[1]}-${m[2]}-${m[3]}`;
   m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return''}
 function jiCompte(v){const s=String(v||'').trim();if(!s)return null;const code=s.match(/^(\d{3,6})\b/)?.[1];if(code&&PLAN.some(p=>p[0]===code))return code;
-  const n=norm(s.replace(/^\d{3,6}\s*/,''));const p=PLAN.find(([no,t])=>norm(t)===n);return p?p[0]:null}
-async function jeImporter(f){const rows=await rowsOf(f);const H=i=>norm(i);let h=-1,col={};
+  const nn=x=>norm(x).replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();const n=nn(s.replace(/^\d{3,6}\s*/,''));const p=PLAN.find(([no,t])=>nn(t)===n);return p?p[0]:null}
+async function jeImporter(f){const rows=await rowsOf(f);const H=i=>norm(i).toLowerCase();let h=-1,col={};
   for(let i=0;i<Math.min(rows.length,15);i++){const r=rows[i].map(H);const f2=k=>r.findIndex(x=>k.test(x));
     const c={date:f2(/^date/),ref:f2(/^(ref|no|num|#)/),desc:f2(/^(desc|libel|memo)/),compte:f2(/^(compte|account)/),d:f2(/^(debit|dt)/),c:f2(/^(credit|ct)/)};
     if(c.date>=0&&c.compte>=0&&c.d>=0&&c.c>=0){h=i;col=c;break}}
