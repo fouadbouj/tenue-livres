@@ -6,15 +6,16 @@ function verif005(txt){const L=txt.split('\r\n').filter(Boolean),err=[];if(L.som
   let n=0,tot=0;L.filter(l=>l[0]==='D').forEach(l=>{for(let k=0;k<6;k++){const g=l.slice(24+k*240,24+(k+1)*240);if(!g.trim())continue;n++;tot+=+g.slice(3,13)}});
   const z=L.at(-1)||'';if(+z.slice(24,38)!==tot)err.push('le total du Z ne correspond pas');if(+z.slice(38,46)!==n)err.push('le nombre du Z ne correspond pas');
   return{err,n,tot:tot/100,lignes:L.length}}
-document.addEventListener('click',e=>{if(e.target.id!=='essGo')return;try{essFichier()}catch(err){essMsg('Erreur : '+esc(err.message||err),'err')}});
-function essFichier(){const p=PAR;
+document.addEventListener('click',e=>{if(e.target.id!=='essGo')return;essFichier().catch(err=>essMsg('Erreur : '+esc(err.message||err),'err'))});
+async function essFichier(){const p=PAR;
   const need=[['organisme',/^\d{10}$/,'numéro d’organisme (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour'],['codeEnt',/^\d{3}$/,'code de transaction (entreprise)']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){essMsg('Enregistrez d’abord ces paramètres Desjardins (plus haut) : '+esc(need.map(x=>x[2]).join(', '))+'.','err');return}
   const FDx=$('essD').value;if(!/^\d{4}-\d\d-\d\d$/.test(FDx)){essMsg('Choisissez une date.','err');return}
   if(!ouvrable(FDx)){essMsg(`Le ${dl(FDx)} n’est pas un jour ouvrable (fin de semaine ou férié). Choisissez une autre date.`,'err');return}
   const mt=Math.round(parseFloat(String($('essMt')?.value||'1').replace(/\s/g,'').replace(',','.'))*100)/100;if(!(mt>0&&mt<=100)){essMsg('Montant d’essai entre 0,01 $ et 100 $.','err');return}
   const sel=[...document.querySelectorAll('[data-essa]:checked')].map(x=>x.dataset.essa);if(!sel.length){essMsg('Cochez au moins un compte.','err');return}
-  const tx=sel.map((id,i)=>{const ac=ACCD.find(a=>a.id===id);return ac?{montant:mt,institution:ac.institution,transit:ac.transit,compte:String(ac.compte).replace(/\D/g,''),nom:ac.titulaire,categorie:ac.categorie,reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}
+  const CPT=await dpaComptes();
+  const tx=sel.map((id,i)=>{const ac=ACCD.find(a=>a.id===id);return ac?{montant:mt,institution:ac.institution,transit:ac.transit,compte:String(CPT.get(ac.id)??ac.compte).replace(/\D/g,''),nom:ac.titulaire,categorie:ac.categorie,reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}
     :{montant:mt,institution:'815',transit:p.transitRetour,compte:String(p.compteRetour).replace(/\D/g,''),nom:String(p.nomLong||'BOUJRAD CPA INC'),categorie:'entreprise',reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}});
   const ac=null,noms=tx.map(t=>t.nom).join(', ');
   const no=Math.max(0,...LOTS.map(l=>+l.numero_fichier||0))+1;

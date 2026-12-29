@@ -62,9 +62,9 @@ async function creerFactures(){const per=FD.slice(0,7),jr=+FD.slice(8,10),rows=A
   if(!ins.length)return;const{error}=await sb.from('cc_factures').insert(ins);const msg=error?'Création impossible : '+error.message:`${ins.length} facture(s) créée(s). Elles sont visibles dans le portail des clients.`;await load();$('fdM')&&($('fdM').textContent=msg);notify(msg,!!error)}
 async function genererFichier(){const p=PAR,need=[['organisme',/^\d{10}$/,'numéro d’organisme Desjardins (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){$('fdM').textContent='Complétez les paramètres : '+need.map(x=>x[2]).join(', ')+'.';$('fdM').className='msg err';setTimeout(()=>{TAB='conf';render();const d=document.querySelector('[data-sec="confparCard"]');if(d){d.open=true;d.scrollIntoView()}},1500);return}
-  const acc=ACCD.filter(a=>a.statut==='actif'&&accDate(a,FD)),tx=[],ids=[];
+  const acc=ACCD.filter(a=>a.statut==='actif'&&accDate(a,FD)),tx=[],ids=[];const CPT=await dpaComptes();
   for(const a of acc){const fs=FAC.filter(f=>f.client_id===a.client_id&&f.mode==='dpa'&&f.statut==='à prélever'&&f.date<=FD);if(!fs.length)continue;
-    const tot=F().r2(fs.reduce((s,f)=>s+ +f.total,0));tx.push({montant:tot,institution:a.institution,transit:a.transit,compte:a.compte,nom:a.titulaire,categorie:a.categorie,reference:fs.length===1?fs[0].numero:fs[0].numero+'+'+(fs.length-1),info:'HON '+FD.slice(0,7)});ids.push(...fs.map(f=>f.id))}
+    const tot=F().r2(fs.reduce((s,f)=>s+ +f.total,0));tx.push({montant:tot,institution:a.institution,transit:a.transit,compte:CPT.get(a.id)??a.compte,nom:a.titulaire,categorie:a.categorie,reference:fs.length===1?fs[0].numero:fs[0].numero+'+'+(fs.length-1),info:'HON '+FD.slice(0,7)});ids.push(...fs.map(f=>f.id))}
   if(!tx.length)return;if(!confirm(`Générer le fichier Desjardins : ${tx.length} débit(s), ${fmt(tx.reduce((s,t)=>s+t.montant,0))}, le ${dl(FD)}?`))return;
   const tot=F().r2(tx.reduce((s,t)=>s+t.montant,0));const{data:lot,error}=await sb.from('cc_lots_dpa').insert({date_prelevement:FD,nb:tx.length,total:tot,statut:'généré'}).select().single();
   if(error){$('fdM').textContent=error.message;return}
@@ -268,7 +268,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('a[data-acs
   if(b.id==='parSave'){const v={...PAR};document.querySelectorAll('[data-par]').forEach(i=>v[i.dataset.par]=i.value.trim());const rl={...(PAR.relances||{})};document.querySelectorAll('[data-rel]').forEach(i=>rl[i.dataset.rel]=i.value.trim());if(document.querySelector('[data-rel]'))v.relances=rl;if(document.querySelector('[data-niv]'))v.niveaux=niveaux().map(n=>({k:n.k,nom:n.nom,taux:(document.querySelector(`[data-niv="${n.k}"]`)?.value||'').trim()}));
     if(v.organisme&&!/^\d{10}$/.test(v.organisme)){$('parM').textContent='Le numéro d’organisme doit avoir 10 chiffres.';return}
     const{error}=await sb.from('cc_parametres').upsert({cle:'facturation',valeur:v,updated_at:instantISO()});$('parM').textContent=error?error.message:'Enregistré.';if(!error){PAR=v;notify('Paramètres de facturation enregistrés')}return}
-  if(ds.acshow){const a=ACCD.find(x=>x.id===ds.acshow);$('acNo').textContent=a.compte;b.remove();return}
+  if(ds.acshow){const a=ACCD.find(x=>x.id===ds.acshow);$('acNo').textContent=(await dpaComptes()).get(a.id)??a.compte;b.remove();return}
   if(ds.acst){const v=ds.v;if(v==='annulé'&&!confirm('Annuler l’accord de DPA? Aucun prélèvement ne sera plus fait pour ce client.'))return;
     await sb.from('cc_dpa_accords').update({statut:v,...(v==='annulé'?{annule_le:instantISO()}:{})}).eq('id',ds.acst);await load();return}
   if(b.id==='apGo'){const g=id=>$(id).value.trim(),m=parseFloat(g('apM').replace(',','.')),j=parseInt(g('apJ'))||1;

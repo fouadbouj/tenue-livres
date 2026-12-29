@@ -13,7 +13,7 @@ const rtMDY=iso=>`${iso.slice(5,7)}/${iso.slice(8,10)}/${iso.slice(0,4)}`;
 function rtTelecharger(nom,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv;charset=utf-8'}));a.download=nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 /* Suivi des exports : cc_parametres « rotessa » garde, pour chaque accord exporté, une empreinte de ce qui compte pour Rotessa
    (banque, montant, jour). Au prochain export, on propose de n'envoyer que les accords nouveaux ou modifiés, pour éviter les doublons. */
-const rtEmpreinte=a=>[a.institution,a.transit,a.compte,a.montant,a.jour,a.categorie].map(v=>String(v??'').replace(/\s/g,'')).join('|');
+const rtEmpreinte=a=>[a.institution,a.transit,String(a.compte||'').slice(-4),a.montant,a.jour,a.categorie].map(v=>String(v??'').replace(/\s/g,'')).join('|');
 document.addEventListener('click',async e=>{if(!e.target.closest('#rtExp'))return;
   let L=ACCD.filter(a=>a.statut==='actif').map(a=>({a,c:CLI.find(x=>x.id===a.client_id)})).filter(x=>x.c);
   if(!L.length){notify('Aucun accord de débits préautorisés actif à exporter.',1);return}
@@ -22,10 +22,10 @@ document.addEventListener('click',async e=>{if(!e.target.closest('#rtExp'))retur
   if(neufs.length<L.length){
     if(!neufs.length){if(!confirm(`Les ${L.length} accords actifs ont déjà été exportés pour Rotessa, sans changement depuis.\n\nOK : tout exporter de nouveau (attention aux doublons dans Rotessa).\nAnnuler : ne rien faire.`))return}
     else if(confirm(`${L.length-neufs.length} accord(s) déjà exporté(s) sans changement, ${neufs.length} nouveau(x) ou modifié(s).\n\nOK : exporter seulement les ${neufs.length} nouveau(x) ou modifié(s).\nAnnuler : tout exporter de nouveau.`))L=neufs}
-  const auj=jourISO(),err=[];
+  const auj=jourISO(),err=[];const CPT=await dpaComptes();
   const clients=[],prelev=[];
   for(const{a,c}of L){
-    const inst=String(a.institution||'').replace(/\D/g,'').padStart(3,'0'),tr=String(a.transit||'').replace(/\D/g,''),cpt=String(a.compte||'').replace(/\D/g,'');
+    const inst=String(a.institution||'').replace(/\D/g,'').padStart(3,'0'),tr=String(a.transit||'').replace(/\D/g,''),cpt=String(CPT.get(a.id)??a.compte??'').replace(/\D/g,'');
     if(!/^\d{3}$/.test(inst)||!/^\d{5}$/.test(tr)||!/^\d{5,12}$/.test(cpt)){err.push(c.nom);continue}
     const id=rtId(c);
     clients.push([id,c.nom,c.courriel||'',c.telephone||'',a.categorie==='personnel'?'Personal':'Business','Online',inst,tr,cpt,c.adresse||'',c.ville||'',c.province||'QC',c.code_postal||'']);

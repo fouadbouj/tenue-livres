@@ -6,6 +6,10 @@ const cfg=window.CONFIG||{},sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg
 const jourISO=()=>new Date().toLocaleDateString('fr-CA'),instantISO=()=>new Date().toISOString();
 /* Journal d'activité : chaque création, modification ou suppression faite dans la Gestion est notée (qui, quoi, quand) dans cc_journal.
    Les valeurs sensibles (compte bancaire, NAS, codes) ne sont jamais copiées : seulement les noms des champs changés. */
+/* Numéros de compte complets des accords de DPA : ils sont chiffrés dans la base (supabase/chiffrement_dpa.sql) et ne se lisent
+   qu'avec cc_dpa_comptes(). Avant la migration, la colonne « compte » contient encore le numéro en clair. */
+async function dpaComptes(){try{const r=await sb.rpc('cc_dpa_comptes');if(!r.error&&Array.isArray(r.data)){const m=new Map(r.data.map(x=>[x.id,x.compte]));ACCD.forEach(a=>{if(!m.has(a.id))m.set(a.id,a.compte)});return m}}catch(_){}
+  return new Map(ACCD.map(a=>[a.id,a.compte]))}
 const JT={cc_clients:'Fiche client',cc_factures:'Facture',pc_soumissions:'Impôts perso',cc_publications:'Document publié',cc_contrats:'Contrat',cc_dpa_accords:'Accord DPA',cc_acces:'Accès au portail',cc_taches:'Tâche',cc_echeances:'Échéance',cc_demandes:'Demande TPS/TVQ',cc_services:'Questionnaire',cc_messages:'Message au client',cc_lots_dpa:'Lot Desjardins',cc_parametres:'Paramètres',cc_rendezvous:'Rendez-vous'};
 const JSENS=/compte|transit|institution|nas|code|jeton|specimen|secret|mot_de_passe/i,JACT={insert:'a créé',update:'a modifié',upsert:'a enregistré',delete:'a supprimé'};
 const jFrom=sb.from.bind(sb);
@@ -1337,9 +1341,9 @@ async function creerFactures(){const per=FD.slice(0,7),jr=+FD.slice(8,10),rows=A
   if(!ins.length)return;const{error}=await sb.from('cc_factures').insert(ins);const msg=error?'Création impossible : '+error.message:`${ins.length} facture(s) créée(s). Elles sont visibles dans le portail des clients.`;await load();$('fdM')&&($('fdM').textContent=msg);notify(msg,!!error)}
 async function genererFichier(){const p=PAR,need=[['organisme',/^\d{10}$/,'numéro d’organisme Desjardins (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){$('fdM').textContent='Complétez les paramètres : '+need.map(x=>x[2]).join(', ')+'.';$('fdM').className='msg err';setTimeout(()=>{TAB='conf';render();const d=document.querySelector('[data-sec="confparCard"]');if(d){d.open=true;d.scrollIntoView()}},1500);return}
-  const acc=ACCD.filter(a=>a.statut==='actif'&&accDate(a,FD)),tx=[],ids=[];
+  const acc=ACCD.filter(a=>a.statut==='actif'&&accDate(a,FD)),tx=[],ids=[];const CPT=await dpaComptes();
   for(const a of acc){const fs=FAC.filter(f=>f.client_id===a.client_id&&f.mode==='dpa'&&f.statut==='à prélever'&&f.date<=FD);if(!fs.length)continue;
-    const tot=F().r2(fs.reduce((s,f)=>s+ +f.total,0));tx.push({montant:tot,institution:a.institution,transit:a.transit,compte:a.compte,nom:a.titulaire,categorie:a.categorie,reference:fs.length===1?fs[0].numero:fs[0].numero+'+'+(fs.length-1),info:'HON '+FD.slice(0,7)});ids.push(...fs.map(f=>f.id))}
+    const tot=F().r2(fs.reduce((s,f)=>s+ +f.total,0));tx.push({montant:tot,institution:a.institution,transit:a.transit,compte:CPT.get(a.id)??a.compte,nom:a.titulaire,categorie:a.categorie,reference:fs.length===1?fs[0].numero:fs[0].numero+'+'+(fs.length-1),info:'HON '+FD.slice(0,7)});ids.push(...fs.map(f=>f.id))}
   if(!tx.length)return;if(!confirm(`Générer le fichier Desjardins : ${tx.length} débit(s), ${fmt(tx.reduce((s,t)=>s+t.montant,0))}, le ${dl(FD)}?`))return;
   const tot=F().r2(tx.reduce((s,t)=>s+t.montant,0));const{data:lot,error}=await sb.from('cc_lots_dpa').insert({date_prelevement:FD,nb:tx.length,total:tot,statut:'généré'}).select().single();
   if(error){$('fdM').textContent=error.message;return}
@@ -1543,7 +1547,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('a[data-acs
   if(b.id==='parSave'){const v={...PAR};document.querySelectorAll('[data-par]').forEach(i=>v[i.dataset.par]=i.value.trim());const rl={...(PAR.relances||{})};document.querySelectorAll('[data-rel]').forEach(i=>rl[i.dataset.rel]=i.value.trim());if(document.querySelector('[data-rel]'))v.relances=rl;if(document.querySelector('[data-niv]'))v.niveaux=niveaux().map(n=>({k:n.k,nom:n.nom,taux:(document.querySelector(`[data-niv="${n.k}"]`)?.value||'').trim()}));
     if(v.organisme&&!/^\d{10}$/.test(v.organisme)){$('parM').textContent='Le numéro d’organisme doit avoir 10 chiffres.';return}
     const{error}=await sb.from('cc_parametres').upsert({cle:'facturation',valeur:v,updated_at:instantISO()});$('parM').textContent=error?error.message:'Enregistré.';if(!error){PAR=v;notify('Paramètres de facturation enregistrés')}return}
-  if(ds.acshow){const a=ACCD.find(x=>x.id===ds.acshow);$('acNo').textContent=a.compte;b.remove();return}
+  if(ds.acshow){const a=ACCD.find(x=>x.id===ds.acshow);$('acNo').textContent=(await dpaComptes()).get(a.id)??a.compte;b.remove();return}
   if(ds.acst){const v=ds.v;if(v==='annulé'&&!confirm('Annuler l’accord de DPA? Aucun prélèvement ne sera plus fait pour ce client.'))return;
     await sb.from('cc_dpa_accords').update({statut:v,...(v==='annulé'?{annule_le:instantISO()}:{})}).eq('id',ds.acst);await load();return}
   if(b.id==='apGo'){const g=id=>$(id).value.trim(),m=parseFloat(g('apM').replace(',','.')),j=parseInt(g('apJ'))||1;
@@ -2535,15 +2539,16 @@ function verif005(txt){const L=txt.split('\r\n').filter(Boolean),err=[];if(L.som
   let n=0,tot=0;L.filter(l=>l[0]==='D').forEach(l=>{for(let k=0;k<6;k++){const g=l.slice(24+k*240,24+(k+1)*240);if(!g.trim())continue;n++;tot+=+g.slice(3,13)}});
   const z=L.at(-1)||'';if(+z.slice(24,38)!==tot)err.push('le total du Z ne correspond pas');if(+z.slice(38,46)!==n)err.push('le nombre du Z ne correspond pas');
   return{err,n,tot:tot/100,lignes:L.length}}
-document.addEventListener('click',e=>{if(e.target.id!=='essGo')return;try{essFichier()}catch(err){essMsg('Erreur : '+esc(err.message||err),'err')}});
-function essFichier(){const p=PAR;
+document.addEventListener('click',e=>{if(e.target.id!=='essGo')return;essFichier().catch(err=>essMsg('Erreur : '+esc(err.message||err),'err'))});
+async function essFichier(){const p=PAR;
   const need=[['organisme',/^\d{10}$/,'numéro d’organisme (10 chiffres)'],['nomCourt',/./,'nom abrégé'],['nomLong',/./,'nom complet'],['transitRetour',/^\d{5}$/,'transit du compte de retour'],['compteRetour',/^[\d-]{5,12}$/,'compte de retour'],['codeEnt',/^\d{3}$/,'code de transaction (entreprise)']].filter(([k,re])=>!re.test(String(p[k]||'').replace(/[\s-]/g,'')));
   if(need.length){essMsg('Enregistrez d’abord ces paramètres Desjardins (plus haut) : '+esc(need.map(x=>x[2]).join(', '))+'.','err');return}
   const FDx=$('essD').value;if(!/^\d{4}-\d\d-\d\d$/.test(FDx)){essMsg('Choisissez une date.','err');return}
   if(!ouvrable(FDx)){essMsg(`Le ${dl(FDx)} n’est pas un jour ouvrable (fin de semaine ou férié). Choisissez une autre date.`,'err');return}
   const mt=Math.round(parseFloat(String($('essMt')?.value||'1').replace(/\s/g,'').replace(',','.'))*100)/100;if(!(mt>0&&mt<=100)){essMsg('Montant d’essai entre 0,01 $ et 100 $.','err');return}
   const sel=[...document.querySelectorAll('[data-essa]:checked')].map(x=>x.dataset.essa);if(!sel.length){essMsg('Cochez au moins un compte.','err');return}
-  const tx=sel.map((id,i)=>{const ac=ACCD.find(a=>a.id===id);return ac?{montant:mt,institution:ac.institution,transit:ac.transit,compte:String(ac.compte).replace(/\D/g,''),nom:ac.titulaire,categorie:ac.categorie,reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}
+  const CPT=await dpaComptes();
+  const tx=sel.map((id,i)=>{const ac=ACCD.find(a=>a.id===id);return ac?{montant:mt,institution:ac.institution,transit:ac.transit,compte:String(CPT.get(ac.id)??ac.compte).replace(/\D/g,''),nom:ac.titulaire,categorie:ac.categorie,reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}
     :{montant:mt,institution:'815',transit:p.transitRetour,compte:String(p.compteRetour).replace(/\D/g,''),nom:String(p.nomLong||'BOUJRAD CPA INC'),categorie:'entreprise',reference:'ESSAI-'+String(i+1).padStart(3,'0'),info:'FICHIER ESSAI'}});
   const ac=null,noms=tx.map(t=>t.nom).join(', ');
   const no=Math.max(0,...LOTS.map(l=>+l.numero_fichier||0))+1;
@@ -2595,7 +2600,7 @@ const rtMDY=iso=>`${iso.slice(5,7)}/${iso.slice(8,10)}/${iso.slice(0,4)}`;
 function rtTelecharger(nom,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv;charset=utf-8'}));a.download=nom;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 /* Suivi des exports : cc_parametres « rotessa » garde, pour chaque accord exporté, une empreinte de ce qui compte pour Rotessa
    (banque, montant, jour). Au prochain export, on propose de n'envoyer que les accords nouveaux ou modifiés, pour éviter les doublons. */
-const rtEmpreinte=a=>[a.institution,a.transit,a.compte,a.montant,a.jour,a.categorie].map(v=>String(v??'').replace(/\s/g,'')).join('|');
+const rtEmpreinte=a=>[a.institution,a.transit,String(a.compte||'').slice(-4),a.montant,a.jour,a.categorie].map(v=>String(v??'').replace(/\s/g,'')).join('|');
 document.addEventListener('click',async e=>{if(!e.target.closest('#rtExp'))return;
   let L=ACCD.filter(a=>a.statut==='actif').map(a=>({a,c:CLI.find(x=>x.id===a.client_id)})).filter(x=>x.c);
   if(!L.length){notify('Aucun accord de débits préautorisés actif à exporter.',1);return}
@@ -2604,10 +2609,10 @@ document.addEventListener('click',async e=>{if(!e.target.closest('#rtExp'))retur
   if(neufs.length<L.length){
     if(!neufs.length){if(!confirm(`Les ${L.length} accords actifs ont déjà été exportés pour Rotessa, sans changement depuis.\n\nOK : tout exporter de nouveau (attention aux doublons dans Rotessa).\nAnnuler : ne rien faire.`))return}
     else if(confirm(`${L.length-neufs.length} accord(s) déjà exporté(s) sans changement, ${neufs.length} nouveau(x) ou modifié(s).\n\nOK : exporter seulement les ${neufs.length} nouveau(x) ou modifié(s).\nAnnuler : tout exporter de nouveau.`))L=neufs}
-  const auj=jourISO(),err=[];
+  const auj=jourISO(),err=[];const CPT=await dpaComptes();
   const clients=[],prelev=[];
   for(const{a,c}of L){
-    const inst=String(a.institution||'').replace(/\D/g,'').padStart(3,'0'),tr=String(a.transit||'').replace(/\D/g,''),cpt=String(a.compte||'').replace(/\D/g,'');
+    const inst=String(a.institution||'').replace(/\D/g,'').padStart(3,'0'),tr=String(a.transit||'').replace(/\D/g,''),cpt=String(CPT.get(a.id)??a.compte??'').replace(/\D/g,'');
     if(!/^\d{3}$/.test(inst)||!/^\d{5}$/.test(tr)||!/^\d{5,12}$/.test(cpt)){err.push(c.nom);continue}
     const id=rtId(c);
     clients.push([id,c.nom,c.courriel||'',c.telephone||'',a.categorie==='personnel'?'Personal':'Business','Online',inst,tr,cpt,c.adresse||'',c.ville||'',c.province||'QC',c.code_postal||'']);

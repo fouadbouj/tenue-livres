@@ -3,6 +3,10 @@ const cfg=window.CONFIG||{},sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg
 const jourISO=()=>new Date().toLocaleDateString('fr-CA'),instantISO=()=>new Date().toISOString();
 /* Journal d'activité : chaque création, modification ou suppression faite dans la Gestion est notée (qui, quoi, quand) dans cc_journal.
    Les valeurs sensibles (compte bancaire, NAS, codes) ne sont jamais copiées : seulement les noms des champs changés. */
+/* Numéros de compte complets des accords de DPA : ils sont chiffrés dans la base (supabase/chiffrement_dpa.sql) et ne se lisent
+   qu'avec cc_dpa_comptes(). Avant la migration, la colonne « compte » contient encore le numéro en clair. */
+async function dpaComptes(){try{const r=await sb.rpc('cc_dpa_comptes');if(!r.error&&Array.isArray(r.data)){const m=new Map(r.data.map(x=>[x.id,x.compte]));ACCD.forEach(a=>{if(!m.has(a.id))m.set(a.id,a.compte)});return m}}catch(_){}
+  return new Map(ACCD.map(a=>[a.id,a.compte]))}
 const JT={cc_clients:'Fiche client',cc_factures:'Facture',pc_soumissions:'Impôts perso',cc_publications:'Document publié',cc_contrats:'Contrat',cc_dpa_accords:'Accord DPA',cc_acces:'Accès au portail',cc_taches:'Tâche',cc_echeances:'Échéance',cc_demandes:'Demande TPS/TVQ',cc_services:'Questionnaire',cc_messages:'Message au client',cc_lots_dpa:'Lot Desjardins',cc_parametres:'Paramètres',cc_rendezvous:'Rendez-vous'};
 const JSENS=/compte|transit|institution|nas|code|jeton|specimen|secret|mot_de_passe/i,JACT={insert:'a créé',update:'a modifié',upsert:'a enregistré',delete:'a supprimé'};
 const jFrom=sb.from.bind(sb);

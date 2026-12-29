@@ -46,7 +46,7 @@
   const session={access_token:'t',user:{id:uid,email:'fouad@boujradcpa.com',last_sign_in_at:new Date().toISOString()}};
   window.__APPELS=[];
   const client={from:Q,
-    rpc:async(n,a)=>{window.__APPELS.push(['rpc',n]);const listes=['cc_acces_comptes','pc_catalogue_en_ligne','pc_mes_entreprises','pc_mes_fiches'];return{data:listes.includes(n)?[]:n==='pc_mon_accord'||n==='pc_mon_dpa'?null:true,error:null}},
+    rpc:async(n,a)=>{window.__APPELS.push(['rpc',n]);const listes=['cc_acces_comptes','pc_catalogue_en_ligne','pc_mes_entreprises','pc_mes_fiches','cc_dpa_comptes'];return{data:listes.includes(n)?[]:n==='pc_mon_accord'||n==='pc_mon_dpa'?null:true,error:null}},
     functions:{invoke:async(n,o)=>{window.__APPELS.push(['fn',n,o&&o.body&&o.body.action]);return{data:{ok:true},error:null}}},
     storage:{from:bucket},
     channel:()=>{const c={on:()=>c,subscribe:()=>c,unsubscribe:()=>{}};return c},removeChannel:()=>{},
