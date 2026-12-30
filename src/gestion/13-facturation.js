@@ -1,5 +1,5 @@
 /* ---------- facturation et débits préautorisés ---------- */
-let CONF={},SAUVP=null,REPR={},CAB={},ACCD=[],FAC=[],LOTS=[],PAR={},FV='prel',FF='ouvertes',FD='';
+let CONF={},SAUVP=null,DOCMSG={},REPR={},CAB={},ACCD=[],FAC=[],LOTS=[],PAR={},FV='prel',FF='ouvertes',FD='';
 const F=()=>window.FACTURE;
 const fmt=v=>F().money(v);
 const acOf=id=>ACCD.filter(a=>a.client_id===id).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];

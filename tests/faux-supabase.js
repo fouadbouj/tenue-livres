@@ -11,7 +11,7 @@
     documents:[],cc_taches:[{id:'t1',client_id:'c1',titre:'Appeler le client',echeance:today,priorite:'normale',statut:'ouverte'}],
     cc_publications:[],cc_acces:[],cc_services:[],cc_contrats:[{id:'k1',client_id:'c1',statut:'envoyé',donnees:{services:['tenue'],montant:300},created_at:'2026-12-01T12:00:00Z'}],
     cc_lots_dpa:[],cc_echeances:[],cc_dpa_accords:[{id:'a1',client_id:'c1',statut:'actif',montant:300,jour:1,debut:'2027-01-01',institution:'815',transit:'12345',compte:'1234567',categorie:'entreprise'}],
-    cc_demandes:[],cc_correspondances:[],tl_invitations:[],pc_soumissions:[],cc_rendezvous:[],cc_messages:[],cc_commandes:[],tl_docs:[],pc_messages:[],cc_secrets:[],cc_courriels_ia:[]
+    cc_demandes:[],cc_correspondances:[],tl_invitations:[],pc_soumissions:[],cc_rendezvous:[],cc_messages:[{id:'m1',client_id:'c1',auteur:'client',texte:'Relevés RBC\nFactures',fichiers:[{path:'c/c1/divers/1-a.pdf',nom:'a.pdf'},{path:'c/c1/divers/2-b.pdf',nom:'b.pdf'}],created_at:new Date().toISOString()}],cc_commandes:[],tl_docs:[],pc_messages:[],cc_secrets:[],cc_courriels_ia:[]
   };
   let seq=100;
   function Q(table){

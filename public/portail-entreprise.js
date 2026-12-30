@@ -170,8 +170,15 @@ function rEch(ent){const L=echeances(ent);
 async function rMsg(ent){const{data}=await sb.from('cc_messages').select('*').eq('client_id',ent.id).order('created_at');
   $('eBody').innerHTML=`<div id="mList" style="display:grid;gap:10px;max-height:460px;overflow:auto">${(data||[]).map(m=>`<div style="justify-self:${m.auteur==='client'?'end':'start'};max-width:80%;background:${m.auteur==='client'?'var(--soft)':'#fbf4e4'};border-radius:12px;padding:10px 14px">
     <small class="sub">${m.auteur==='client'?'Vous':'Boujrad CPA'} · ${dl(m.created_at)}</small><div style="white-space:pre-wrap">${esc(m.texte)}</div>${(m.fichiers||[]).map(f=>`<button class="sm" data-open="${esc(f.path)}" style="margin-top:6px">${esc(f.nom)}</button>`).join(' ')}</div>`).join('')||'<p class="sub">Aucun message. Écrivez-nous ici pour toute question sur votre dossier.</p>'}</div>
-    <label class="f" style="margin-top:12px"><b>Nouveau message</b><textarea id="mTxt" style="min-height:80px"></textarea></label><div class="row" style="margin-top:8px"><button class="pri" id="mGo">Envoyer</button><span class="msg" id="mM"></span></div>`;const l=$('mList');l.scrollTop=l.scrollHeight}
+    <div class="alert" style="margin-top:12px"><strong>Des documents à nous envoyer?</strong> Relevés, factures, lettres : utilisez <b>Déposer des documents</b>, ils arrivent directement dans votre dossier. Vous pouvez aussi glisser vos fichiers ici. <button class="sm" data-sub="dep" style="margin-left:6px">Déposer des documents</button></div>
+    <label class="f" style="margin-top:12px"><b>Nouveau message</b><textarea id="mTxt" style="min-height:80px" placeholder="Votre question ou votre message"></textarea></label><div class="row" style="margin-top:8px"><button class="pri" id="mGo">Envoyer</button><span class="msg" id="mM"></span></div>`;const l=$('mList');l.scrollTop=l.scrollHeight}
 
+/* fichiers glissés dans les Messages : on les envoie au bon endroit (Déposer des documents › Autres documents) */
+document.addEventListener('dragover',e=>{if(SUB==='msg'&&$('mTxt')&&e.dataTransfer?.types?.includes('Files'))e.preventDefault()});
+document.addEventListener('drop',async e=>{if(SUB!=='msg'||!$('mTxt')||!e.dataTransfer?.files?.length)return;e.preventDefault();const files=[...e.dataTransfer.files];
+  const note=$('mTxt').value.trim();SUB='dep';DEP='divers';const ent=ENTS.find(x=>x.id===CUR);await rDep(ent);
+  document.querySelectorAll('[data-sub]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.sub==='dep')));
+  if(note&&$('eNote'))$('eNote').value=note;await upload(files);$('eM').textContent+=' Vos fichiers ont été placés dans « Déposer des documents » : cliquez sur « J’ai terminé » pour les envoyer.'});
 /* --- événements --- */
 document.addEventListener('change',e=>{const t=e.target;if(!$('ent')||$('ent').hidden)return;
   if(t.id==='eSel'){CUR=t.value;DEP=null;render()}if(t.id==='dSel'){DEP=t.value;rDep(ENTS.find(x=>x.id===CUR))}if(t.id==='eFiles'){upload([...t.files]);t.value=''}});

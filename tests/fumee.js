@@ -39,6 +39,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
     for(const ft of volets)await etape(`Fiche ${c} : volet ${ft}`,async e=>{const b=await g.$(`[data-ft="${ft}"]`);if(!b){e.push('volet disparu');return}
       await b.click();await pause(250);e.push(...errG.splice(0))});
   }
+  await etape('Documents : envois avec message',async e=>{await g.click('#tabs button[data-t="dem"]');await pause(300);
+    const t=await g.$eval('#tdem',x=>x.innerText);if(!/Autres documents/.test(t)||!/Nouveau/.test(t))e.push('documents du message absents de la boîte');
+    if(!await g.$('[data-msgzip="m1"]'))e.push('bouton ZIP absent');e.push(...errG.splice(0))});
   // Export Rotessa : premier export complet, puis un second ne propose que les nouveaux
   await etape('Rotessa : export',async e=>{
     await g.evaluate(()=>{window.__CSV=[];const o=URL.createObjectURL;URL.createObjectURL=b=>{b.text().then(t=>window.__CSV.push(t));return o.call(URL,b)}});
