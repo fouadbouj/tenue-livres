@@ -148,6 +148,13 @@ Deno.serve(async (req) => {
     const carte = !!Deno.env.get("STRIPE_SECRET_KEY") && P.carte === "oui";
 
     if (action === "info") {
+      // Consultation de la facture par le lien du courriel : notée dans cc_factures.vues (date et heure). Les ouvertures dans les
+      // 2 minutes qui suivent l'envoi sont presque toujours l'analyse antivirus de la messagerie : marquées « analyse », pas comptées.
+      try {
+        const env = f.envoye_le ? new Date(f.envoye_le).getTime() : 0, auto = env && Date.now() - env < 120000;
+        const v = Array.isArray(f.vues) ? f.vues.slice(-99) : [];
+        await admin().from("cc_factures").update({ vues: [...v, { le: new Date().toISOString(), via: auto ? "analyse" : "lien" }] }).eq("id", f.id);
+      } catch (_) { /* colonne vues absente : supabase/factures_vues.sql pas encore exécuté */ }
       return json({ numero: f.numero, date: f.date, echeance: f.echeance, lignes: f.lignes, sous_total: f.sous_total, tps: f.tps, tvq: f.tvq, total: f.total, statut: f.statut,
         paye_le: f.paye_le, note: f.note, emetteur: await emetteurComplet(f.emetteur), client: f.cc_clients, interac: P.interac || "", interacNote: P.interacNote || "", carte });
     }

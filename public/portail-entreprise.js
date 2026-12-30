@@ -189,7 +189,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   if(b.id==='eAdd'){CUR=null;ENTS=[];render();return}
   if(b.dataset.sub){SUB=b.dataset.sub;render();return}
   if(b.dataset.ctr){openCtr(b.dataset.ctr);return}
-  if(b.dataset.fview){const f=FACS.find(x=>x.id===b.dataset.fview);const w=window.open('','_blank');if(w){w.document.write(window.FACTURE.factureHtml(f,ent).replace('</body>','<script>setTimeout(()=>print(),300)<\/script></body>'));w.document.close()}return}
+  if(b.dataset.fview){const f=FACS.find(x=>x.id===b.dataset.fview);sb.rpc('pc_facture_vue',{p_facture:b.dataset.fview}).then(()=>{},()=>{});const w=window.open('','_blank');if(w){w.document.write(window.FACTURE.factureHtml(f,ent).replace('</body>','<script>setTimeout(()=>print(),300)<\/script></body>'));w.document.close()}return}
   if(b.id==='kSign'){const nom=$('kNom').value.trim();if(!nom||!$('kOk').checked){$('kMsg').textContent='Inscrivez votre nom et cochez la case pour accepter.';$('kMsg').className='msg err';return}
     if($('dI')){const I=$('dI').value.trim(),R=$('dR').value.trim(),C=$('dC').value.replace(/\s/g,''),T=$('dT').value.trim();
       if(!T||!/^\d{3}$/.test(I)||!/^\d{5}$/.test(R)||!/^[\d-]{5,12}$/.test(C)){$('kMsg').textContent='Vérifiez le compte : titulaire, institution (3 chiffres), transit (5 chiffres) et numéro de compte (5 à 12 chiffres).';$('kMsg').className='msg err';return}
