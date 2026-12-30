@@ -125,11 +125,8 @@ function vCC(){const L=CLI.map(c=>{const fs=FAC.filter(f=>f.client_id===c.id&&f.
 
 /* --- factures envoyées par courriel : PDF + modes de paiement (Interac, carte via payer.html) --- */
 async function nouveauClient(nom,courriel){const{data,error}=await sb.from('cc_clients').insert({nom,courriel,type:'particulier',statut:'actif',actif:false,tps_tvq:false,ouverture:jourISO()}).select().single();if(error)throw error;CLI.push(data);return data}
-/* consultations de la facture par le client (lien du courriel ou portail) : cc_factures.vues, sans les analyses antivirus */
-function facVues(f){const V=(f.vues||[]).filter(v=>v.via!=='analyse');if(!f.envoye_le&&!V.length)return'';
-  const hh=v=>new Date(v.le).toLocaleString('fr-CA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  if(!V.length)return`<br><small class="sub" title="Envoyée le ${esc(dl(f.envoye_le))}">✉ envoyée · pas encore consultée</small>`;
-  return`<br><small class="sub" title="${esc(V.map(v=>hh(v)+(v.via==='portail'?' (portail)':' (lien du courriel)')).join('\n'))}">👁 consultée ${V.length} fois · ${esc(hh(V.at(-1)))}</small>`}
+/* consultations de la facture par le client (lien du courriel ou portail) : preuves de réception */
+const facVues=f=>consTag('facture',f.id,!!f.envoye_le);
 const payInfo=f=>({interac:PAR.interac||'',interacNote:PAR.interacNote||'',carte:PAR.carte==='oui',lien:f.jeton?`${SITE}/payer.html?f=${f.jeton}`:''});
 async function envoyerFacture(f,to,objet,texte){const c=CLI.find(x=>x.id===f.client_id)||{};to=to||c.courriel;if(!to)throw new Error('aucun courriel au dossier du client');
   const pay=payInfo(f),pdf=await F().facturePdf(f,c,pay);
