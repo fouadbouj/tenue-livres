@@ -60,14 +60,49 @@ BANQUE NATIONALE (services bancaires en ligne pour entreprises)
 3. Remplissez les champs, choisissez la date et le compte, puis confirmez.
 (La première fois, la banque doit avoir votre numéro d’entreprise fédéral : demandez-le-lui par la section Nous joindre.)
 
-Les grandes banques ont un service à part pour les taxes et les retenues (la première fois, il faut s’y inscrire en ligne, une seule fois). Choisissez-y le type ${das?'« Retenues sur la paie fédérales – Régulier ou trimestriel (PD7A) »':'fédéral correspondant au paiement'}, inscrivez le numéro de compte ci-dessus${das?', la période':''} et le montant, puis confirmez.
-• RBC : Banque en direct › Payer des factures et transférer des fonds › Télédéclaration des revenus.
-• TD : BanqueNet › Paiement de factures › Service de paiement et de déclaration de taxes${das?' (destinataire « Fédéral – Retenues sur la paie périodiques ou trimestrielles »)':''}.
-• BMO : Services bancaires en ligne pour entreprises › Paiements et recettes › Paiement de taxes et de factures.
-• Banque Scotia : Service de paiement et de déclaration des taxes gouvernementales (« Payer et produire les taxes d’entreprise »).
-• CIBC : Service de paiement et de déclaration au gouvernement, dans les Services bancaires CIBC en direct pour entreprises.
+${(()=>{/* nom exact du type de paiement dans le service de taxes des grandes banques (souvent affiché en anglais) */
+  const solde=!das&&!/Acomptes/.test(type)&&!/TPS/.test(type),acompte=/Acomptes/.test(type),tps=/TPS/.test(type);
+  const T=das?{rbc:'Federal Payroll Deductions – Regular/Quarterly (PD7A)',td:'0013 – Federal Payroll Deductions – Regular/Quarterly',bmo:'Federal Payroll Deductions – Monthly',sco:'Payroll Source Deductions – Regular/Quarterly',cibc:'Federal – Payroll Deductions – Regular/Quarterly'}
+    :acompte?{rbc:'Federal – Corporation Tax Payments – TXINS',td:'0020 – Federal – Corporation Tax Payments',bmo:'Federal – Corporation Tax Payments',sco:'Corporate Tax Payments',cibc:'Federal – Corporation Tax Payments'}
+    :tps?{rbc:'Federal – GST/HST Payment – GST-P',td:'Federal – GST/HST Payment',bmo:'Federal – GST/HST Payment',sco:'GST/HST Remittance',cibc:'Federal – GST/HST Payment Only'}
+    :{rbc:'Federal – Corporation Income Tax Balance Due – TXBAL',td:'Federal – Corporation Income Tax Balance Due » ou, s’il n’existe pas, « 0020 – Federal – Corporation Tax Payments',bmo:'Federal – Corporation Income Tax Balance Due » ou, s’il n’existe pas, « Federal – Corporation Tax Payments',sco:'Corporation Income Tax Balance Due',cibc:'Federal – Corporation Income Tax Balance Due'};
+  const per=das?'la période de paie (le mois des salaires)':solde?'la date de fin de l’exercice visé par le paiement':acompte?'la date de fin de l’exercice en cours':'la période de déclaration';
+  const fin=`   • Inscrivez ${per}, le montant exact et la date du paiement, choisissez le compte à débiter, puis Soumettre.
+   • Notez le numéro de confirmation : c’est votre preuve de paiement.`;
+  const ajout=(nom)=>`   • Première fois seulement : inscrivez l’entreprise au service (bouton d’inscription, acceptation des conditions).
+   • « Ajouter un type de paiement » (ou « Ajouter un bénéficiaire ») › catégorie Fédéral › choisissez « ${nom} » › Suivant.
+   • Inscrivez le numéro de compte ci-dessus (15 caractères, sans espaces), puis Enregistrer. Ce type de paiement reste dans votre liste pour les fois suivantes.
+   • Sélectionnez-le › Payer (ou Produire et payer).`;
+  return`LES GRANDES BANQUES (service de paiement des taxes; les noms des types de paiement sont souvent en anglais)
 
-AUTRES BANQUES ET CAISSES
+RBC (Banque en direct pour entreprises)
+   • Payer des factures et transférer des fonds › Télédéclaration des revenus (Online Tax Filing).
+${ajout(T.rbc)}
+${fin}
+
+TD (BanqueNet pour entreprises)
+   • Paiement de factures › Service de paiement et de déclaration de taxes.
+${ajout(T.td)}
+${fin}
+
+BMO (Services bancaires en ligne pour entreprises)
+   • Paiements et recettes › Paiement de taxes et de factures (Tax Filing).
+${ajout(T.bmo)}
+${fin}
+
+BANQUE SCOTIA (Banque Scotia en direct pour entreprises)
+   • Paiements › Payer et produire les taxes d’entreprise (Business Tax Payment).
+${ajout(T.sco)}
+${fin}
+
+CIBC (Services bancaires CIBC en direct pour entreprises)
+   • Paiements › Service de paiement et de déclaration au gouvernement (Government Payment and Filing).
+${ajout(T.cibc)}
+${fin}
+${solde?`
+Important pour un solde d’impôt : ne choisissez pas « Acomptes » (TXINS) si « Balance Due » (TXBAL) existe; sinon l’ARC applique le paiement comme acompte de l’année suivante. Si votre banque n’offre que « Corporation Tax Payments », indiquez la date de fin de l’exercice visé, ou écrivez-nous : nous ferons préciser l’imputation par l’ARC.
+`:''}
+`})()}AUTRES BANQUES ET CAISSES
 1. Paiement de factures › Ajouter un fournisseur (ou « bénéficiaire »).
 2. Cherchez ${f}. Le nom peut varier légèrement.
 3. Comme numéro de compte, inscrivez le numéro ci-dessus, puis le montant exact, et confirmez.
