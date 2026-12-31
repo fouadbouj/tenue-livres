@@ -41,6 +41,9 @@ jobs:
       # cc-courriels : courriels → tâches (IA); vérifie elle-même l'appelant (membre connecté ou secret des tâches programmées)
       - name: Courriels vers tâches (IA)
         run: npx --yes supabase@latest functions deploy cc-courriels --project-ref "$PROJET" --no-verify-jwt --use-api --yes
+      # wa-agent : secrétaire WhatsApp; Meta n'envoie pas de JWT, la fonction vérifie la signature de Meta et la liste des numéros autorisés
+      - name: Secrétaire WhatsApp
+        run: npx --yes supabase@latest functions deploy wa-agent --project-ref "$PROJET" --no-verify-jwt --use-api --yes
       # tl-2fa : double authentification par courriel et coffre-fort clicSÉQUR; vérifie elle-même le membre connecté
       - name: Double authentification et coffre-fort
         run: npx --yes supabase@latest functions deploy tl-2fa --project-ref "$PROJET" --no-verify-jwt --use-api --yes
