@@ -35,12 +35,40 @@ function perOf(c,fin){const p=perList(c).find(x=>x.fin===fin);return p?{fin:p.fi
 function compteARC(c,type){const ne=String(c?.no_entreprise||'').replace(/\D/g,'').slice(0,9);if(ne.length!==9)return'';return ne+(/DAS/.test(type)?'RP0001':/TPS/.test(type)?'RT0001':'RC0001')}
 const compteLisible=x=>x?x.slice(0,9)+' '+x.slice(9,11)+' '+x.slice(11):'';
 function instr(org,type,compte,x={}){
-  if(org==='Revenu Québec')return `Comment payer à Revenu Québec, par le site ou l’application de votre institution financière :
-1. Connectez-vous au compte bancaire de l’entreprise.
-2. Ajoutez la facture (le fournisseur) « Revenu Québec – Code de paiement ». Selon votre banque, elle se trouve dans la liste des fournisseurs ou dans la section « Remises gouvernementales ».
-3. Sélectionnez cette facture et inscrivez le code de paiement de 20 caractères comme numéro de compte.
-4. Inscrivez le montant exact et confirmez le paiement.${type==='Déclaration TPS/TVQ'?'\nLa TPS et la TVQ se paient ensemble, en un seul paiement à Revenu Québec.':''}
-Le montant et le code de paiement sont indiqués dans votre portail et sur la déclaration jointe. Le code ne sert qu’une fois. Payez quelques jours ouvrables avant la date limite pour éviter les intérêts et les pénalités.`;
+  if(org==='Revenu Québec'){const das=/DAS/.test(type),tps=/TPS/.test(type),acompte=/Acomptes/.test(type);
+    const quoi=das?'retenues à la source et cotisations de l’employeur':tps?'TPS et TVQ':acompte?'acomptes provisionnels de la société':'solde d’impôt de la société';
+    const sans=das?{dj:'« Retenues à la source et cotisations de l’employeur » (formulaire TPZ-1015.R.14.1, .2, .3 ou .4 selon votre fréquence de paiement)',gb:'« Quebec Payroll Source Deductions » (mensuel ou trimestriel, selon votre fréquence)',no:'votre numéro d’identification de 10 chiffres suivi de RS0001',per:'la période (année et mois des salaires)'}
+      :tps?{dj:'« TPS/TVH et TVQ » (déclaration ou paiement)',gb:'« Quebec Combined GST + QST Remittance »',no:'votre numéro d’identification de 10 chiffres suivi de TQ0001',per:'la période de déclaration'}
+      :{dj:`« Impôt sur le revenu, taxe sur le capital ou cotisation payés par une société » (${acompte?'acompte provisionnel':'solde'})`,gb:'« Quebec Corporate Remittance Income Tax »',no:'votre numéro d’identification de 10 chiffres suivi de IC0001',per:acompte?'la date de fin de l’exercice en cours':'la date de fin de l’exercice visé'};
+    return `Comment payer à Revenu Québec (${quoi}) dans les services bancaires en ligne de l’entreprise.
+Le montant et le code de paiement de 20 caractères sont indiqués dans votre portail et sur le document joint.${x.per?'\nPériode : '+x.per:''}
+${tps?'La TPS et la TVQ se paient ensemble, en un seul paiement à Revenu Québec (pas à l’ARC).\n':''}
+AVEC LE CODE DE PAIEMENT (la façon la plus simple, dans toutes les banques)
+Le code identifie à lui seul l’entreprise, le type de paiement et la période : il n’y a rien d’autre à choisir.
+
+DESJARDINS (AccèsD Affaires)
+   • Payer › Factures › Ajouter une facture › cherchez « Revenu Québec – Code de paiement ». Si elle n’y est pas : Payer › Remises gouvernementales – Desjardins.
+
+BANQUE NATIONALE (services bancaires en ligne pour entreprises)
+   • Paiements › Ajouter un fournisseur › cherchez « Revenu Québec – Code de paiement » (ou menu Transferts de fonds › Remises gouvernementales).
+
+RBC, TD, BMO, BANQUE SCOTIA, CIBC
+   • Dans le service de paiement des taxes (le même que pour l’ARC) : Ajouter un type de paiement › catégorie Provincial › Québec › le type « Payment Code » ou « Revenu Québec – Code de paiement ».
+   • Ou, plus simplement : Payer des factures › Ajouter un fournisseur (bénéficiaire) › « Revenu Québec – Code de paiement ».
+
+Ensuite, partout :
+   • Comme numéro de compte, inscrivez le code de paiement (20 caractères, sans espaces).
+   • Inscrivez le montant exact, la date du paiement et le compte à débiter, puis confirmez.
+   • Notez le numéro de confirmation : c’est votre preuve de paiement.
+   • Le code ne sert qu’une fois. La prochaine fois, modifiez le numéro de compte de ce fournisseur avec le nouveau code (ou ajoutez-le de nouveau) : un ancien code envoie le paiement au mauvais endroit.
+
+SI VOUS N’AVEZ PAS DE CODE DE PAIEMENT
+   • Desjardins : Payer › Remises gouvernementales – Desjardins › formulaire ${sans.dj} › Saisir.
+   • Grandes banques, service de paiement des taxes : type ${sans.gb}.
+   • Inscrivez ${sans.no}, ${sans.per}, le montant, puis la date et le compte, et confirmez.
+   • En cas de doute, écrivez-nous plutôt que de deviner : un paiement mal imputé est long à faire corriger.
+
+Payez quelques jours ouvrables avant la date limite : Revenu Québec considère le paiement reçu à la date où votre institution le lui transmet. Un retard entraîne des intérêts et des pénalités.`}
   if(org==='ARC'){const das=/DAS/.test(type),f=das?'« Retenues sur la paye fédérales – Régulier ou trimestriel – EMPTX (PD7A) » (ou « Seuil 1 » / « Seuil 2 » si c’est votre cas)':/Acomptes/.test(type)?'« Fédéral – Paiements de l’impôt des sociétés – TXINS »':/TPS/.test(type)?'« Fédéral – Déclaration de la TPS/TVH – GST34 »':'« Fédéral – Solde de l’impôt sur le revenu des sociétés dû – TXBAL »';
     const no=compte?`${compteLisible(compte)} (sans espaces : ${compte})`:'votre numéro d’entreprise de 15 caractères, indiqué dans le portail';
     const info=das?[x.per?`Période de paie : ${x.per}`:'',x.rb?`Rémunération brute de la période : ${x.rb} $`:'',x.ne?`Nombre d’employés (dernière paie de la période) : ${x.ne}`:''].filter(Boolean):[];
@@ -50,14 +78,16 @@ Montant à payer : indiqué dans votre portail.${info.length?'\n'+info.join('\n'
 
 DESJARDINS (AccèsD Affaires)
 1. Menu Payer › Remises gouvernementales – Desjardins.
-2. Choisissez le formulaire ${das?'« Versement de retenues à la source courantes (PD7A) »':'fédéral correspondant au paiement'} (gouvernement du Canada), puis Saisir.
+2. Section Gouvernement du Canada : choisissez le formulaire ${das?'« Versement de retenues à la source courantes (PD7A) »':/Acomptes/.test(type)?'« Impôt des sociétés – acompte provisionnel » (bordereau RC160)':/TPS/.test(type)?'« TPS/TVH – paiement » (ou « Déclaration de TPS/TVH » si vous produisez la déclaration en même temps)':'« Impôt des sociétés – solde dû » (bordereau RC177)'}, puis Saisir.
 3. Inscrivez le numéro de compte, la période et le montant, puis validez.
 4. Choisissez la date du paiement et le compte à débiter, puis validez.
+5. Notez le numéro de confirmation : c’est votre preuve de paiement.
 
 BANQUE NATIONALE (services bancaires en ligne pour entreprises)
 1. Menu de gauche › Transferts de fonds › Remises gouvernementales.
-2. Choisissez le formulaire ${das?'« Retenues à la source fédérales »':'fédéral correspondant au paiement'}.
-3. Remplissez les champs, choisissez la date et le compte, puis confirmez.
+2. Choisissez le formulaire fédéral ${das?'« Retenues à la source fédérales (PD7A) »':/Acomptes/.test(type)?'« Impôt des sociétés – acomptes provisionnels »':/TPS/.test(type)?'« TPS/TVH – paiement »':'« Impôt des sociétés – solde dû »'}.
+3. Remplissez les champs (numéro de compte, période, montant), choisissez la date et le compte, puis confirmez.
+4. Notez le numéro de confirmation.
 (La première fois, la banque doit avoir votre numéro d’entreprise fédéral : demandez-le-lui par la section Nous joindre.)
 
 ${(()=>{/* nom exact du type de paiement dans le service de taxes des grandes banques (souvent affiché en anglais) */
