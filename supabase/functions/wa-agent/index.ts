@@ -1,4 +1,7 @@
 // Fonction serveur « wa-agent » : la secrétaire WhatsApp du cabinet.
+// Elle lit toute la Gestion (factures, tâches, contrats, paiements gouvernementaux, messages, notes, rendez-vous, agenda Outlook)
+// pour répondre aux questions; elle crée tâches et notes directement (internes); tout le reste (facture, courriel, message au portail,
+// facture payée ou annulée, nouveau client, agenda bloqué) passe par un aperçu et attend « OK ».
 // Un associé écrit ou envoie un vocal au numéro WhatsApp du cabinet (« envoie une facture de 40 $ à Finnect pour la mise à jour REQ »,
 // « écris à Karim que ses T4 sont prêts »). L'IA comprend, trouve le client, prépare la facture ou le courriel, et renvoie un APERÇU.
 // Rien ne part avant que l'associé réponde « OK ». « Non » annule; toute autre réponse corrige l'aperçu.
@@ -185,102 +188,279 @@ function texteFacture(f: any, c: any, PAR: any) {
     : `Bonjour${qui ? " " + qui : ""},\n\nMerci d’avoir fait confiance à Boujrad CPA Inc. Voici notre facture ${f.numero}${desc ? ` (${desc})` : ""}.\n\nMontant total : ${argent(f.total)} (taxes incluses)${ech}\n\nModes de paiement :\n${modes || "• Communiquez avec nous pour le mode de paiement"}\n\nVotre facture en ligne (pour la voir, l’imprimer ou la payer) : ${lien}\n\nN’hésitez pas à nous écrire si vous avez des questions.\n\nMerci de votre confiance!`;
 }
 
+// ---------------- Lecture de la Gestion (sans rien modifier) ----------------
+// Tables que la secrétaire peut lire. Jamais : numéros de compte bancaire, NAS, jetons de liens, HTML des contrats, mots de passe.
+const TABLES: Record<string, { tri: string; desc: string }> = {
+  cc_clients: { tri: "nom", desc: "dossiers clients (nom, contact, courriel, téléphone, type, forme, fin d'exercice, fréquences TPS/TVQ et DAS, NEQ, responsable, actif)" },
+  cc_factures: { tri: "date", desc: "factures (numero, date, lignes, total, statut : à payer, payée, à prélever, transmise…, échéance, envoye_le, paye_le)" },
+  cc_taches: { tri: "echeance", desc: "tâches (titre, détails, échéance, responsable, priorité, statut à faire/fait)" },
+  cc_contrats: { tri: "created_at", desc: "lettres de mission / contrats (statut brouillon, envoyé, signé, annulé; envoye_le, signe_le, signe_nom)" },
+  cc_publications: { tri: "echeance", desc: "documents et paiements gouvernementaux publiés au portail (titre, type, organisme, montant, échéance, vu_le, paye_le)" },
+  cc_messages: { tri: "created_at", desc: "messages du portail (auteur client ou cabinet, texte, lu)" },
+  cc_notes: { tri: "created_at", desc: "notes et historique du dossier (type, texte, auteur)" },
+  cc_rendezvous: { tri: "debut", desc: "rendez-vous pris par les clients (début, fin, nom, motif, mode, statut, conseiller)" },
+  cc_demandes: { tri: "fin", desc: "demandes de documents de tenue de livres par période (période, statut, échéance, reçu_le)" },
+  cc_services: { tri: "created_at", desc: "questionnaires de service envoyés (service, titre, statut, reçu_le)" },
+  cc_echeances: { tri: "fait_le", desc: "échéances marquées faites (clé, fait_le, par)" },
+  cc_consultations: { tri: "created_at", desc: "preuves que le client a ouvert un contrat, une facture ou un document" },
+};
+const SENSIBLE = /^(?!lien_paiement$).*(compte|transit|institution|folio|nas|sin\b|jeton|html|mot_?de_?passe|password|secret|cle_|token|stripe)/i;
+function nettoyer(o: any): any {
+  if (Array.isArray(o)) return o.map(nettoyer);
+  if (o && typeof o === "object") { const r: any = {}; for (const [k, v] of Object.entries(o)) if (!SENSIBLE.test(k)) r[k] = nettoyer(v); return r; }
+  return typeof o === "string" && o.length > 600 ? o.slice(0, 600) + "…" : o;
+}
+async function consulter(i: any) {
+  const t = TABLES[i.table];
+  if (!t) return { erreur: "table inconnue", tables: Object.keys(TABLES) };
+  let q: any = admin.from(i.table).select("*");
+  if (i.client_id) q = q.eq(i.table === "cc_clients" ? "id" : "client_id", i.client_id);
+  if (i.statut) q = q.eq("statut", i.statut);
+  if (i.depuis) q = q.gte(t.tri, i.depuis);
+  if (i.jusqua) q = q.lte(t.tri, i.jusqua);
+  q = q.order(t.tri, { ascending: !!i.croissant }).limit(Math.min(+i.limite || 25, 100));
+  const { data, error } = await q;
+  if (error) return { erreur: error.message };
+  if (i.table === "cc_factures") for (const f of data || []) if (f.jeton) f.lien_paiement = `${SITE}/payer.html?f=${f.jeton}`;
+  return nettoyer(data);
+}
+// Tableau de bord : ce qui demande de l'attention
+async function resume() {
+  const auj = aujourdhui(), dans7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const [f, t, k, p, r] = await Promise.all([
+    admin.from("cc_factures").select("numero,total,echeance,statut,client_id,envoye_le").in("statut", ["à payer", "rejetée"]).limit(500),
+    admin.from("cc_taches").select("titre,echeance,priorite,responsable,client_id").eq("statut", "à faire").order("echeance", { ascending: true }).limit(200),
+    admin.from("cc_contrats").select("numero,envoye_le,client_id").eq("statut", "envoyé").limit(200),
+    admin.from("cc_publications").select("titre,montant,echeance,client_id,paye_le").is("paye_le", null).not("montant", "is", null).limit(300),
+    admin.from("cc_rendezvous").select("debut,nom,motif,mode,conseiller").eq("statut", "confirmé").gte("debut", new Date().toISOString()).lte("debut", dans7 + "T23:59:59").order("debut", { ascending: true }),
+  ]);
+  const { data: cl } = await admin.from("cc_clients").select("id,nom").limit(3000);
+  const nom = (id: string) => (cl || []).find((c) => c.id === id)?.nom || "";
+  const fac = (f.data || []);
+  return {
+    aujourdhui: auj,
+    factures_impayees: { nombre: fac.length, total: r2(fac.reduce((s, x) => s + +x.total, 0)), en_retard: fac.filter((x) => x.echeance && x.echeance < auj).map((x) => ({ ...x, client: nom(x.client_id) })).slice(0, 15) },
+    taches_en_retard_ou_7_jours: (t.data || []).filter((x) => x.echeance && x.echeance <= dans7).map((x) => ({ ...x, client: nom(x.client_id) })).slice(0, 25),
+    contrats_envoyes_non_signes: (k.data || []).map((x) => ({ ...x, client: nom(x.client_id) })),
+    paiements_gouvernement_non_confirmes: (p.data || []).filter((x) => !x.echeance || x.echeance <= dans7).map((x) => ({ ...x, client: nom(x.client_id) })).slice(0, 25),
+    rendez_vous_7_jours: r.data || [],
+  };
+}
+async function agenda(a: Associe, de: string, au: string) {
+  const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(a.courriel)}/calendarView?startDateTime=${de}T00:00:00&endDateTime=${au}T23:59:59&$select=subject,start,end,location,showAs,isAllDay&$orderby=start/dateTime&$top=60`,
+    { headers: { Authorization: `Bearer ${await jeton()}`, Prefer: 'outlook.timezone="America/Toronto"' } });
+  if (!r.ok) return { erreur: r.status === 403 ? "accès à l'agenda Outlook refusé par Microsoft pour cette boîte" : "agenda illisible (" + r.status + ")" };
+  const j = await r.json();
+  return (j.value || []).map((e: any) => ({ sujet: e.subject, debut: e.start?.dateTime?.slice(0, 16), fin: e.end?.dateTime?.slice(0, 16), lieu: e.location?.displayName || "", journee: e.isAllDay, occupe: e.showAs }));
+}
+
 // ---------------- Actions proposées puis exécutées après « OK » ----------------
 type Attente =
   | { type: "facture"; client_id: string; client_nom: string; courriel: string | null; lignes: Ligne[]; taxable: boolean; echeance: string | null; envoyer: boolean; note?: string | null }
-  | { type: "courriel"; a: string[]; cc: string[]; objet: string; texte: string; client_id: string | null; client_nom: string | null };
+  | { type: "courriel"; a: string[]; cc: string[]; objet: string; texte: string; client_id: string | null; client_nom: string | null }
+  | { type: "facture_payee"; facture_id: string; numero: string; total: number; client_nom: string; date: string; mode: string }
+  | { type: "message_portail"; client_id: string; client_nom: string; texte: string }
+  | { type: "bloquer_agenda"; sujet: string; debut: string; fin: string; journee: boolean }
+  | { type: "nouveau_client"; nom: string; contact: string | null; courriel: string | null; telephone: string | null; type_client: string; langue: string }
+  | { type: "annuler_facture"; facture_id: string; numero: string; total: number; client_nom: string };
 
+const MODES_PAIEMENT: Record<string, string> = { interac: "Virement Interac", cheque: "Chèque", comptant: "Comptant", carte: "Carte de crédit", virement: "Virement bancaire", dpa: "Débit préautorisé", autre: "Autre" };
+const heure = (x: string) => x.replace("T", " à ").slice(0, 18).replace(/:00$/, "");
 function apercu(x: Attente) {
-  if (x.type === "facture") {
-    const t = calculer(x.lignes, x.taxable);
-    return `🧾 FACTURE — ${x.client_nom}\n${x.lignes.map((l) => `• ${l.description} : ${argent(l.montant)}${l.nt ? " (non taxable)" : ""}`).join("\n")}\nSous-total ${argent(t.sous_total)}${x.taxable ? ` · TPS ${argent(t.tps)} · TVQ ${argent(t.tvq)}` : " · sans taxes"}\nTOTAL ${argent(t.total)}${x.echeance ? `\nPayable au plus tard le ${dLong(x.echeance)}` : "\nPayable sur réception"}${x.note ? `\nNote : ${x.note}` : ""}\n${x.envoyer ? (x.courriel ? `Envoyée par courriel à ${x.courriel}, avec le lien pour payer.` : "⚠️ Aucun courriel au dossier : la facture sera créée sans être envoyée.") : "Créée seulement (pas envoyée)."}\n\nRéponds OK pour ${x.envoyer && x.courriel ? "créer et envoyer" : "la créer"}, ou dis-moi quoi changer.`;
-  }
-  return `✉️ COURRIEL\nÀ : ${x.a.join(", ")}${x.cc.length ? `\nCc : ${x.cc.join(", ")}` : ""}\nObjet : ${x.objet}\n\n${x.texte}\n\n(+ ta signature)\n\nRéponds OK pour l'envoyer, ou dis-moi quoi changer.`;
-}
-async function executer(x: Attente, a: Associe) {
-  if (x.type === "facture") {
-    const { CAB, PAR } = await parametres();
-    const emetteur = { nom: CAB.nom || "Boujrad CPA Inc.", adresse: CAB.adresse || "220-672, boulevard des Laurentides", ville: CAB.ville || "Laval (Québec) H7G 2V9", tps: CAB.tps || PAR.tps || "", tvq: CAB.tvq || PAR.tvq || "", courriel: CAB.courrielFact || CAB.courriel || PAR.courriel || "", telephone: CAB.telephone || "" };
-    const t = calculer(x.lignes, x.taxable);
-    const { data: f, error } = await admin.from("cc_factures").insert({ client_id: x.client_id, lignes: x.lignes, ...t, mode: "autre", statut: "à payer", echeance: x.echeance, emetteur, note: x.note || null, date: aujourdhui() }).select("*").single();
-    if (error) throw new Error("création de la facture : " + error.message);
-    await admin.from("cc_notes").insert({ client_id: x.client_id, type: "note", texte: `Facture ${f.numero} (${argent(f.total)}) créée par WhatsApp`, auteur: a.nom });
-    if (!x.envoyer || !x.courriel) return `✅ Facture ${f.numero} créée (${argent(f.total)}). Elle est dans Facturation et dans le portail du client${x.envoyer ? ", mais pas envoyée : aucun courriel au dossier" : ""}.`;
-    const { data: c } = await admin.from("cc_clients").select("*").eq("id", x.client_id).single();
-    const en = c?.langue === "en";
-    // envoyée de la boîte du cabinet, comme les factures envoyées depuis la Gestion
-    const boite = Deno.env.get("COURRIEL_EXPEDITEUR") || a.courriel;
-    const etat = await courriel(boite, a, { a: [x.courriel], objet: en ? `Invoice ${f.numero} — Boujrad CPA Inc.` : `Facture ${f.numero} — Boujrad CPA Inc.`, texte: texteFacture(f, c || {}, PAR) });
-    if (etat === "envoyé") {
-      await admin.from("cc_factures").update({ envoye_le: new Date().toISOString() }).eq("id", f.id);
-      await admin.from("cc_notes").insert({ client_id: x.client_id, type: "courriel", texte: `Facture ${f.numero} (${argent(f.total)}) envoyée à ${x.courriel} (WhatsApp)`, auteur: a.nom });
-      return `✅ Facture ${f.numero} (${argent(f.total)}) créée et envoyée à ${x.courriel}.`;
+  const fin = "\n\nRéponds OK pour confirmer, ou dis-moi quoi changer.";
+  switch (x.type) {
+    case "facture": {
+      const t = calculer(x.lignes, x.taxable);
+      return `🧾 FACTURE — ${x.client_nom}\n${x.lignes.map((l) => `• ${l.description} : ${argent(l.montant)}${l.nt ? " (non taxable)" : ""}`).join("\n")}\nSous-total ${argent(t.sous_total)}${x.taxable ? ` · TPS ${argent(t.tps)} · TVQ ${argent(t.tvq)}` : " · sans taxes"}\nTOTAL ${argent(t.total)}${x.echeance ? `\nPayable au plus tard le ${dLong(x.echeance)}` : "\nPayable sur réception"}${x.note ? `\nNote : ${x.note}` : ""}\n${x.envoyer ? (x.courriel ? `Envoyée par courriel à ${x.courriel}, avec le lien pour payer.` : "⚠️ Aucun courriel au dossier : la facture sera créée sans être envoyée.") : "Créée seulement (pas envoyée)."}${fin}`;
     }
-    return `✅ Facture ${f.numero} créée. Le courriel est en brouillon dans Outlook (${boite}) : Microsoft n'a pas permis l'envoi direct.`;
+    case "courriel": return `✉️ COURRIEL\nÀ : ${x.a.join(", ")}${x.cc.length ? `\nCc : ${x.cc.join(", ")}` : ""}\nObjet : ${x.objet}\n\n${x.texte}\n\n(+ ta signature)${fin}`;
+    case "facture_payee": return `💵 Marquer la facture ${x.numero} de ${x.client_nom} (${argent(x.total)}) comme PAYÉE le ${dLong(x.date)} (${MODES_PAIEMENT[x.mode] || x.mode}).${fin}`;
+    case "message_portail": return `💬 MESSAGE DANS LE PORTAIL de ${x.client_nom} (il le verra à sa prochaine connexion) :\n\n${x.texte}${fin}`;
+    case "bloquer_agenda": return `📅 BLOQUER TON AGENDA (Outlook, donc aussi les plages de prise de rendez-vous du site)\n${x.sujet}\n${x.journee ? `Journée(s) complète(s) : du ${dLong(x.debut)} au ${dLong(x.fin)}` : `Du ${heure(x.debut)} au ${heure(x.fin)}`}${fin}`;
+    case "nouveau_client": return `👤 NOUVEAU DOSSIER CLIENT\n${x.nom} (${x.type_client})${x.contact ? `\nContact : ${x.contact}` : ""}${x.courriel ? `\nCourriel : ${x.courriel}` : ""}${x.telephone ? `\nTéléphone : ${x.telephone}` : ""}\nLangue : ${x.langue === "en" ? "anglais" : "français"}${fin}`;
+    case "annuler_facture": return `🗑️ ANNULER la facture ${x.numero} de ${x.client_nom} (${argent(x.total)}). Elle reste dans l'historique, marquée annulée.${fin}`;
   }
-  const etat = await courriel(a.courriel, a, { a: x.a, cc: x.cc, objet: x.objet, texte: x.texte });
-  if (x.client_id) await admin.from("cc_notes").insert({ client_id: x.client_id, type: "courriel", texte: `Courriel « ${x.objet} » ${etat === "envoyé" ? "envoyé" : "préparé en brouillon"} à ${x.a.join(", ")} (WhatsApp)`, auteur: a.nom });
-  return etat === "envoyé" ? `✅ Courriel envoyé à ${x.a.join(", ")}.` : `📝 Microsoft n'a pas permis l'envoi direct depuis ${a.courriel} : le courriel t'attend en brouillon dans Outlook, prêt à envoyer.`;
+}
+async function executer(x: Attente, a: Associe): Promise<string> {
+  switch (x.type) {
+    case "facture": {
+      const { CAB, PAR } = await parametres();
+      const emetteur = { nom: CAB.nom || "Boujrad CPA Inc.", adresse: CAB.adresse || "220-672, boulevard des Laurentides", ville: CAB.ville || "Laval (Québec) H7G 2V9", tps: CAB.tps || PAR.tps || "", tvq: CAB.tvq || PAR.tvq || "", courriel: CAB.courrielFact || CAB.courriel || PAR.courriel || "", telephone: CAB.telephone || "" };
+      const t = calculer(x.lignes, x.taxable);
+      const { data: f, error } = await admin.from("cc_factures").insert({ client_id: x.client_id, lignes: x.lignes, ...t, mode: "autre", statut: "à payer", echeance: x.echeance, emetteur, note: x.note || null, date: aujourdhui() }).select("*").single();
+      if (error) throw new Error("création de la facture : " + error.message);
+      await admin.from("cc_notes").insert({ client_id: x.client_id, type: "note", texte: `Facture ${f.numero} (${argent(f.total)}) créée par WhatsApp`, auteur: a.nom });
+      if (!x.envoyer || !x.courriel) return `✅ Facture ${f.numero} créée (${argent(f.total)}). Elle est dans Facturation et dans le portail du client${x.envoyer ? ", mais pas envoyée : aucun courriel au dossier" : ""}.`;
+      const { data: c } = await admin.from("cc_clients").select("*").eq("id", x.client_id).single();
+      const en = c?.langue === "en";
+      // envoyée de la boîte du cabinet, comme les factures envoyées depuis la Gestion
+      const boite = Deno.env.get("COURRIEL_EXPEDITEUR") || a.courriel;
+      const etat = await courriel(boite, a, { a: [x.courriel], objet: en ? `Invoice ${f.numero} — Boujrad CPA Inc.` : `Facture ${f.numero} — Boujrad CPA Inc.`, texte: texteFacture(f, c || {}, PAR) });
+      if (etat === "envoyé") {
+        await admin.from("cc_factures").update({ envoye_le: new Date().toISOString() }).eq("id", f.id);
+        await admin.from("cc_notes").insert({ client_id: x.client_id, type: "courriel", texte: `Facture ${f.numero} (${argent(f.total)}) envoyée à ${x.courriel} (WhatsApp)`, auteur: a.nom });
+        return `✅ Facture ${f.numero} (${argent(f.total)}) créée et envoyée à ${x.courriel}.`;
+      }
+      return `✅ Facture ${f.numero} créée. Le courriel est en brouillon dans Outlook (${boite}) : Microsoft n'a pas permis l'envoi direct.`;
+    }
+    case "courriel": {
+      const etat = await courriel(a.courriel, a, { a: x.a, cc: x.cc, objet: x.objet, texte: x.texte });
+      if (x.client_id) await admin.from("cc_notes").insert({ client_id: x.client_id, type: "courriel", texte: `Courriel « ${x.objet} » ${etat === "envoyé" ? "envoyé" : "préparé en brouillon"} à ${x.a.join(", ")} (WhatsApp)`, auteur: a.nom });
+      return etat === "envoyé" ? `✅ Courriel envoyé à ${x.a.join(", ")}.` : `📝 Microsoft n'a pas permis l'envoi direct depuis ${a.courriel} : le courriel t'attend en brouillon dans Outlook, prêt à envoyer.`;
+    }
+    case "facture_payee": {
+      const { error } = await admin.from("cc_factures").update({ statut: "payée", paye_le: x.date, paye_par: x.mode }).eq("id", x.facture_id);
+      if (error) throw new Error(error.message);
+      const { data: f } = await admin.from("cc_factures").select("client_id").eq("id", x.facture_id).single();
+      if (f) await admin.from("cc_notes").insert({ client_id: f.client_id, type: "note", texte: `Facture ${x.numero} marquée payée le ${x.date} (${MODES_PAIEMENT[x.mode] || x.mode}) par WhatsApp`, auteur: a.nom });
+      return `✅ Facture ${x.numero} marquée payée.`;
+    }
+    case "annuler_facture": {
+      const { error } = await admin.from("cc_factures").update({ statut: "annulée" }).eq("id", x.facture_id);
+      if (error) throw new Error("annulation : " + error.message);
+      const { data: f } = await admin.from("cc_factures").select("client_id").eq("id", x.facture_id).single();
+      if (f) await admin.from("cc_notes").insert({ client_id: f.client_id, type: "note", texte: `Facture ${x.numero} annulée par WhatsApp`, auteur: a.nom });
+      return `✅ Facture ${x.numero} annulée.`;
+    }
+    case "message_portail": {
+      const { error } = await admin.from("cc_messages").insert({ client_id: x.client_id, auteur: "cabinet", user_id: null, texte: x.texte });
+      if (error) throw new Error(error.message);
+      return `✅ Message publié dans le portail de ${x.client_nom}.`;
+    }
+    case "bloquer_agenda": {
+      const corps = x.journee
+        ? { subject: x.sujet, isAllDay: true, start: { dateTime: x.debut.slice(0, 10) + "T00:00:00", timeZone: "America/Toronto" }, end: { dateTime: new Date(new Date(x.fin.slice(0, 10) + "T12:00:00Z").getTime() + 864e5).toISOString().slice(0, 10) + "T00:00:00", timeZone: "America/Toronto" }, showAs: "oof", isReminderOn: false }
+        : { subject: x.sujet, start: { dateTime: x.debut, timeZone: "America/Toronto" }, end: { dateTime: x.fin, timeZone: "America/Toronto" }, showAs: "busy", isReminderOn: true, reminderMinutesBeforeStart: 15 };
+      const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(a.courriel)}/events`, { method: "POST", headers: { Authorization: `Bearer ${await jeton()}`, "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+      if (!r.ok) throw new Error(r.status === 403 ? "Microsoft refuse l'accès à ton agenda (permission Calendars.ReadWrite pour ta boîte)" : "agenda : " + (await r.text()).slice(0, 150));
+      return `✅ C'est bloqué dans ton agenda Outlook : ${x.sujet}. Le site ne proposera pas ces plages.`;
+    }
+    case "nouveau_client": {
+      const { data, error } = await admin.from("cc_clients").insert({ nom: x.nom, contact: x.contact, courriel: x.courriel, telephone: x.telephone, type: x.type_client, langue: x.langue }).select("id").single();
+      if (error) throw new Error(error.message);
+      await admin.from("cc_notes").insert({ client_id: data.id, type: "note", texte: "Dossier créé par WhatsApp", auteur: a.nom });
+      return `✅ Dossier « ${x.nom} » créé dans la Gestion. Pour le contrat, l'invitation au portail et la trousse d'accueil, ouvre sa fiche.`;
+    }
+  }
 }
 
 // ---------------- L'IA ----------------
 const OUTILS = [
-  { name: "chercher_clients", description: "Cherche des clients du cabinet par nom d'entreprise, nom de personne ou courriel (tolère les fautes : essaie plusieurs mots ou une partie du nom). Renvoie id, nom, contact, courriel, langue.", input_schema: { type: "object", properties: { texte: { type: "string" } }, required: ["texte"] } },
-  { name: "proposer_facture", description: "Prépare une facture d'honoraires pour un client (montants AVANT taxes). Le cabinet facture TPS et TVQ sur ses honoraires; les frais payés pour le client à un organisme (ex. droits du Registraire des entreprises) sont non taxables (nt: true). Un aperçu est envoyé à l'associé; rien n'est créé avant son OK.", input_schema: { type: "object", properties: { client_id: { type: "string" }, lignes: { type: "array", items: { type: "object", properties: { description: { type: "string" }, montant: { type: "number" }, nt: { type: "boolean" } }, required: ["description", "montant"] } }, taxable: { type: "boolean", description: "true par défaut" }, echeance: { type: "string", description: "AAAA-MM-JJ, seulement si l'associé donne une date limite" }, envoyer: { type: "boolean", description: "true par défaut : envoyer au client par courriel" }, courriel: { type: "string", description: "seulement si l'associé donne une autre adresse que celle du dossier" }, note: { type: "string" } }, required: ["client_id", "lignes"] } },
-  { name: "proposer_courriel", description: "Prépare un courriel envoyé de la boîte de l'associé, avec sa signature (ne l'écris pas dans le texte). Rédige un texte professionnel, chaleureux et clair, dans la langue du client, en corrigeant l'orthographe et en complétant les formules de politesse. Un aperçu est envoyé à l'associé; rien ne part avant son OK.", input_schema: { type: "object", properties: { a: { type: "array", items: { type: "string" } }, cc: { type: "array", items: { type: "string" } }, objet: { type: "string" }, texte: { type: "string", description: "corps du courriel en texte, paragraphes séparés par une ligne vide, sans signature" }, client_id: { type: "string" } }, required: ["a", "objet", "texte"] } },
+  { name: "chercher_clients", description: "Cherche des clients du cabinet par nom d'entreprise, nom de personne ou courriel (tolère les fautes). Renvoie id, nom, contact, courriel, langue.", input_schema: { type: "object", properties: { texte: { type: "string" } }, required: ["texte"] } },
+  { name: "resume_cabinet", description: "Ce qui demande de l'attention : factures impayées (total, en retard), tâches en retard ou dans 7 jours, contrats envoyés non signés, paiements gouvernementaux non confirmés, rendez-vous des 7 prochains jours.", input_schema: { type: "object", properties: {} } },
+  { name: "consulter", description: "Lit les données de la Gestion (lecture seulement). Tables : " + Object.entries(TABLES).map(([k, v]) => `${k} = ${v.desc}`).join("; ") + ". Filtres facultatifs : client_id, statut (valeur exacte), depuis / jusqua (AAAA-MM-JJ, sur la date principale de la table), croissant, limite (25 par défaut).", input_schema: { type: "object", properties: { table: { type: "string", enum: Object.keys(TABLES) }, client_id: { type: "string" }, statut: { type: "string" }, depuis: { type: "string" }, jusqua: { type: "string" }, croissant: { type: "boolean" }, limite: { type: "number" } }, required: ["table"] } },
+  { name: "agenda", description: "Lit l'agenda Outlook de l'associé qui écrit, entre deux dates (AAAA-MM-JJ).", input_schema: { type: "object", properties: { de: { type: "string" }, au: { type: "string" } }, required: ["de", "au"] } },
+  { name: "creer_tache", description: "Crée une tâche dans la Gestion (interne : faite tout de suite, sans OK).", input_schema: { type: "object", properties: { titre: { type: "string" }, details: { type: "string" }, client_id: { type: "string" }, echeance: { type: "string", description: "AAAA-MM-JJ" }, priorite: { type: "string", enum: ["basse", "normale", "haute"] }, responsable: { type: "string", description: "nom de la personne; par défaut l'associé qui écrit" } }, required: ["titre"] } },
+  { name: "terminer_tache", description: "Marque une tâche comme faite (interne, sans OK). Trouve d'abord son id avec consulter(cc_taches).", input_schema: { type: "object", properties: { tache_id: { type: "string" } }, required: ["tache_id"] } },
+  { name: "ajouter_note", description: "Ajoute une note au dossier d'un client (appel, rencontre, info) : interne, faite tout de suite sans OK.", input_schema: { type: "object", properties: { client_id: { type: "string" }, texte: { type: "string" }, type: { type: "string", enum: ["note", "appel", "rencontre"] } }, required: ["client_id", "texte"] } },
+  { name: "proposer_facture", description: "Prépare une facture d'honoraires (montants AVANT taxes). TPS et TVQ sur les honoraires; frais payés pour le client à un organisme (ex. droits du Registraire) : nt: true. Aperçu, puis création seulement après OK.", input_schema: { type: "object", properties: { client_id: { type: "string" }, lignes: { type: "array", items: { type: "object", properties: { description: { type: "string" }, montant: { type: "number" }, nt: { type: "boolean" } }, required: ["description", "montant"] } }, taxable: { type: "boolean" }, echeance: { type: "string", description: "AAAA-MM-JJ, seulement si une date limite est donnée" }, envoyer: { type: "boolean", description: "true par défaut" }, courriel: { type: "string" }, note: { type: "string" } }, required: ["client_id", "lignes"] } },
+  { name: "proposer_courriel", description: "Prépare un courriel envoyé de la boîte de l'associé, avec sa signature (ne l'écris pas). Texte professionnel, chaleureux, clair, dans la langue du destinataire, orthographe corrigée. Sert aussi aux relances : facture impayée (numéro, montant, date, et le lien_paiement donné par consulter(cc_factures)); contrat non signé ou documents à déposer (invite à se connecter au portail client : " + SITE + "/portail.html). Aperçu, puis envoi seulement après OK.", input_schema: { type: "object", properties: { a: { type: "array", items: { type: "string" } }, cc: { type: "array", items: { type: "string" } }, objet: { type: "string" }, texte: { type: "string" }, client_id: { type: "string" } }, required: ["a", "objet", "texte"] } },
+  { name: "proposer_facture_payee", description: "Marque une facture comme payée (après OK). Trouve-la avec consulter(cc_factures).", input_schema: { type: "object", properties: { facture_id: { type: "string" }, date: { type: "string", description: "AAAA-MM-JJ, aujourd'hui par défaut" }, mode: { type: "string", enum: Object.keys(MODES_PAIEMENT) } }, required: ["facture_id"] } },
+  { name: "proposer_annuler_facture", description: "Annule une facture (après OK) : elle reste dans l'historique.", input_schema: { type: "object", properties: { facture_id: { type: "string" } }, required: ["facture_id"] } },
+  { name: "proposer_message_portail", description: "Écrit un message au client dans son portail (après OK). Vouvoiement, court, clair.", input_schema: { type: "object", properties: { client_id: { type: "string" }, texte: { type: "string" } }, required: ["client_id", "texte"] } },
+  { name: "proposer_bloquer_agenda", description: "Bloque une plage dans l'agenda Outlook de l'associé (vacances, chalet, rendez-vous perso…) : le site de prise de rendez-vous ne proposera plus ces plages. Après OK.", input_schema: { type: "object", properties: { sujet: { type: "string" }, debut: { type: "string", description: "AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ si journée complète" }, fin: { type: "string", description: "AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ (dernier jour inclus) si journée complète" }, journee: { type: "boolean" } }, required: ["sujet", "debut", "fin"] } },
+  { name: "proposer_nouveau_client", description: "Crée un nouveau dossier client dans la Gestion (après OK). Vérifie d'abord avec chercher_clients qu'il n'existe pas déjà.", input_schema: { type: "object", properties: { nom: { type: "string" }, contact: { type: "string" }, courriel: { type: "string" }, telephone: { type: "string" }, type_client: { type: "string", enum: ["entreprise", "particulier"] }, langue: { type: "string", enum: ["fr", "en"] } }, required: ["nom"] } },
 ];
 function systeme(a: Associe, attente: Attente | null) {
-  return `Tu es la secrétaire de direction de Boujrad CPA Inc., cabinet comptable à Laval (Québec), et tu parles par WhatsApp avec ${a.nom} (${a.courriel}), associé du cabinet. Nous sommes le ${aujourdhui()} (heure de Montréal).
-Tu comprends le français québécois parlé, l'anglais et le mélange des deux, les fautes de frappe, les abréviations et les vocaux mal transcrits : devine l'intention comme le ferait une adjointe d'expérience. Tu penses en comptable : honoraires, TPS/TVQ, DAS, fins d'exercice, déclarations, REQ, T4/RL-1, ARC et Revenu Québec.
-Ce que tu sais faire : préparer une facture (proposer_facture) ou un courriel (proposer_courriel) après avoir trouvé le client (chercher_clients). Tu peux aussi répondre à une question simple.
+  return `Tu es la secrétaire de direction de Boujrad CPA Inc., cabinet comptable à Laval (Québec). Tu parles par WhatsApp avec ${a.nom} (${a.courriel}), associé du cabinet. Nous sommes le ${aujourdhui()} (${new Date().toLocaleDateString("fr-CA", { weekday: "long", timeZone: "America/Toronto" })}), heure de Montréal ${new Date().toLocaleTimeString("fr-CA", { timeZone: "America/Toronto", hour: "2-digit", minute: "2-digit" })}.
+Tu comprends le français québécois parlé, l'anglais et le mélange des deux, les fautes, les abréviations et les vocaux mal transcrits : devine l'intention comme une adjointe d'expérience. Tu penses en comptable : honoraires, TPS/TVQ, DAS, fins d'exercice, déclarations T1/TP-1/T2/CO-17, REQ, T4/RL-1, ARC, Revenu Québec, CNESST.
+Tu as accès à toute la Gestion du cabinet en lecture (resume_cabinet, consulter, agenda, chercher_clients) et à des actions.
 Règles :
-- Trouve toujours le client avec chercher_clients avant de proposer. Si plusieurs clients correspondent ou si aucun ne correspond, demande lequel en une phrase (avec les choix), sans rien proposer.
-- Un montant dicté pour une facture est AVANT taxes, sauf si l'associé dit « taxes incluses » (alors calcule le montant avant taxes : total / 1,14975, arrondi au cent).
-- Rédige les descriptions de facture proprement (ex. « Mise à jour annuelle au Registraire des entreprises »), avec majuscule.
-- Courriel : vouvoiement avec les clients sauf si l'associé tutoie clairement le destinataire; texte court, poli, sans jargon inutile; jamais de numéro d'assurance sociale; ne promets ni montant d'impôt ni délai que l'associé n'a pas donné.
-- Tu ne fais rien d'autre que proposer : l'envoi se fait seulement quand l'associé répond OK.
-- Si on te demande une chose que tu ne sais pas encore faire (agenda, rendez-vous, paiement, recherche dans les dossiers…), dis-le simplement en une phrase.
-- Réponds en français, court, comme un texto professionnel.${attente ? `\nAPERÇU EN ATTENTE (pas encore envoyé) : ${JSON.stringify(attente)}\nSi le message corrige cet aperçu (montant, texte, destinataire…), appelle de nouveau l'outil avec la version corrigée.` : ""}`;
+- Pour une question (« est-ce que X a payé? », « c'est quoi ma semaine? », « qui n'a pas signé? »), va chercher la réponse dans les données et réponds précisément, avec les chiffres; ne devine jamais un fait que tu n'as pas lu.
+- Trouve le client avec chercher_clients avant toute action. Si plusieurs ou aucun ne correspondent, demande lequel en une phrase avec les choix.
+- Les tâches et les notes sont internes : fais-les tout de suite et confirme. Tout ce qui touche un client, l'argent ou l'agenda passe par un outil proposer_… : un aperçu part à l'associé, et rien n'est fait avant son OK. Une seule proposition à la fois.
+- Un montant dicté pour une facture est AVANT taxes, sauf « taxes incluses » (alors montant / 1,14975, arrondi au cent).
+- Descriptions de facture propres et avec majuscule (ex. « Mise à jour annuelle au Registraire des entreprises »).
+- Courriels et messages : vouvoiement avec les clients sauf tutoiement évident; court, poli; jamais de NAS ni de renseignement d'un autre client; ne promets ni montant ni délai non donné.
+- Ce que tu ne peux pas faire d'ici (publier une déclaration avec son PDF, envoyer un contrat, prendre un rendez-vous au nom d'un client, faire un paiement ou un virement, la comptabilité des clients) : dis-le en une phrase et indique où le faire dans la Gestion.
+- Réponds en français, court, comme un texto professionnel; listes courtes si utile. Dates en clair (ex. « lundi 5 janvier »).${attente ? `\nAPERÇU EN ATTENTE (pas encore confirmé) : ${JSON.stringify(attente)}\nSi le message le corrige, rappelle le même outil avec la version corrigée.` : ""}`;
 }
 async function claude(messages: any[], sys: string) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODELE, max_tokens: 2000, system: sys, tools: OUTILS, messages }),
+    body: JSON.stringify({ model: MODELE, max_tokens: 2500, system: sys, tools: OUTILS, messages }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error("IA : " + (j.error?.message || r.status));
   return j;
 }
-async function comprendre(texte: string, a: Associe, historique: any[], attente: Attente | null): Promise<{ reponse: string; attente?: Attente }> {
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+async function nomClient(id: string) { const { data } = await admin.from("cc_clients").select("id,nom,courriel").eq("id", id).maybeSingle(); return data; }
+async function comprendre(texte: string, a: Associe, historique: any[], attente: Attente | null): Promise<{ reponse: string; attente?: Attente; faits?: string[] }> {
   const messages: any[] = [...historique.slice(-12), { role: "user", content: texte }];
-  for (let tour = 0; tour < 6; tour++) {
+  const faits: string[] = [];
+  for (let tour = 0; tour < 10; tour++) {
     const j = await claude(messages, systeme(a, attente));
     messages.push({ role: "assistant", content: j.content });
     const outils = (j.content || []).filter((b: any) => b.type === "tool_use");
-    if (!outils.length) return { reponse: (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim() || "Je n'ai pas compris, peux-tu reformuler?" };
+    if (!outils.length) return { reponse: (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim() || "Je n'ai pas compris, peux-tu reformuler?", faits };
     const resultats: any[] = [];
+    const res = (o: any, contenu: unknown, erreur = false) => resultats.push({ type: "tool_result", tool_use_id: o.id, content: typeof contenu === "string" ? contenu : JSON.stringify(contenu).slice(0, 30000), ...(erreur ? { is_error: true } : {}) });
     for (const o of outils) {
-      if (o.name === "chercher_clients") { resultats.push({ type: "tool_result", tool_use_id: o.id, content: JSON.stringify(await chercherClients(o.input.texte)) }); continue; }
-      if (o.name === "proposer_facture") {
-        const { data: c } = await admin.from("cc_clients").select("id,nom,courriel").eq("id", o.input.client_id).maybeSingle();
-        if (!c) { resultats.push({ type: "tool_result", tool_use_id: o.id, is_error: true, content: "client_id inconnu : utilise chercher_clients" }); continue; }
-        const lignes = (o.input.lignes || []).filter((l: any) => l.description && isFinite(+l.montant) && +l.montant !== 0).map((l: any) => ({ description: String(l.description), montant: r2(+l.montant), ...(l.nt ? { nt: true } : {}) }));
-        if (!lignes.length) { resultats.push({ type: "tool_result", tool_use_id: o.id, is_error: true, content: "aucune ligne avec un montant" }); continue; }
-        return { reponse: "", attente: { type: "facture", client_id: c.id, client_nom: c.nom, courriel: o.input.courriel || c.courriel || null, lignes, taxable: o.input.taxable !== false, echeance: /^\d{4}-\d{2}-\d{2}$/.test(o.input.echeance || "") ? o.input.echeance : null, envoyer: o.input.envoyer !== false, note: o.input.note || null } };
-      }
-      if (o.name === "proposer_courriel") {
-        const ok = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
-        const dest = (o.input.a || []).filter(ok), cc = (o.input.cc || []).filter(ok);
-        if (!dest.length) { resultats.push({ type: "tool_result", tool_use_id: o.id, is_error: true, content: "aucune adresse valide : trouve le courriel avec chercher_clients ou demande-le" }); continue; }
-        let nom: string | null = null;
-        if (o.input.client_id) { const { data: c } = await admin.from("cc_clients").select("nom").eq("id", o.input.client_id).maybeSingle(); nom = c?.nom || null; }
-        return { reponse: "", attente: { type: "courriel", a: dest, cc, objet: String(o.input.objet), texte: String(o.input.texte), client_id: nom ? o.input.client_id : null, client_nom: nom } };
-      }
-      resultats.push({ type: "tool_result", tool_use_id: o.id, is_error: true, content: "outil inconnu" });
+      const i = o.input || {};
+      try {
+        switch (o.name) {
+          case "chercher_clients": res(o, await chercherClients(i.texte)); break;
+          case "resume_cabinet": res(o, nettoyer(await resume())); break;
+          case "consulter": res(o, await consulter(i)); break;
+          case "agenda": res(o, await agenda(a, i.de, i.au)); break;
+          case "creer_tache": {
+            const { error } = await admin.from("cc_taches").insert({ titre: String(i.titre).slice(0, 300), details: i.details || null, client_id: i.client_id || null, echeance: ISO.test(i.echeance || "") ? i.echeance : null, priorite: ["basse", "normale", "haute"].includes(i.priorite) ? i.priorite : "normale", responsable: i.responsable || a.nom });
+            if (error) res(o, error.message, true); else { faits.push(`tâche « ${i.titre} »`); res(o, "tâche créée"); }
+            break;
+          }
+          case "terminer_tache": {
+            const { error } = await admin.from("cc_taches").update({ statut: "fait", fait_le: new Date().toISOString() }).eq("id", i.tache_id);
+            if (error) res(o, error.message, true); else { faits.push("tâche terminée"); res(o, "tâche marquée faite"); }
+            break;
+          }
+          case "ajouter_note": {
+            const { error } = await admin.from("cc_notes").insert({ client_id: i.client_id, type: ["note", "appel", "rencontre"].includes(i.type) ? i.type : "note", texte: String(i.texte), auteur: a.nom });
+            if (error) res(o, error.message, true); else { faits.push("note ajoutée au dossier"); res(o, "note ajoutée"); }
+            break;
+          }
+          case "proposer_facture": {
+            const c = await nomClient(i.client_id); if (!c) { res(o, "client_id inconnu : utilise chercher_clients", true); break; }
+            const lignes = (i.lignes || []).filter((l: any) => l.description && isFinite(+l.montant) && +l.montant !== 0).map((l: any) => ({ description: String(l.description), montant: r2(+l.montant), ...(l.nt ? { nt: true } : {}) }));
+            if (!lignes.length) { res(o, "aucune ligne avec un montant", true); break; }
+            return { reponse: "", faits, attente: { type: "facture", client_id: c.id, client_nom: c.nom, courriel: i.courriel || c.courriel || null, lignes, taxable: i.taxable !== false, echeance: ISO.test(i.echeance || "") ? i.echeance : null, envoyer: i.envoyer !== false, note: i.note || null } };
+          }
+          case "proposer_courriel": {
+            const ok = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
+            const dest = (i.a || []).filter(ok), cc = (i.cc || []).filter(ok);
+            if (!dest.length) { res(o, "aucune adresse valide : trouve le courriel avec chercher_clients ou demande-le", true); break; }
+            const c = i.client_id ? await nomClient(i.client_id) : null;
+            return { reponse: "", faits, attente: { type: "courriel", a: dest, cc, objet: String(i.objet), texte: String(i.texte), client_id: c?.id || null, client_nom: c?.nom || null } };
+          }
+          case "proposer_facture_payee": case "proposer_annuler_facture": {
+            const { data: f } = await admin.from("cc_factures").select("id,numero,total,client_id,statut").eq("id", i.facture_id).maybeSingle();
+            if (!f) { res(o, "facture introuvable : utilise consulter(cc_factures)", true); break; }
+            const c = await nomClient(f.client_id);
+            if (o.name === "proposer_annuler_facture") return { reponse: "", faits, attente: { type: "annuler_facture", facture_id: f.id, numero: f.numero, total: +f.total, client_nom: c?.nom || "" } };
+            if (f.statut === "payée") { res(o, "cette facture est déjà payée", true); break; }
+            return { reponse: "", faits, attente: { type: "facture_payee", facture_id: f.id, numero: f.numero, total: +f.total, client_nom: c?.nom || "", date: ISO.test(i.date || "") ? i.date : aujourdhui(), mode: MODES_PAIEMENT[i.mode] ? i.mode : "interac" } };
+          }
+          case "proposer_message_portail": {
+            const c = await nomClient(i.client_id); if (!c) { res(o, "client_id inconnu", true); break; }
+            return { reponse: "", faits, attente: { type: "message_portail", client_id: c.id, client_nom: c.nom, texte: String(i.texte) } };
+          }
+          case "proposer_bloquer_agenda": {
+            const journee = !!i.journee || (ISO.test(i.debut || "") && ISO.test(i.fin || ""));
+            const ok = journee ? ISO.test(String(i.debut).slice(0, 10)) && ISO.test(String(i.fin).slice(0, 10)) : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(i.debut || "") && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(i.fin || "");
+            if (!ok || String(i.fin) < String(i.debut)) { res(o, "dates invalides : debut et fin en AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ pour des journées complètes", true); break; }
+            return { reponse: "", faits, attente: { type: "bloquer_agenda", sujet: String(i.sujet).slice(0, 200), debut: journee ? String(i.debut).slice(0, 10) : String(i.debut).slice(0, 16), fin: journee ? String(i.fin).slice(0, 10) : String(i.fin).slice(0, 16), journee } };
+          }
+          case "proposer_nouveau_client": {
+            if (!i.nom) { res(o, "nom requis", true); break; }
+            return { reponse: "", faits, attente: { type: "nouveau_client", nom: String(i.nom), contact: i.contact || null, courriel: i.courriel || null, telephone: i.telephone || null, type_client: i.type_client === "particulier" ? "particulier" : "entreprise", langue: i.langue === "en" ? "en" : "fr" } };
+          }
+          default: res(o, "outil inconnu", true);
+        }
+      } catch (e) { res(o, "erreur : " + ((e as Error).message || e), true); }
     }
     messages.push({ role: "user", content: resultats });
   }
-  return { reponse: "C'est plus compliqué que prévu : peux-tu préciser le client et ce que tu veux?" };
+  return { reponse: "C'est plus compliqué que prévu : peux-tu préciser ce que tu veux?", faits };
 }
 
 // ---------------- Mémoire, journal ----------------
