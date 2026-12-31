@@ -63,8 +63,28 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   // Portail client
   const errP=[];const pp=await page(browser,errP);
   await etape('Portail : chargement',async e=>{await pp.goto('http://gestion.test/portail.html',{waitUntil:'networkidle0'});await pause(800);e.push(...errP.splice(0))});
+  // Portail : chaque section du menu principal
+  const navP=await pp.$$eval('nav button, .nav button, [data-sec], [data-vue]',b=>b.filter(x=>x.offsetParent).map((x,i)=>i));
+  for(const i of navP)await etape('Portail : section '+i,async e=>{const bs=await pp.$$('nav button, .nav button, [data-sec], [data-vue]');const vis=[];for(const b of bs)if(await b.evaluate(x=>!!x.offsetParent))vis.push(b);
+    if(!vis[i])return;const lib=await vis[i].evaluate(x=>x.textContent.trim().slice(0,30));e.nom=lib;await vis[i].click();await pause(400);e.push(...errP.splice(0))});
+  // Portail : espace entreprise (dossier relié dans le faux Supabase) : chaque sous-onglet, puis la signature
+  for(const lib of ['À payer','Déposer','Factures','Échéancier','Messages','À payer'])await etape('Portail entreprise : '+lib,async e=>{
+    await pp.evaluate(()=>{const b=[...document.querySelectorAll('nav button')].find(x=>/entreprise/i.test(x.textContent));if(b&&!document.querySelector('#ent')?.offsetParent)b.click()});await pause(500);
+    const ok=await pp.evaluate(l=>{const b=[...document.querySelectorAll('#ent button')].find(x=>x.offsetParent&&x.textContent.trim().startsWith(l));if(b){b.click();return true}return false},lib);
+    if(!ok)e.push('sous-onglet introuvable');await pause(500);e.push(...errP.splice(0))});
+  await etape('Portail entreprise : publication à payer affichée',async e=>{const t=await pp.$eval('#ent',x=>x.innerText);
+    if(!/1\s234,56/.test(t)||!/ABCDEFGHIJ1234567890/.test(t))e.push('montant ou code de paiement absent');e.push(...errP.splice(0))});
+  await etape('Portail entreprise : ouvrir « Lire et signer »',async e=>{const ok=await pp.evaluate(()=>{const b=[...document.querySelectorAll('#ent button')].find(x=>x.offsetParent&&/Lire et signer/.test(x.textContent));if(b){b.click();return true}return false});
+    if(!ok)e.push('bouton absent');await pause(600);e.push(...errP.splice(0))});
   // Comptabilité
   const errA=[];const pa=await page(browser,errA);
   await etape('Comptabilité : chargement',async e=>{await pa.goto('http://gestion.test/index.html',{waitUntil:'networkidle0'});await pause(800);e.push(...errA.splice(0))});
+  // Comptabilité : créer un dossier, puis ouvrir chaque section
+  await etape('Comptabilité : création d’un dossier',async e=>{await pa.type('#newName','Dossier test inc.');await pa.click('#newForm button');await pause(800);
+    const go=await pa.$('#pdGo');if(go&&await go.evaluate(x=>!!x.offsetParent)){await go.click();await pause(1200)}
+    if(!await pa.$('.snav [data-t="home"]'))e.push('sections du dossier absentes');e.push(...errA.splice(0))});
+  const secA=await pa.$$eval('.snav [data-t]',b=>b.map(x=>x.dataset.t));
+  for(const t of secA)await etape('Comptabilité : section '+t,async e=>{const b=await pa.$(`.snav [data-t="${t}"]`);if(!b){e.push('section disparue');return}
+    if(await b.evaluate(x=>!x.offsetParent))return;await b.click();await pause(400);e.push(...errA.splice(0))});
   await browser.close();
   console.log(echecs?`\n${echecs} échec(s)`:'\nTout passe');process.exit(echecs?1:0)})();

@@ -926,6 +926,10 @@ function parseCSV(text){const first=text.split(/\r?\n/).slice(0,8).join('\n');co
   row.push(cell);if(row.some(x=>x.trim()))rows.push(row.map(x=>x.trim()));return rows}
 async function readXlsx(f){if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];
+  /* une cellule date formatée « m/j/aa » (format américain par défaut d'Excel et de QuickBooks) sortait en « 1/15/26 » malgré dateNF :
+     on écrit toujours les dates en AAAA-MM-JJ (+30 s : SheetJS arrondit parfois à 23:59:59 la veille) */
+  const isoL=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  for(const k in ws){const c=ws[k];if(k[0]!=='!'&&c&&c.t==='d'&&c.v instanceof Date&&!isNaN(c.v))c.w=isoL(new Date(c.v.getTime()+30000))}
   return XLSX.utils.sheet_to_json(ws,{header:1,raw:false,dateNF:'yyyy-mm-dd',defval:''}).map(r=>r.map(x=>String(x).trim())).filter(r=>r.some(Boolean))}
 const PDFDOC=new WeakMap();
 async function pdfImage(f,n){const doc=PDFDOC.get(f);const pg=await doc.getPage(n);const vp=pg.getViewport({scale:2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;

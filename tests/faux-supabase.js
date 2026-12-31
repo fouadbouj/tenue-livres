@@ -9,7 +9,7 @@
     cc_parametres:[],cc_notes:[{id:'n1',client_id:'c1',type:'note',texte:'Note de test',auteur:'Fouad',created_at:'2026-12-01T12:00:00Z'}],
     cc_factures:[{id:'f1',client_id:'c1',numero:'2026-001',lignes:[{description:'Tenue de livres',montant:300}],sous_total:300,tps:15,tvq:29.93,total:344.93,statut:'à payer',date:today,echeance:today,mode:'autre'}],
     documents:[],cc_taches:[{id:'t1',client_id:'c1',titre:'Appeler le client',echeance:today,priorite:'normale',statut:'ouverte'}],
-    cc_publications:[],cc_acces:[],cc_services:[],cc_contrats:[{id:'k1',client_id:'c1',statut:'envoyé',donnees:{services:['tenue'],montant:300},created_at:'2026-12-01T12:00:00Z'}],
+    cc_publications:[{id:'p1',client_id:'c1',titre:'TPS/TVQ T4 2026',type:'Déclaration TPS/TVQ',organisme:'Revenu Québec',montant:1234.56,echeance:today,code_paiement:'ABCDEFGHIJ1234567890',instructions:'Comment payer…',fichiers:[{path:'c/c1/pub/1-decl.pdf',nom:'decl.pdf'}],statut:'à payer',created_at:'2026-12-01T12:00:00Z'},{id:'p2',client_id:'c1',titre:'Procuration MR-69',type:'Procuration Revenu Québec (MR-69)',organisme:'Aucun paiement',signature_requise:true,fichiers:[{path:'c/c1/pub/2-mr69.pdf',nom:'mr69.pdf'}],created_at:'2026-12-02T12:00:00Z'}],cc_acces:[],cc_services:[],cc_contrats:[{id:'k1',client_id:'c1',statut:'envoyé',donnees:{services:['tenue'],montant:300},created_at:'2026-12-01T12:00:00Z'}],
     cc_lots_dpa:[],cc_echeances:[],cc_dpa_accords:[{id:'a1',client_id:'c1',statut:'actif',montant:300,jour:1,debut:'2027-01-01',institution:'815',transit:'12345',compte:'1234567',categorie:'entreprise'}],
     cc_demandes:[],cc_correspondances:[],tl_invitations:[],pc_soumissions:[],cc_rendezvous:[],cc_messages:[{id:'m1',client_id:'c1',auteur:'client',texte:'Relevés RBC\nFactures',fichiers:[{path:'c/c1/divers/1-a.pdf',nom:'a.pdf'},{path:'c/c1/divers/2-b.pdf',nom:'b.pdf'}],created_at:new Date().toISOString()}],cc_commandes:[],tl_docs:[],pc_messages:[],cc_secrets:[],cc_courriels_ia:[]
   };
@@ -46,7 +46,7 @@
   const session={access_token:'t',user:{id:uid,email:'fouad@boujradcpa.com',last_sign_in_at:new Date().toISOString()}};
   window.__APPELS=[];
   const client={from:Q,
-    rpc:async(n,a)=>{window.__APPELS.push(['rpc',n]);const listes=['cc_acces_comptes','pc_catalogue_en_ligne','pc_mes_entreprises','pc_mes_fiches','cc_dpa_comptes'];return{data:listes.includes(n)?[]:n==='pc_mon_accord'||n==='pc_mon_dpa'?null:true,error:null}},
+    rpc:async(n,a)=>{window.__APPELS.push(['rpc',n]);if(n==='pc_mes_entreprises')return{data:['c1'],error:null};if(n==='pc_mes_fiches')return{data:JSON.parse(JSON.stringify(DB.cc_clients.filter(c=>c.id==='c1'))),error:null};const listes=['cc_acces_comptes','pc_catalogue_en_ligne','pc_mes_entreprises','pc_mes_fiches','cc_dpa_comptes'];return{data:listes.includes(n)?[]:n==='pc_mon_accord'||n==='pc_mon_dpa'?null:true,error:null}},
     functions:{invoke:async(n,o)=>{window.__APPELS.push(['fn',n,o&&o.body&&o.body.action]);return{data:{ok:true},error:null}}},
     storage:{from:bucket},
     channel:()=>{const c={on:()=>c,subscribe:()=>c,unsubscribe:()=>{}};return c},removeChannel:()=>{},
