@@ -99,7 +99,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
     const fp=require('os').tmpdir()+'/fumee-ecritures.csv';fs.writeFileSync(fp,csv);const inp=await pa.$('#jeImpFile');if(!inp){e.push('#jeImpFile absent');return}await inp.uploadFile(fp);await pause(800);
     const box=await pa.$eval('#jeImpBox',x=>x.innerText);if(!/3 écritures/.test(box))e.push('aperçu inattendu : '+box.slice(0,200));
     await pa.evaluate(b=>{document.querySelectorAll('[data-jimap]').forEach(s=>s.value=b);document.getElementById('jeImpGo').click()},banque);await pause(1500);
-    const fin=await pa.evaluate(()=>[document.getElementById('jeImpMsg')?.textContent||'',document.getElementById('jeImpBox')?.hidden]);if(fin[0]!=='3 / 3…'||!fin[1])e.push('import incomplet : '+fin.join(' / '));console.log('   JE>',(await pa.evaluate(()=>document.querySelector('#tje, #vJe, [id^="t"][id$="je"]')?.innerText||document.body.innerText)).slice(0,1200).replace(/\n/g,' | '));
+    const fin=await pa.evaluate(()=>[document.getElementById('jeImpMsg')?.textContent||'',document.getElementById('jeImpBox')?.hidden]);if(fin[0]!=='3 / 3…'||!fin[1])e.push('import incomplet : '+fin.join(' / '));
     e.push(...errA.splice(0))});
   for(const t of secA)await etape('Comptabilité (avec données) : section '+t,async e=>{const b=await pa.$(`.snav [data-t="${t}"]`);if(!b||await b.evaluate(x=>!x.offsetParent))return;await b.click();await pause(500);
     if(t==='rep'){const rs=await pa.$$eval('#tRep button, [data-rep], [data-r]',x=>x.filter(y=>y.offsetParent).length);for(let i=0;i<rs;i++){await pa.evaluate(i=>{const v=[...document.querySelectorAll('#tRep button, [data-rep], [data-r]')].filter(y=>y.offsetParent);v[i]&&v[i].click()},i);await pause(300)}}
