@@ -92,5 +92,17 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const secA=await pa.$$eval('.snav [data-t]',b=>b.map(x=>x.dataset.t));
   for(const t of secA)await etape('Comptabilité : section '+t,async e=>{const b=await pa.$(`.snav [data-t="${t}"]`);if(!b){e.push('section disparue');return}
     if(await b.evaluate(x=>!x.offsetParent))return;await b.click();await pause(400);e.push(...errA.splice(0))});
+  // Comptabilité avec des données : import d'écritures (CSV), puis chaque section et chaque rapport
+  await etape('Comptabilité : import d’écritures',async e=>{await pa.evaluate(()=>{const b=document.querySelector('.snav [data-t="je"]');b&&b.click()});await pause(400);
+    const banque='1060',dep='5030',rev='4200',cap='3010';
+    const csv=['Date,Réf.,Description,Compte,Débit,Crédit',`2026-01-05,A1,Apport,${banque},1000,`,`2026-01-05,A1,Apport,${cap},,1000`,`2026-02-10,V1,Vente,${banque},500,`,`2026-02-10,V1,Vente,${rev},,500`,`2026-03-01,D1,Loyer,${dep},300,`,`2026-03-01,D1,Loyer,Compte inconnu,,300`].join('\n');
+    const fp=require('os').tmpdir()+'/fumee-ecritures.csv';fs.writeFileSync(fp,csv);const inp=await pa.$('#jeImpFile');if(!inp){e.push('#jeImpFile absent');return}await inp.uploadFile(fp);await pause(800);
+    const box=await pa.$eval('#jeImpBox',x=>x.innerText);if(!/3 écritures/.test(box))e.push('aperçu inattendu : '+box.slice(0,200));
+    await pa.evaluate(b=>{document.querySelectorAll('[data-jimap]').forEach(s=>s.value=b);document.getElementById('jeImpGo').click()},banque);await pause(1500);
+    const fin=await pa.evaluate(()=>[document.getElementById('jeImpMsg')?.textContent||'',document.getElementById('jeImpBox')?.hidden]);if(fin[0]!=='3 / 3…'||!fin[1])e.push('import incomplet : '+fin.join(' / '));console.log('   JE>',(await pa.evaluate(()=>document.querySelector('#tje, #vJe, [id^="t"][id$="je"]')?.innerText||document.body.innerText)).slice(0,1200).replace(/\n/g,' | '));
+    e.push(...errA.splice(0))});
+  for(const t of secA)await etape('Comptabilité (avec données) : section '+t,async e=>{const b=await pa.$(`.snav [data-t="${t}"]`);if(!b||await b.evaluate(x=>!x.offsetParent))return;await b.click();await pause(500);
+    if(t==='rep'){const rs=await pa.$$eval('#tRep button, [data-rep], [data-r]',x=>x.filter(y=>y.offsetParent).length);for(let i=0;i<rs;i++){await pa.evaluate(i=>{const v=[...document.querySelectorAll('#tRep button, [data-rep], [data-r]')].filter(y=>y.offsetParent);v[i]&&v[i].click()},i);await pause(300)}}
+    e.push(...errA.splice(0))});
   await browser.close();
   console.log(echecs?`\n${echecs} échec(s)`:'\nTout passe');process.exit(echecs?1:0)})();
