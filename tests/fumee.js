@@ -76,6 +76,12 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
     if(!/1\s234,56/.test(t)||!/ABCDEFGHIJ1234567890/.test(t))e.push('montant ou code de paiement absent');e.push(...errP.splice(0))});
   await etape('Portail entreprise : ouvrir « Lire et signer »',async e=>{const ok=await pp.evaluate(()=>{const b=[...document.querySelectorAll('#ent button')].find(x=>x.offsetParent&&/Lire et signer/.test(x.textContent));if(b){b.click();return true}return false});
     if(!ok)e.push('bouton absent');await pause(600);e.push(...errP.splice(0))});
+  await etape('Portail entreprise : « J’ai fait le paiement » avec numéro de confirmation',async e=>{
+    await pp.evaluate(()=>{window.__P=0;window.prompt=()=>{window.__P++;return 'C12345'};const b=[...document.querySelectorAll('nav button')].find(x=>/entreprise/i.test(x.textContent));b&&b.click()});await pause(500);
+    await pp.evaluate(()=>{const b=[...document.querySelectorAll('#ent button')].find(x=>x.offsetParent&&x.textContent.trim().startsWith('À payer'));b&&b.click()});await pause(500);
+    const ok=await pp.evaluate(()=>{const b=document.querySelector('[data-pay="p1"][data-v="payé"]');if(!b)return false;b.click();return true});if(!ok){e.push('bouton absent');return}await pause(800);
+    const m=await pp.evaluate(()=>window.__DB.cc_messages.find(x=>/C12345/.test(x.texte||'')));if(!m)e.push('numéro de confirmation non transmis au cabinet : '+JSON.stringify(await pp.evaluate(()=>[window.__DB.cc_messages.map(x=>x.texte),window.__DB.cc_publications.map(p=>p.paye_le),!!document.querySelector('[data-pay]'),window.__APPELS.slice(-5),window.__P])));
+    else if(!/TPS\/TVQ T4 2026/.test(m.texte))e.push('titre absent du message : '+m.texte);e.push(...errP.splice(0))});
   // Comptabilité
   const errA=[];const pa=await page(browser,errA);
   await etape('Comptabilité : chargement',async e=>{await pa.goto('http://gestion.test/index.html',{waitUntil:'networkidle0'});await pause(800);e.push(...errA.splice(0))});
